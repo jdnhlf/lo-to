@@ -118,7 +118,7 @@ test("keeps a player's nickname and seat after reload", async ({
     await player.page.reload();
 
     await expect(player.page.getByTestId("lobby")).toContainText("Mai");
-    await expect(player.page.getByLabel("Nickname")).toHaveCount(0);
+    await expect(player.page.getByLabel("PIN")).toHaveCount(0);
     await expect(
       player.page.getByTestId("player-row").filter({ hasText: "Mai" }).first(),
     ).toHaveAttribute("data-player-id", playerId ?? "");

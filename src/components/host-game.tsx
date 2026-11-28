@@ -81,7 +81,11 @@ export function HostGame({
       </div>
 
       {status === "finished" && game.result ? (
-        <ResultPanel result={game.result} />
+        <ResultPanel
+          result={game.result}
+          votes={game.rematchVotes}
+          send={send}
+        />
       ) : (
         <>
           {autoDraw ? (
@@ -271,8 +275,17 @@ export function HostGame({
   );
 }
 
-function ResultPanel({ result }: { result: GameResult }) {
+function ResultPanel({
+  result,
+  votes,
+  send,
+}: {
+  result: GameResult;
+  votes: number;
+  send: (message: ClientMessage) => void;
+}) {
   const { t } = useLanguage();
+  const [confirming, setConfirming] = useState(false);
   const stats = [
     { label: t("hostStatDraws"), value: result.stats.drawsTaken },
     { label: t("hostStatTicketsInPlay"), value: result.stats.ticketsInPlay },
@@ -321,6 +334,47 @@ function ResultPanel({ result }: { result: GameResult }) {
           </div>
         ))}
       </dl>
+
+      <div className="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+        <p
+          data-testid="rematch-votes"
+          className="text-sm text-zinc-600 dark:text-zinc-300"
+        >
+          {t("rematchVotes", { count: votes })}
+        </p>
+        {confirming ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-sm font-medium">{t("rematchConfirmPrompt")}</p>
+            <button
+              type="button"
+              data-testid="rematch-confirm"
+              onClick={() => {
+                send({ type: "rematch" });
+                setConfirming(false);
+              }}
+              className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              {t("rematchConfirm")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirming(false)}
+              className="min-h-12 rounded-lg border border-zinc-300 px-5 py-2 text-base font-medium dark:border-zinc-700"
+            >
+              {t("rematchCancel")}
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-testid="rematch-button"
+            onClick={() => setConfirming(true)}
+            className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t("rematch")}
+          </button>
+        )}
+      </div>
     </section>
   );
 }
