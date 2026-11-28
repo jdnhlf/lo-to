@@ -10,13 +10,13 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { DisplayToggle } from "@/components/display-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
 import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
 import { QrScanner } from "@/components/qr-scanner";
+import { ReconnectNotice } from "@/components/reconnect-notice";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
@@ -278,10 +278,11 @@ export function JoinClient() {
           {t("joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>
+
+      <ReconnectNotice reconnecting={socket.reconnecting} />
 
       {errorKey ? (
         <p
