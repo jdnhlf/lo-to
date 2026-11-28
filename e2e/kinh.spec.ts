@@ -5,7 +5,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
-import { createHost } from "./host-session";
+import { claimFromLink, createHost } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -33,9 +33,7 @@ async function claimedTicket(
   const context = await browser.newContext();
   const player = await context.newPage();
 
-  await player.goto(`/t/${ticketToken}`);
-  await player.getByLabel("Nickname").fill("Mai");
-  await player.getByRole("button", { name: "Join", exact: true }).click();
+  await claimFromLink(player, ticketToken ?? "", "Mai");
 
   const claimed = player.getByTestId("claim-ticket");
   await expect(claimed).toContainText("This ticket is yours");

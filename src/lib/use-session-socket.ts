@@ -9,6 +9,7 @@ import type {
   Reaction,
   RoleState,
   ServerMessage,
+  TicketPreviewMessage,
 } from "../../shared/protocol";
 import { gameWebSocketUrl } from "./game-url";
 
@@ -36,6 +37,7 @@ export type SessionSocket = {
   hostToken: HostTokenMessage | null;
   error: ErrorMessage | null;
   claimRejection: ClaimRejectedMessage | null;
+  ticketPreview: TicketPreviewMessage | null;
   closeCode: number | null;
   connected: boolean;
   reactions: ReactionEvent[];
@@ -49,6 +51,7 @@ type Snapshot = {
   hostToken: HostTokenMessage | null;
   error: ErrorMessage | null;
   claimRejection: ClaimRejectedMessage | null;
+  ticketPreview: TicketPreviewMessage | null;
   closeCode: number | null;
   connected: boolean;
 };
@@ -59,6 +62,7 @@ const EMPTY = {
   hostToken: null,
   error: null,
   claimRejection: null,
+  ticketPreview: null,
   closeCode: null,
   connected: false,
 } satisfies Omit<Snapshot, "key">;
@@ -110,6 +114,7 @@ export function useSessionSocket(
         hostToken: null,
         error: null,
         claimRejection: null,
+        ticketPreview: null,
         closeCode: null,
         connected: true,
       });
@@ -165,6 +170,9 @@ export function useSessionSocket(
         if (message.type === "claim-rejected") {
           return { ...previous, claimRejection: message };
         }
+        if (message.type === "ticket-preview") {
+          return { ...previous, ticketPreview: message };
+        }
         if (message.type === "error") {
           return { ...previous, error: message };
         }
@@ -181,6 +189,7 @@ export function useSessionSocket(
               ...previous,
               connected: false,
               hostToken: null,
+              ticketPreview: null,
               closeCode: event.code,
             }
           : previous,

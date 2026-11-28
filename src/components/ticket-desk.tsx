@@ -33,6 +33,9 @@ export function TicketDesk({
   const [count, setCount] = useState("10");
   const [formError, setFormError] = useState<string | null>(null);
   const [openTicket, setOpenTicket] = useState<Ticket | null>(null);
+  const visibleTickets = session.tickets.filter(
+    (ticket) => ticket.ownerId === null,
+  );
 
   function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,9 +104,16 @@ export function TicketDesk({
             {t("deskEmpty")}
           </p>
         )
+      ) : visibleTickets.length === 0 ? (
+        <p
+          data-testid="desk-all-claimed"
+          className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700"
+        >
+          {t("deskAllClaimed")}
+        </p>
       ) : (
         <ul className="flex flex-col gap-2 overflow-x-auto">
-          {session.tickets.map((ticket) => (
+          {visibleTickets.map((ticket) => (
             <li
               key={ticket.id}
               data-testid="ticket-row"

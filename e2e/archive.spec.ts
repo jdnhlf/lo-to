@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHost } from "./host-session";
+import { claimFromLink, createHost } from "./host-session";
 
 type ArchiveEntry = {
   id: string;
@@ -48,12 +48,7 @@ test("finished games stay in the host archive across reload, rematch and session
   const player = await context.newPage();
 
   try {
-    await player.goto(`/t/${ticketToken}`);
-    await player.getByLabel("Nickname").fill("Mai");
-    await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("claim-ticket")).toContainText(
-      "This ticket is yours",
-    );
+    await claimFromLink(player, ticketToken ?? "", "Mai");
 
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(

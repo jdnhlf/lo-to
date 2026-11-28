@@ -33,3 +33,15 @@ export async function createHost(
 
   return (await pin.textContent()) ?? "";
 }
+
+export async function claimFromLink(
+  page: Page,
+  token: string,
+  nickname: string,
+): Promise<void> {
+  await page.goto(`/t/${token}`);
+  await page.getByLabel("Nickname").fill(nickname);
+  await page.getByRole("button", { name: "Join", exact: true }).click();
+  await page.getByTestId("claim-button").click();
+  await expect(page.getByTestId("claim-ticket")).toBeVisible();
+}
