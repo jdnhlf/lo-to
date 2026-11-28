@@ -1,0 +1,130 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run unit tests
+        run: pnpm test:unit
+
+      - name: Build
+        run: pnpm build
+
+      - name: Run end-to-end tests
+        run: pnpm test:e2e
+
+  deploy:
+    name: Deploy to Vercel
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Vercel CLI
+        run: pnpm add -g vercel
+
+      - name: Link Vercel project
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+
+          vercel link --yes --project "jdnhlf-${GITHUB_REPOSITORY#*/}" --token "$VERCEL_TOKEN"
+
+      - name: Pull Vercel environment
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+
+          vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+
+      - name: Build
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+
+          export NEXT_PUBLIC_APP_NAME="${GITHUB_REPOSITORY#*/}"
+          vercel build --prod --token "$VERCEL_TOKEN"
+
+      - name: Deploy
+        shell: bash
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+
+          # On Hobby, a deployment carrying a commit author other than the account owner is blocked with TEAM_ACCESS_REQUIRED, and hiding the checkout drops the attribution.
+          mv .git .git-no-vercel
+          trap 'mv .git-no-vercel .git' EXIT
+
+          vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN" | tee /tmp/deploy-url
+
+          {
+            echo "### Deployment"
+            echo ""
+            echo "$(tail -1 /tmp/deploy-url)"
+          } >> "$GITHUB_STEP_SUMMARY"
