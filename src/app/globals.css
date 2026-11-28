@@ -1,8 +1,27 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
 :root {
   --background: #fdf3df;
   --foreground: #2a1a10;
+  --card: var(--panel-top);
+  --card-foreground: var(--foreground);
+  --popover: var(--ticket-paper);
+  --popover-foreground: var(--foreground);
+  --primary: var(--accent-red);
+  --primary-foreground: var(--cta-ink);
+  --secondary: var(--accent-gold);
+  --secondary-foreground: var(--accent-gold-ink);
+  --muted: var(--ticket-paper);
+  --muted-foreground: #6b4a2f;
+  --accent: var(--panel-bottom);
+  --accent-foreground: var(--foreground);
+  --destructive: #9b1c1c;
+  --destructive-foreground: #fff6e2;
+  --border: var(--ticket-border);
+  --input: var(--ticket-border);
+  --ring: var(--accent-gold);
+  --radius: 0.75rem;
   --accent-red: #8c1515;
   --accent-gold: #e8b13c;
   --accent-gold-ink: #2a1a10;
@@ -27,6 +46,27 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --color-accent-red: var(--accent-red);
   --color-accent-gold: var(--accent-gold);
   --color-accent-gold-ink: var(--accent-gold-ink);
@@ -40,6 +80,23 @@
   :root {
     --background: #191009;
     --foreground: #f6e9d6;
+    --card: var(--panel-top);
+    --card-foreground: var(--foreground);
+    --popover: var(--ticket-paper);
+    --popover-foreground: var(--foreground);
+    --primary: var(--accent-red);
+    --primary-foreground: var(--accent-gold-ink);
+    --secondary: var(--accent-gold);
+    --secondary-foreground: var(--accent-gold-ink);
+    --muted: var(--ticket-paper);
+    --muted-foreground: #cbb397;
+    --accent: var(--panel-top);
+    --accent-foreground: var(--foreground);
+    --destructive: #e5484d;
+    --destructive-foreground: #fff3dd;
+    --border: var(--ticket-border);
+    --input: var(--ticket-border);
+    --ring: var(--accent-gold);
     --accent-red: #f2937f;
     --accent-gold: #f2c45e;
     --accent-gold-ink: #1b1207;
@@ -62,8 +119,19 @@
   }
 }
 
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+}
+
 html {
   font-size: 20px;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
 }
 
 body {

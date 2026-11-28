@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Button } from "@/components/ui/button";
 import { useLanguage } from "./language-provider";
 import { LanguageToggle } from "./language-toggle";
 
@@ -28,12 +29,12 @@ export function HomeContent({ name }: { name: string }) {
         <p className="text-foreground/75 text-lg">{t("homeIntro")}</p>
         <div className="festive-rule" aria-hidden="true" />
         <div>
-          <Link
-            href="/join"
-            className="festive-cta inline-flex rounded-lg px-5 py-3 text-base font-medium"
+          <Button
+            asChild
+            className="festive-cta h-auto rounded-lg px-5 py-3 text-base font-medium"
           >
-            {t("homeJoin")}
-          </Link>
+            <Link href="/join">{t("homeJoin")}</Link>
+          </Button>
         </div>
         <p className="text-foreground/65 text-sm">{t("homeHostNote")}</p>
       </section>

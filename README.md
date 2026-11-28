@@ -30,6 +30,12 @@ The host screen keeps one session connection while four tabs switch beneath the 
 
 An unknown tab name renders the general tab.
 
+## Components
+
+The interface uses shadcn/ui with the new-york style. Primitives live in `src/components/ui`, and `components.json` points at `src/app/globals.css` with the `@/components`, `@/lib/utils`, `@/components/ui`, `@/lib` and `@/hooks` aliases. Add another primitive with `pnpm shadcn add <name>`; the CLI is a local dev dependency, so nothing runs through `pnpm dlx`.
+
+The shadcn tokens map onto the Tet palette in `globals.css`: `--primary` is lacquer red, `--secondary` and `--ring` are the gold accent, `--card`, `--popover`, `--muted` and `--accent` use the warm ticket and panel papers, and `--border` and `--input` use the gold ticket edge. Dark mode stays under `prefers-color-scheme` with its own token block, and no `.dark` variant is registered, so Tailwind's `dark:` utilities follow the same media query. The 20px root size, festive ribbon, lanterns, animations and print rules all remain.
+
 ## Local setup
 
 1. Run `pnpm install`.
@@ -99,6 +105,7 @@ LO_TO_WORKER_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev ADMIN_TOKEN=... pnpm cr
 - `pnpm test:worker`
 - `pnpm worker:typecheck`
 - `pnpm build`, then `pnpm test:e2e`
+- `pnpm shadcn add <name>`
 - `pnpm worker:dev`
 - `pnpm worker:e2e`
 - `pnpm worker:deploy`

@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@/components/ui/button";
 import { LANGUAGES, type Language } from "@/lib/i18n";
 import { useLanguage } from "./language-provider";
 
@@ -15,25 +16,27 @@ export function LanguageToggle() {
     <div
       role="group"
       aria-label={t("languageLabel")}
-      className="flex overflow-hidden rounded-full border border-zinc-300 text-xs font-medium dark:border-zinc-700"
+      className="border-border flex overflow-hidden rounded-full border text-xs font-medium"
     >
       {LANGUAGES.map((code: Language) => {
         const active = code === language;
         return (
-          <button
+          <Button
             key={code}
             type="button"
+            size="xs"
+            variant={active ? "secondary" : "outline"}
             onClick={() => setLanguage(code)}
             aria-pressed={active}
             title={t(LABELS[code].long)}
             className={
               active
-                ? "bg-zinc-900 px-3 py-1 text-white dark:bg-zinc-100 dark:text-zinc-900"
-                : "px-3 py-1 text-zinc-600 dark:text-zinc-400"
+                ? "h-6 rounded-none border-0 px-3 py-1 text-xs shadow-none focus-visible:ring-inset"
+                : "text-muted-foreground h-6 rounded-none border-0 bg-transparent px-3 py-1 text-xs shadow-none focus-visible:ring-inset dark:bg-transparent"
             }
           >
             {t(LABELS[code].short)}
-          </button>
+          </Button>
         );
       })}
     </div>
