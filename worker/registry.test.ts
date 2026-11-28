@@ -31,6 +31,19 @@ const ADMIN_HEADERS = {
   "content-type": "application/json",
 };
 
+const RELEASE_URL = "https://example.com/internal/release-pin";
+
+function releasePin(
+  body: unknown,
+  headers: Record<string, string> = ADMIN_HEADERS,
+): Promise<Response> {
+  return exports.default.fetch(RELEASE_URL, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
 function admin(
   body: unknown,
   headers: Record<string, string> = ADMIN_HEADERS,
@@ -216,6 +229,68 @@ describe("session creation", () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+  });
+});
+
+describe("PIN release", () => {
+  it("releases an active PIN and makes the lookup fail", async () => {
+    const { token } = await issueCredential();
+    const session = (await (await createSession(token)).json()) as SessionBody;
+
+    const response = await releasePin({
+      pin: session.pin,
+      sessionId: session.sessionId,
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ released: true });
+
+    const lookup = await exports.default.fetch(
+      `${SESSIONS_URL}?pin=${session.pin}`,
+    );
+    expect(lookup.status).toBe(404);
+  });
+
+  it("leaves the PIN active when the session id does not match", async () => {
+    const { token } = await issueCredential();
+    const session = (await (await createSession(token)).json()) as SessionBody;
+
+    const response = await releasePin({
+      pin: session.pin,
+      sessionId: "another-session",
+    });
+
+    await expect(response.json()).resolves.toEqual({ released: false });
+    const lookup = await exports.default.fetch(
+      `${SESSIONS_URL}?pin=${session.pin}`,
+    );
+    expect(lookup.status).toBe(200);
+  });
+
+  it("reports false for an unknown PIN", async () => {
+    const response = await releasePin({
+      pin: "000000",
+      sessionId: "any-session",
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ released: false });
+  });
+
+  it("rejects a release with no token", async () => {
+    const { token } = await issueCredential();
+    const session = (await (await createSession(token)).json()) as SessionBody;
+
+    const response = await releasePin(
+      { pin: session.pin, sessionId: session.sessionId },
+      { "content-type": "application/json" },
+    );
+
+    expect(response.status).toBe(401);
+    const lookup = await exports.default.fetch(
+      `${SESSIONS_URL}?pin=${session.pin}`,
+    );
+    expect(lookup.status).toBe(200);
   });
 });
 

@@ -157,6 +157,7 @@ export type PlayerState = {
   drawn: number[];
   currentNumber: number | null;
   result: OwnResult | null;
+  hostOffer: boolean;
 };
 
 export type SpectatorState = {
@@ -275,6 +276,10 @@ export type RemovePlayerMessage = {
   playerId: string;
 };
 
+export type AcceptHostMessage = {
+  type: "accept-host";
+};
+
 export type ClientMessage =
   | JoinMessage
   | ResumeMessage
@@ -296,7 +301,8 @@ export type ClientMessage =
   | UpdateSettingsMessage
   | ReactMessage
   | AppointCohostMessage
-  | RemovePlayerMessage;
+  | RemovePlayerMessage
+  | AcceptHostMessage;
 
 export type ErrorCode =
   | "invalid-pin"
@@ -361,6 +367,15 @@ export type ErrorMessage = {
   message: string;
 };
 
+export type HostTokenMessage = {
+  type: "host-token";
+  token: string;
+  sessionId: string;
+  pin: string;
+  playerId: string;
+  nickname: string;
+};
+
 export type ServerMessage =
   | JoinedMessage
   | ResumedMessage
@@ -368,6 +383,7 @@ export type ServerMessage =
   | DrawnMessage
   | ReactionMessage
   | ClaimRejectedMessage
+  | HostTokenMessage
   | ErrorMessage;
 
 export type PublicStateMessage = {

@@ -14,6 +14,7 @@ import { useLanguage } from "@/components/language-provider";
 type HostSettingsProps = {
   settings: Settings;
   status: SessionStatus;
+  canSave: boolean;
   send: (message: ClientMessage) => void;
 };
 
@@ -61,7 +62,12 @@ function inRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-export function HostSettings({ settings, status, send }: HostSettingsProps) {
+export function HostSettings({
+  settings,
+  status,
+  canSave,
+  send,
+}: HostSettingsProps) {
   const { t } = useLanguage();
   const id = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(settings));
@@ -306,13 +312,15 @@ export function HostSettings({ settings, status, send }: HostSettingsProps) {
         </p>
       ) : null}
 
-      <button
-        type="submit"
-        data-testid="settings-save"
-        className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-      >
-        {t("settingsSave")}
-      </button>
+      {canSave ? (
+        <button
+          type="submit"
+          data-testid="settings-save"
+          className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          {t("settingsSave")}
+        </button>
+      ) : null}
     </form>
   );
 }

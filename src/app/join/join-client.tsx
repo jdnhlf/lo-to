@@ -23,6 +23,7 @@ import { errorTranslationKey } from "@/lib/session-errors";
 import {
   clearPlayerSession,
   readPlayerSession,
+  writeHostSession,
   writePlayerSession,
   type PlayerSession,
 } from "@/lib/session-storage";
@@ -57,6 +58,7 @@ export function JoinClient() {
   const lastPin = useRef<string | null>(null);
   const attempts = useRef(0);
   const savedSeat = useRef<string | null>(null);
+  const hostRedirect = useRef<string | null>(null);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
     if (!storedSession) return null;
@@ -96,6 +98,15 @@ export function JoinClient() {
         setLocalConnection(null);
         setClosed(true);
         setNotice("errorSessionNotReady");
+        return;
+      }
+
+      if (code === 4004) {
+        const pin = storedSession?.pin ?? lastPin.current;
+        if (pin) clearPlayerSession(pin);
+        setLocalConnection(null);
+        setClosed(true);
+        setNotice("errorSessionClosed");
         return;
       }
 
@@ -152,6 +163,23 @@ export function JoinClient() {
 
     if (!unchanged) writePlayerSession(session);
   }, [socket.state, socket.token, storedNickname]);
+
+  useEffect(() => {
+    const message = socket.hostToken;
+    if (!message || hostRedirect.current === message.token) return;
+
+    hostRedirect.current = message.token;
+    const credential = crypto.randomUUID();
+    writeHostSession({
+      credential,
+      sessionId: message.sessionId,
+      pin: message.pin,
+      hostToken: message.token,
+      hostPlayerId: message.playerId,
+      nickname: message.nickname,
+    });
+    window.location.assign(`/host/${credential}`);
+  }, [socket.hostToken]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

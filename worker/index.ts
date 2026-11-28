@@ -4,7 +4,11 @@ import { SessionServer } from "./session";
 
 export { RegistryServer, SessionServer };
 
-const REGISTRY_PATHS = new Set(["/admin/credentials", "/sessions"]);
+const REGISTRY_PATHS = new Set([
+  "/admin/credentials",
+  "/sessions",
+  "/internal/release-pin",
+]);
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
