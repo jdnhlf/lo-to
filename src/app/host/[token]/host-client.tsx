@@ -8,6 +8,7 @@ import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { ReactionOverlay } from "@/components/reaction-overlay";
+import { ReconnectNotice } from "@/components/reconnect-notice";
 import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
@@ -194,6 +195,8 @@ export function HostClient() {
           <LanguageToggle />
         </div>
       </div>
+
+      <ReconnectNotice reconnecting={socket.reconnecting} />
 
       {errorKey ? (
         <p

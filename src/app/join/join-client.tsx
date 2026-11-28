@@ -15,6 +15,7 @@ import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
 import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
+import { ReconnectNotice } from "@/components/reconnect-notice";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
@@ -265,6 +266,8 @@ export function JoinClient() {
           <LanguageToggle />
         </div>
       </div>
+
+      <ReconnectNotice reconnecting={socket.reconnecting} />
 
       {errorKey ? (
         <p
