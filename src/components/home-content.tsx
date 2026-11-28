@@ -11,7 +11,7 @@ export function HomeContent({ name }: { name: string }) {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-6 py-16">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+        <p className="text-accent-red dark:text-accent-gold text-xs font-semibold tracking-widest uppercase">
           {name}
         </p>
         <div className="flex items-center gap-2">
@@ -19,23 +19,26 @@ export function HomeContent({ name }: { name: string }) {
           <LanguageToggle />
         </div>
       </div>
-      <h1 className="text-4xl font-semibold tracking-tight">
-        {t("homeTagline")}
-      </h1>
-      <p className="text-lg text-zinc-600 dark:text-zinc-400">
-        {t("homeIntro")}
-      </p>
-      <div>
-        <Link
-          href="/join"
-          className="inline-flex rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-        >
-          {t("homeJoin")}
-        </Link>
-      </div>
-      <p className="text-sm text-zinc-500 dark:text-zinc-400">
-        {t("homeHostNote")}
-      </p>
+      <section className="festive-card relative flex flex-col gap-4 overflow-hidden rounded-2xl px-6 py-8 sm:px-10">
+        <div className="hidden h-20 sm:block" aria-hidden="true">
+          <span className="festive-lantern festive-lantern--left" />
+          <span className="festive-lantern festive-lantern--right" />
+        </div>
+        <h1 className="text-4xl font-semibold tracking-tight">
+          {t("homeTagline")}
+        </h1>
+        <p className="text-foreground/75 text-lg">{t("homeIntro")}</p>
+        <div className="festive-rule" aria-hidden="true" />
+        <div>
+          <Link
+            href="/join"
+            className="festive-cta inline-flex rounded-lg px-5 py-3 text-base font-medium"
+          >
+            {t("homeJoin")}
+          </Link>
+        </div>
+        <p className="text-foreground/65 text-sm">{t("homeHostNote")}</p>
+      </section>
     </main>
   );
 }

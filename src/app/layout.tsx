@@ -27,6 +27,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col font-sans">
+        <div className="festive-ribbon" aria-hidden="true" />
         <LanguageProvider>
           {children}
           <RegisterServiceWorker />
