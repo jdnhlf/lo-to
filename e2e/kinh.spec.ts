@@ -1,0 +1,179 @@
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+} from "@playwright/test";
+import { createHost } from "./host-session";
+
+async function drawPhysical(host: Page, number: string) {
+  await host.getByLabel("Physical number").fill(number);
+  await host.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(host.getByTestId("physical-confirm")).toContainText(number);
+  await host.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(host.getByTestId("current-number")).toHaveText(number);
+}
+
+async function claimedTicket(
+  host: Page,
+  browser: Browser,
+  request: APIRequestContext,
+) {
+  const pin = await createHost(host, request);
+
+  await host.getByLabel("How many tickets").fill("1");
+  await host.getByRole("button", { name: "Generate" }).click();
+  await expect(host.getByTestId("ticket-row")).toHaveCount(1);
+  const ticketToken = await host
+    .getByTestId("ticket-row")
+    .getAttribute("data-ticket-token");
+  expect(ticketToken).toBeTruthy();
+
+  const context = await browser.newContext();
+  const player = await context.newPage();
+
+  await player.goto(`/t/${ticketToken}`);
+  await player.getByLabel("Nickname").fill("Mai");
+  await player.getByRole("button", { name: "Join", exact: true }).click();
+
+  const claimed = player.getByTestId("claim-ticket");
+  await expect(claimed).toContainText("This ticket is yours");
+  const numbers = await claimed.getByTestId("ticket-number").allTextContents();
+  expect(numbers).toHaveLength(20);
+
+  await host.getByRole("button", { name: "Start game" }).click();
+  await expect(host.getByRole("button", { name: "Start game" })).toHaveCount(0);
+
+  await player.goto(`/join?pin=${pin}`);
+  await expect(player.getByTestId("player-game")).toBeVisible();
+
+  return {
+    context,
+    player,
+    firstRow: numbers.slice(0, 5),
+    secondRow: numbers.slice(5, 10),
+  };
+}
+
+async function openTicket(player: Page) {
+  await player.getByTestId("player-ticket").click();
+  await expect(player.getByTestId("ticket-detail")).toBeVisible();
+}
+
+test("a Kinh claim with a complete row wins and shows the anonymous result", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { context, player, firstRow } = await claimedTicket(
+    page,
+    browser,
+    request,
+  );
+
+  try {
+    for (const number of firstRow) {
+      await drawPhysical(page, number);
+    }
+
+    await openTicket(player);
+    const kinh = player.getByTestId("kinh-button");
+    await expect(kinh).toBeEnabled();
+    await kinh.click();
+
+    const result = player.getByTestId("player-result");
+    await expect(result).toBeVisible();
+    await expect(result).toContainText("Your claim won");
+    await expect(result.getByTestId("winning-row")).toHaveText(
+      firstRow.join(", "),
+    );
+
+    const hostResult = page.getByTestId("host-result");
+    await expect(hostResult).toBeVisible();
+    await expect(hostResult).toContainText("A claim was verified");
+    await expect(hostResult.getByTestId("winning-row")).toHaveText(
+      firstRow.join(", "),
+    );
+    await expect(hostResult.getByTestId("result-stat").first()).toContainText(
+      "5",
+    );
+    await expect(hostResult).toContainText("Draws taken");
+  } finally {
+    await context.close();
+  }
+});
+
+test("a false claim sits the player out until enough draws pass", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { context, player, firstRow, secondRow } = await claimedTicket(
+    page,
+    browser,
+    request,
+  );
+
+  try {
+    for (const number of firstRow.slice(0, 4)) {
+      await drawPhysical(page, number);
+    }
+
+    await openTicket(player);
+    const kinh = player.getByTestId("kinh-button");
+    await expect(kinh).toBeEnabled();
+    await kinh.click();
+
+    const sitOut = player.getByTestId("sit-out");
+    await expect(sitOut).toContainText("3 more draws");
+    await expect(kinh).toBeDisabled();
+    await expect(player.getByTestId("player-result")).toHaveCount(0);
+    await expect(player.getByTestId("player-game")).toBeVisible();
+
+    await drawPhysical(page, firstRow[4]);
+    for (const number of secondRow.slice(0, 3)) {
+      await drawPhysical(page, number);
+    }
+
+    await expect(kinh).toBeEnabled();
+    await expect(sitOut).toHaveCount(0);
+    await kinh.click();
+
+    await expect(player.getByTestId("player-result")).toContainText(
+      "Your claim won",
+    );
+    await expect(
+      page.getByTestId("host-result").getByTestId("winning-row"),
+    ).toHaveText(firstRow.join(", "));
+  } finally {
+    await context.close();
+  }
+});
+
+test("ending the game without a claim finishes it as a draw", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const { context, player } = await claimedTicket(page, browser, request);
+
+  try {
+    await page.getByRole("button", { name: "End game" }).click();
+    await expect(page.getByTestId("end-game-confirm")).toBeVisible();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+
+    const hostResult = page.getByTestId("host-result");
+    await expect(hostResult).toBeVisible();
+    await expect(hostResult).toContainText("The game ended in a draw");
+    await expect(hostResult.getByTestId("result-stat").first()).toContainText(
+      "0",
+    );
+
+    const playerResult = player.getByTestId("player-result");
+    await expect(playerResult).toBeVisible();
+    await expect(playerResult).toContainText("The game has ended.");
+  } finally {
+    await context.close();
+  }
+});

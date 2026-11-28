@@ -12,6 +12,7 @@ import {
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
+import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
@@ -217,6 +218,8 @@ export function JoinClient() {
     (state.status === "playing" || state.status === "paused")
       ? state
       : null;
+  const finishedState =
+    state?.role === "player" && state.status === "finished" ? state : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -237,7 +240,12 @@ export function JoinClient() {
         </p>
       ) : null}
 
-      {liveState ? (
+      {finishedState ? (
+        <PlayerResult
+          result={finishedState.result}
+          tickets={finishedState.tickets}
+        />
+      ) : liveState ? (
         <PlayerGame state={liveState} send={socket.send} />
       ) : state ? (
         <section className="flex flex-col gap-3">

@@ -45,6 +45,20 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
     );
   }
 
+  const lockedUntil = state.me.claimLockedUntilDrawCount;
+  const sitOutDraws =
+    lockedUntil !== null && state.drawn.length < lockedUntil
+      ? lockedUntil - state.drawn.length
+      : 0;
+
+  function claim(ticket: PlayerTicket) {
+    send({
+      type: "kinh",
+      ticketId: ticket.id,
+      rowIndex: ticket.status.completedRows[0] ?? 0,
+    });
+  }
+
   return (
     <section data-testid="player-game" className="flex flex-col gap-4">
       {openTicket ? (
@@ -116,6 +130,26 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                 {t("playerUncalledWarning", { number: warningNumber })}
               </p>
             ) : null}
+          </div>
+
+          <div className="sticky bottom-0 z-10 flex flex-col gap-2 bg-white pt-2 pb-1 dark:bg-black">
+            {sitOutDraws > 0 ? (
+              <p
+                data-testid="sit-out"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-center text-sm font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+              >
+                {t("playerSitOut", { count: sitOutDraws })}
+              </p>
+            ) : null}
+            <button
+              type="button"
+              data-testid="kinh-button"
+              disabled={state.status !== "playing" || sitOutDraws > 0}
+              onClick={() => claim(openTicket)}
+              className="min-h-12 w-full rounded-lg bg-emerald-600 px-5 py-3 text-lg font-semibold text-white disabled:opacity-60"
+            >
+              {t("kinh")}
+            </button>
           </div>
         </>
       ) : (
