@@ -3,20 +3,40 @@
 import { useId, useState, type FormEvent } from "react";
 import type {
   ClientMessage,
+  DrawMode,
+  DrawPace,
   Game,
   GameResult,
   SessionStatus,
 } from "../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
+import type { TranslationKey } from "@/lib/i18n";
 
 type HostGameProps = {
   status: SessionStatus;
   game: Game;
   rangeTop: number;
+  drawMode: DrawMode;
+  autoDraw: boolean;
+  pace: DrawPace;
   send: (message: ClientMessage) => void;
 };
 
-export function HostGame({ status, game, rangeTop, send }: HostGameProps) {
+const PACE_KEYS: Record<DrawPace, TranslationKey> = {
+  slow: "settingsPaceSlow",
+  normal: "settingsPaceNormal",
+  fast: "settingsPaceFast",
+};
+
+export function HostGame({
+  status,
+  game,
+  rangeTop,
+  drawMode,
+  autoDraw,
+  pace,
+  send,
+}: HostGameProps) {
   const { t } = useLanguage();
   const inputId = useId();
   const [physical, setPhysical] = useState("");
@@ -64,15 +84,26 @@ export function HostGame({ status, game, rangeTop, send }: HostGameProps) {
         <ResultPanel result={game.result} />
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => send({ type: "draw" })}
-              disabled={!playing}
-              className="min-h-12 flex-1 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          {autoDraw ? (
+            <p
+              data-testid="auto-draw-note"
+              className="rounded-lg border border-zinc-200 px-3 py-2 text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-300"
             >
-              {t("gameDraw")}
-            </button>
+              {t("gameAutoDraw", { pace: t(PACE_KEYS[pace]) })}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap gap-2">
+            {drawMode === "game" ? (
+              <button
+                type="button"
+                onClick={() => send({ type: "draw" })}
+                disabled={!playing}
+                className="min-h-12 flex-1 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                {t("gameDraw")}
+              </button>
+            ) : null}
             {status === "playing" || status === "paused" ? (
               <button
                 type="button"
@@ -90,74 +121,78 @@ export function HostGame({ status, game, rangeTop, send }: HostGameProps) {
             ) : null}
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
-          >
-            {pending === null ? (
-              <div className="flex flex-wrap items-end gap-3">
-                <label
-                  htmlFor={inputId}
-                  className="flex flex-col gap-1 text-sm"
-                >
-                  <span className="font-medium">{t("gamePhysicalLabel")}</span>
-                  <input
-                    id={inputId}
-                    name="physical-number"
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={rangeTop}
-                    value={physical}
-                    onChange={(event) => setPhysical(event.target.value)}
+          {drawMode === "physical" ? (
+            <form
+              onSubmit={handleSubmit}
+              className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+            >
+              {pending === null ? (
+                <div className="flex flex-wrap items-end gap-3">
+                  <label
+                    htmlFor={inputId}
+                    className="flex flex-col gap-1 text-sm"
+                  >
+                    <span className="font-medium">
+                      {t("gamePhysicalLabel")}
+                    </span>
+                    <input
+                      id={inputId}
+                      name="physical-number"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={rangeTop}
+                      value={physical}
+                      onChange={(event) => setPhysical(event.target.value)}
+                      disabled={!playing}
+                      placeholder={t("gamePhysicalPlaceholder", {
+                        top: rangeTop,
+                      })}
+                      className="w-28 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+                    />
+                  </label>
+                  <button
+                    type="submit"
                     disabled={!playing}
-                    placeholder={t("gamePhysicalPlaceholder", {
-                      top: rangeTop,
-                    })}
-                    className="w-28 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={!playing}
-                  className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  {t("gamePhysicalRecord")}
-                </button>
-              </div>
-            ) : (
-              <div className="flex flex-wrap items-center gap-3">
+                    className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {t("gamePhysicalRecord")}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  <p
+                    data-testid="physical-confirm"
+                    className="text-sm font-medium"
+                  >
+                    {t("gamePhysicalConfirmPrompt", { number: pending })}
+                  </p>
+                  <button
+                    type="submit"
+                    disabled={!playing}
+                    className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+                  >
+                    {t("gamePhysicalConfirm")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPending(null)}
+                    className="min-h-12 rounded-lg border border-zinc-300 px-5 py-2 text-base font-medium dark:border-zinc-700"
+                  >
+                    {t("gamePhysicalCancel")}
+                  </button>
+                </div>
+              )}
+              {formError ? (
                 <p
-                  data-testid="physical-confirm"
-                  className="text-sm font-medium"
+                  role="alert"
+                  className="text-sm text-red-700 dark:text-red-300"
                 >
-                  {t("gamePhysicalConfirmPrompt", { number: pending })}
+                  {formError}
                 </p>
-                <button
-                  type="submit"
-                  disabled={!playing}
-                  className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  {t("gamePhysicalConfirm")}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPending(null)}
-                  className="min-h-12 rounded-lg border border-zinc-300 px-5 py-2 text-base font-medium dark:border-zinc-700"
-                >
-                  {t("gamePhysicalCancel")}
-                </button>
-              </div>
-            )}
-            {formError ? (
-              <p
-                role="alert"
-                className="text-sm text-red-700 dark:text-red-300"
-              >
-                {formError}
-              </p>
-            ) : null}
-          </form>
+              ) : null}
+            </form>
+          ) : null}
 
           {status === "playing" || status === "paused" ? (
             confirmingEnd ? (

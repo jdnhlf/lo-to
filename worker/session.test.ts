@@ -1836,6 +1836,23 @@ describe("settings", () => {
   });
 });
 
+describe("draw modes", () => {
+  it("refuses the wrong draw entry for the selected mode", async () => {
+    const { host } = await startSession();
+    await updateSettings(host, { drawMode: "physical" });
+    await startGame(host);
+
+    const gameDraw = host.next("error");
+    host.send({ type: "draw" });
+    await expect(gameDraw).resolves.toMatchObject({ code: "not-allowed" });
+
+    await updateSettings(host, { drawMode: "game" });
+    const physicalDraw = host.next("error");
+    host.send({ type: "physical-draw", number: 1 });
+    await expect(physicalDraw).resolves.toMatchObject({ code: "not-allowed" });
+  });
+});
+
 describe("auto-draw", () => {
   it("schedules at the pace and draws one number per alarm", async () => {
     const { session, host } = await startSession();
