@@ -86,9 +86,11 @@ export function HostClient() {
       ? "hostSessionExpired"
       : socket.closeCode === 4002
         ? "errorSessionNotReady"
-        : socket.closeCode !== null
-          ? "errorNetwork"
-          : null;
+        : socket.closeCode === 4004
+          ? "errorSessionClosed"
+          : socket.closeCode !== null
+            ? "errorNetwork"
+            : null;
   const errorKey =
     terminal ??
     formError ??
@@ -282,20 +284,23 @@ export function HostClient() {
             }
           />
           {hostState.session.status === "lobby" ? (
-            <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-              <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                {t("hostStartHint")}
-              </p>
-              <button
-                type="button"
-                onClick={() => socket.send({ type: "start-game" })}
-                className="min-h-12 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-              >
-                {t("hostStartButton")}
-              </button>
-            </section>
+            hostState.role === "host" ? (
+              <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+                <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                  {t("hostStartHint")}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => socket.send({ type: "start-game" })}
+                  className="min-h-12 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                >
+                  {t("hostStartButton")}
+                </button>
+              </section>
+            ) : null
           ) : (
             <HostGame
+              role={hostState.role}
               status={hostState.session.status}
               game={hostState.session.game}
               rangeTop={hostState.session.settings.rangeTop}
@@ -314,6 +319,7 @@ export function HostClient() {
           <HostSettings
             settings={hostState.session.settings}
             status={hostState.session.status}
+            canSave={hostState.role === "host"}
             send={socket.send}
           />
         </section>

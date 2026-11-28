@@ -5,6 +5,7 @@ import type {
   ClaimRejectedMessage,
   ClientMessage,
   ErrorMessage,
+  HostTokenMessage,
   Reaction,
   RoleState,
   ServerMessage,
@@ -32,6 +33,7 @@ export type SessionConnection = {
 export type SessionSocket = {
   state: RoleState | null;
   token: string | null;
+  hostToken: HostTokenMessage | null;
   error: ErrorMessage | null;
   claimRejection: ClaimRejectedMessage | null;
   closeCode: number | null;
@@ -44,6 +46,7 @@ type Snapshot = {
   key: string;
   state: RoleState | null;
   token: string | null;
+  hostToken: HostTokenMessage | null;
   error: ErrorMessage | null;
   claimRejection: ClaimRejectedMessage | null;
   closeCode: number | null;
@@ -53,6 +56,7 @@ type Snapshot = {
 const EMPTY = {
   state: null,
   token: null,
+  hostToken: null,
   error: null,
   claimRejection: null,
   closeCode: null,
@@ -103,6 +107,7 @@ export function useSessionSocket(
         key,
         state: null,
         token: null,
+        hostToken: null,
         error: null,
         claimRejection: null,
         closeCode: null,
@@ -154,6 +159,9 @@ export function useSessionSocket(
         if (message.type === "state") {
           return { ...previous, state: message.state };
         }
+        if (message.type === "host-token") {
+          return { ...previous, hostToken: message };
+        }
         if (message.type === "claim-rejected") {
           return { ...previous, claimRejection: message };
         }
@@ -169,7 +177,12 @@ export function useSessionSocket(
 
       setSnapshot((previous) =>
         previous && previous.key === key
-          ? { ...previous, connected: false, closeCode: event.code }
+          ? {
+              ...previous,
+              connected: false,
+              hostToken: null,
+              closeCode: event.code,
+            }
           : previous,
       );
       onCloseRef.current?.(event.code);

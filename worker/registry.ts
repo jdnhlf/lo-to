@@ -42,6 +42,9 @@ export class RegistryServer extends DurableObject<Env> {
       if (request.method === "GET") return this.handleLookupPin(request);
       return this.handleCreateSession(request);
     }
+    if (pathname === "/internal/release-pin") {
+      return this.handleReleasePin(request);
+    }
     return json({ error: "not-found" }, 404);
   }
 
@@ -173,6 +176,30 @@ export class RegistryServer extends DurableObject<Env> {
     }
 
     return json({ sessionId: row.session_id }, 200, SESSION_CORS_HEADERS);
+  }
+
+  private async handleReleasePin(request: Request): Promise<Response> {
+    if (!this.isAdmin(request)) return json({ error: "unauthorized" }, 401);
+    if (request.method !== "POST") {
+      return json({ error: "method-not-allowed" }, 405);
+    }
+
+    const body = await readJson(request);
+    const pin = body?.pin;
+    const sessionId = body?.sessionId;
+    if (typeof pin !== "string" || typeof sessionId !== "string") {
+      return json({ error: "invalid-body" }, 400);
+    }
+
+    const result = this.ctx.storage.sql.exec(
+      "UPDATE pins SET status = 'released', released_at = ? " +
+        "WHERE pin = ? AND session_id = ? AND status = 'active'",
+      Date.now(),
+      pin,
+      sessionId,
+    );
+
+    return json({ released: result.rowsWritten > 0 });
   }
 
   private async handleCreateSession(request: Request): Promise<Response> {

@@ -66,6 +66,19 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
   return (
     <section data-testid="player-game" className="flex flex-col gap-4">
       <ReactionOverlay reactions={reactions} showNicknames />
+      {state.hostOffer ? (
+        <div className="flex flex-col items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
+          <p>{t("playerHostOffer")}</p>
+          <button
+            type="button"
+            data-testid="accept-host"
+            onClick={() => send({ type: "accept-host" })}
+            className="min-h-11 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t("playerAcceptHost")}
+          </button>
+        </div>
+      ) : null}
       {openTicket ? (
         <>
           <button

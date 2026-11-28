@@ -130,6 +130,9 @@ const en = {
   reactionClap: "Clap",
   reactionHeart: "Heart",
   playerSitOut: "Sitting out: {count} more draws before you can claim.",
+  playerHostOffer:
+    "The host has gone quiet. Take over the host controls to keep the game running.",
+  playerAcceptHost: "Take over as host",
   playerResultWon: "Your claim won",
   playerResultFinished: "The game has ended.",
   playAgain: "Play again",
@@ -308,6 +311,9 @@ const vi: Record<TranslationKey, string> = {
   reactionClap: "Vo tay",
   reactionHeart: "Yeu thich",
   playerSitOut: "Đang bị phạt: còn {count} lượt rút nữa mới được hô Kinh.",
+  playerHostOffer:
+    "Chủ phòng đã mất kết nối. Hãy nhận quyền chủ phòng để ván chơi tiếp tục.",
+  playerAcceptHost: "Nhận quyền chủ phòng",
   playerResultWon: "Bạn đã hô Kinh thành công",
   playerResultFinished: "Ván chơi đã kết thúc.",
   playAgain: "Chơi lại",

@@ -121,6 +121,55 @@ async function alarmAt(session: Session) {
   );
 }
 
+type TimerSnapshot = {
+  host_lost_at: number | null;
+  offered_player_id: string | null;
+  empty_since: number | null;
+  closed_at: number | null;
+};
+
+async function timersOf(session: Session): Promise<TimerSnapshot> {
+  return runInDurableObject(sessionStub(session), (_instance, state) =>
+    state.storage.sql
+      .exec<TimerSnapshot>(
+        "SELECT host_lost_at, offered_player_id, empty_since, closed_at " +
+          "FROM session_timers WHERE id = 1",
+      )
+      .one(),
+  );
+}
+
+async function backdateTimers(
+  session: Session,
+  changes: Partial<TimerSnapshot>,
+): Promise<void> {
+  await runInDurableObject(sessionStub(session), (_instance, state) => {
+    const entries = Object.entries(changes);
+    state.storage.sql.exec(
+      `UPDATE session_timers SET ${entries
+        .map(([column]) => `${column} = ?`)
+        .join(", ")} WHERE id = 1`,
+      ...entries.map(([, value]) => value),
+    );
+  });
+}
+
+async function sessionRowCount(session: Session): Promise<number> {
+  return runInDurableObject(sessionStub(session), (_instance, state) => {
+    try {
+      return state.storage.sql
+        .exec<{ count: number }>("SELECT COUNT(*) AS count FROM session")
+        .one().count;
+    } catch {
+      return 0;
+    }
+  });
+}
+
+async function runAlarm(session: Session): Promise<void> {
+  await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(true);
+}
+
 async function tableCounts(session: Session) {
   return runInDurableObject(sessionStub(session), (_instance, state) => {
     const count = (table: string) =>
@@ -227,6 +276,28 @@ async function drawNumber(client: TestClient) {
   const state = client.next("state");
   client.send({ type: "draw" });
   return deskStateOf((await state).state);
+}
+
+async function resumeGame(client: TestClient) {
+  const state = client.next("state");
+  client.send({ type: "resume-game" });
+  return deskStateOf((await state).state);
+}
+
+async function endGame(client: TestClient) {
+  const state = client.next("state");
+  client.send({ type: "end-game" });
+  return deskStateOf((await state).state);
+}
+
+async function markNumber(
+  client: TestClient,
+  ticketId: string,
+  number: number,
+) {
+  const state = client.next("state");
+  client.send({ type: "mark", ticketId, number });
+  return playerStateOf((await state).state);
 }
 
 async function physicalDraw(client: TestClient, number: number) {
@@ -2397,6 +2468,311 @@ describe("nicknames", () => {
     await expect(nicknameRejected(client, "Mai Anh")).resolves.toMatchObject({
       code: "not-allowed",
     });
+  });
+});
+
+describe("resilience", () => {
+  it("pauses a playing game on host loss, keeps the board, and clears on host reconnect", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const claimed = await claimTicket(mai, {
+      ticketId: generated.session.tickets[0].id,
+    });
+    await host.next("state");
+
+    await startGame(host);
+    await mai.next("state");
+    const drawn = await drawNumber(host);
+    const number = drawn.session.game.drawn[0];
+    await mai.next("state");
+
+    const ticket = claimed.tickets[0];
+    await markNumber(mai, ticket.id, ticket.rows[0][0]);
+
+    host.close();
+    const paused = playerStateOf((await mai.next("state")).state);
+    expect(paused.status).toBe("paused");
+    expect(paused.drawn).toEqual([number]);
+    expect(paused.currentNumber).toBe(number);
+    expect(paused.tickets[0].marks).toEqual([ticket.rows[0][0]]);
+
+    const timers = await timersOf(session);
+    expect(timers.host_lost_at).toEqual(expect.any(Number));
+    expect(timers.offered_player_id).toBeNull();
+    expect(timers.empty_since).toBeNull();
+
+    const alarm = await alarmAt(session);
+    const takeoverAt = (timers.host_lost_at ?? 0) + 2 * 60 * 1000;
+    expect(alarm).toBeGreaterThanOrEqual(takeoverAt);
+    expect(alarm).toBeLessThanOrEqual(takeoverAt + 1000);
+
+    const back = await connect(session.sessionId, {
+      token: session.hostToken,
+    });
+    const resumed = hostStateOf((await back.next("resumed")).state);
+    expect(resumed.session.status).toBe("paused");
+    expect(resumed.session.game.drawn).toEqual([number]);
+    expect((await timersOf(session)).host_lost_at).toBeNull();
+    expect(await alarmAt(session)).toBeNull();
+
+    const playing = await resumeGame(back);
+    expect(playing.session.status).toBe("playing");
+  });
+
+  it("lets a promoted co-host resume and draw while host-only actions stay refused", async () => {
+    const { session, host } = await startSession();
+    const { client: mai, joined } = await joinPlayer(session, "Mai");
+    const maiId = playerStateOf(joined.state).me.id;
+    await host.next("state");
+
+    const tokenMessage = mai.next("host-token");
+    host.send({ type: "appoint-cohost", playerId: maiId });
+    const cohostToken = await tokenMessage;
+    await mai.next("state");
+    await host.next("state");
+
+    expect(cohostToken).toMatchObject({
+      sessionId: session.sessionId,
+      pin: session.pin,
+      playerId: maiId,
+      nickname: "Mai",
+    });
+    await expect(
+      verifyToken(cohostToken.token, TOKEN_SECRET),
+    ).resolves.toMatchObject({
+      sid: session.sessionId,
+      role: "cohost",
+      sub: maiId,
+      pin: session.pin,
+    });
+
+    await startGame(host);
+    await mai.next("state");
+    await drawNumber(host);
+    await mai.next("state");
+
+    host.close();
+    const paused = deskStateOf((await mai.next("state")).state);
+    expect(paused.session.status).toBe("paused");
+
+    const resumed = await resumeGame(mai);
+    expect(resumed.session.status).toBe("playing");
+
+    const drawnAgain = await drawNumber(mai);
+    expect(drawnAgain.session.game.drawn).toHaveLength(2);
+
+    mai.send({ type: "start-game" });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    mai.send({ type: "end-game" });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("offers host controls to the longest-present player and honours acceptance", async () => {
+    const { session, host } = await startSession();
+    const first = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const second = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    await first.client.next("state");
+
+    const firstId = playerStateOf(first.joined.state).me.id;
+    const secondId = playerStateOf(second.joined.state).me.id;
+
+    await startGame(host);
+    await first.client.next("state");
+    await second.client.next("state");
+
+    host.close();
+    await first.client.next("state");
+    await second.client.next("state");
+
+    await backdateTimers(session, {
+      host_lost_at: Date.now() - 2 * 60 * 1000 - 1000,
+    });
+    await runAlarm(session);
+
+    const offered = playerStateOf((await first.client.next("state")).state);
+    const other = playerStateOf((await second.client.next("state")).state);
+    expect(offered.hostOffer).toBe(true);
+    expect(other.hostOffer).toBe(false);
+    expect((await timersOf(session)).offered_player_id).toBe(firstId);
+
+    second.client.send({ type: "accept-host" });
+    await expect(second.client.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    const tokenMessage = first.client.next("host-token");
+    first.client.send({ type: "accept-host" });
+    const hostToken = await tokenMessage;
+    await expect(
+      verifyToken(hostToken.token, TOKEN_SECRET),
+    ).resolves.toMatchObject({
+      sid: session.sessionId,
+      role: "host",
+      sub: firstId,
+      pin: session.pin,
+    });
+
+    const promoted = hostStateOf((await first.client.next("state")).state);
+    expect(
+      promoted.session.players.find((player) => player.id === firstId)?.role,
+    ).toBe("host");
+    expect(
+      promoted.session.players.find((player) => player.id === secondId)?.role,
+    ).toBe("player");
+    const timers = await timersOf(session);
+    expect(timers.host_lost_at).toBeNull();
+    expect(timers.offered_player_id).toBeNull();
+
+    await resumeGame(first.client);
+    const drawn = await drawNumber(first.client);
+    expect(drawn.session.game.drawn).toHaveLength(1);
+
+    const finished = await endGame(first.client);
+    expect(finished.session.status).toBe("finished");
+  });
+
+  it("hands the offer to the next player when the offered player disconnects", async () => {
+    const { session, host } = await startSession();
+    const first = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const second = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    await first.client.next("state");
+
+    const secondId = playerStateOf(second.joined.state).me.id;
+
+    await startGame(host);
+    await first.client.next("state");
+    await second.client.next("state");
+
+    host.close();
+    await first.client.next("state");
+    await second.client.next("state");
+
+    await backdateTimers(session, {
+      host_lost_at: Date.now() - 2 * 60 * 1000 - 1000,
+    });
+    await runAlarm(session);
+    await first.client.next("state");
+    await second.client.next("state");
+
+    first.client.close();
+    await second.client.next("state");
+    await expect(timersOf(session)).resolves.toMatchObject({
+      offered_player_id: null,
+    });
+    expect(await alarmAt(session)).not.toBeNull();
+
+    await runAlarm(session);
+    const offered = playerStateOf((await second.client.next("state")).state);
+    expect(offered.hostOffer).toBe(true);
+    expect((await timersOf(session)).offered_player_id).toBe(secondId);
+  });
+
+  it("restores tickets, marks and draws when a player reconnects mid-game", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const { client: mai, joined } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const claimed = await claimTicket(mai, {
+      ticketId: generated.session.tickets[0].id,
+    });
+    await host.next("state");
+
+    await startGame(host);
+    await mai.next("state");
+    const drawn = await drawNumber(host);
+    await mai.next("state");
+
+    const ticket = claimed.tickets[0];
+    const mine = await markNumber(mai, ticket.id, ticket.rows[0][0]);
+    await host.next("state");
+
+    mai.close();
+    await host.next("state");
+
+    const back = await connect(session.sessionId, { token: joined.token });
+    const resumed = playerStateOf((await back.next("resumed")).state);
+    expect(resumed.tickets.map((entry) => entry.id)).toEqual([ticket.id]);
+    expect(resumed.tickets[0].marks).toEqual([ticket.rows[0][0]]);
+    expect(resumed.drawn).toEqual(drawn.session.game.drawn);
+    expect(resumed.currentNumber).toBe(drawn.session.game.currentNumber);
+    expect(resumed.tickets).toEqual(mine.tickets);
+  });
+
+  it("closes an abandoned session, releases the PIN and wipes storage an hour later", async () => {
+    const { session, host } = await startSession();
+    host.close();
+
+    const timers = await timersOf(session);
+    expect(timers.empty_since).toEqual(expect.any(Number));
+
+    await backdateTimers(session, {
+      empty_since: Date.now() - 10 * 60 * 1000 - 1000,
+    });
+    await runAlarm(session);
+
+    const closed = await timersOf(session);
+    expect(closed.closed_at).toEqual(expect.any(Number));
+    expect(closed.empty_since).toBeNull();
+
+    const lookup = await exports.default.fetch(
+      `${SESSIONS_URL}?pin=${session.pin}`,
+    );
+    expect(lookup.status).toBe(404);
+
+    const late = await connect(session.sessionId, {
+      token: session.hostToken,
+    });
+    await expect(late.waitForClose()).resolves.toBe(4004);
+
+    await backdateTimers(session, {
+      closed_at: Date.now() - 60 * 60 * 1000 - 1000,
+    });
+    await runAlarm(session);
+
+    expect(await sessionRowCount(session)).toBe(0);
+    expect(await alarmAt(session)).toBeNull();
+
+    const ghost = await connect(session.sessionId, {
+      token: session.hostToken,
+    });
+    await expect(ghost.waitForClose()).resolves.toBe(4004);
+    expect(await sessionRowCount(session)).toBe(0);
+
+    const stillReleased = await exports.default.fetch(
+      `${SESSIONS_URL}?pin=${session.pin}`,
+    );
+    expect(stillReleased.status).toBe(404);
+  });
+
+  it("ignores presentation connections for presence and the empty close", async () => {
+    const { session, host } = await startSession();
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    host.close();
+    const timers = await timersOf(session);
+    expect(timers.empty_since).toEqual(expect.any(Number));
+
+    await backdateTimers(session, {
+      empty_since: Date.now() - 10 * 60 * 1000 - 1000,
+    });
+    await runAlarm(session);
+
+    expect((await timersOf(session)).closed_at).toEqual(expect.any(Number));
+
+    const refused = await connectPresentation(session);
+    await expect(refused.waitForClose()).resolves.toBe(4004);
   });
 });
 

@@ -46,6 +46,7 @@ import {
   verifyToken,
   type TokenPayload,
 } from "./auth";
+import { REGISTRY_INSTANCE_NAME } from "./registry";
 
 type SessionRow = {
   id: string;
@@ -106,6 +107,13 @@ type GameResultRow = {
   finished_at: number;
 };
 
+type TimerRow = {
+  host_lost_at: number | null;
+  offered_player_id: string | null;
+  empty_since: number | null;
+  closed_at: number | null;
+};
+
 const EMPTY_DESK: TicketDesk = {
   generated: 0,
   claimed: 0,
@@ -122,6 +130,9 @@ const DRAW_PACE_MS: Record<Settings["pace"], number> = {
   normal: 5000,
   fast: 3000,
 };
+const TAKEOVER_MS = 2 * 60 * 1000;
+const EMPTY_CLOSE_MS = 10 * 60 * 1000;
+const WIPE_MS = 60 * 60 * 1000;
 
 const PLAYER_SELECT =
   "SELECT p.*, (SELECT COUNT(*) FROM tickets t " +
@@ -143,6 +154,10 @@ export class SessionServer extends Server<Env> {
   static options = { hibernate: true };
 
   onStart(): void {
+    this.ensureSchema();
+  }
+
+  private ensureSchema(): void {
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS session (" +
         "id TEXT PRIMARY KEY, " +
@@ -213,6 +228,14 @@ export class SessionServer extends Server<Env> {
       "CREATE TABLE IF NOT EXISTS rematch_votes (" +
         "player_id TEXT PRIMARY KEY)",
     );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS session_timers (" +
+        "id INTEGER PRIMARY KEY CHECK (id = 1), " +
+        "host_lost_at INTEGER, " +
+        "offered_player_id TEXT, " +
+        "empty_since INTEGER, " +
+        "closed_at INTEGER)",
+    );
   }
 
   async onConnect(
@@ -220,6 +243,12 @@ export class SessionServer extends Server<Env> {
     context: ConnectionContext,
   ): Promise<void> {
     const url = new URL(context.request.url);
+    const timers = this.timersRow();
+    if (timers.closed_at !== null) {
+      connection.close(4004, "session-closed");
+      return;
+    }
+
     if (url.searchParams.has("present")) {
       const session = this.sessionRow();
       if (!session) {
@@ -229,6 +258,11 @@ export class SessionServer extends Server<Env> {
       connection.setState({ presentation: true });
       this.sendPublicState(connection, session);
       return;
+    }
+
+    if (timers.empty_since !== null) {
+      this.updateTimers({ empty_since: null });
+      await this.scheduleAlarm();
     }
 
     const token = url.searchParams.get("token");
@@ -289,7 +323,7 @@ export class SessionServer extends Server<Env> {
     }
 
     if (received.type === "appoint-cohost") {
-      this.appointCohost(connection, player, received);
+      await this.appointCohost(connection, player, received);
       return;
     }
 
@@ -310,6 +344,11 @@ export class SessionServer extends Server<Env> {
 
     if (received.type === "claim-ticket") {
       await this.claimTicket(connection, player, received);
+      return;
+    }
+
+    if (received.type === "accept-host") {
+      await this.acceptHost(connection, player);
       return;
     }
 
@@ -379,23 +418,68 @@ export class SessionServer extends Server<Env> {
   async onClose(connection: Connection): Promise<void> {
     if (isPresentation(connection)) return;
 
+    const remaining = [...this.getConnections()].filter(
+      (other) => other.id !== connection.id,
+    );
     const playerId = connectionPlayerId(connection);
-    if (!playerId) return;
+    if (!playerId) {
+      if (
+        remaining.every((other) => isPresentation(other)) &&
+        this.timersRow().empty_since === null
+      ) {
+        this.updateTimers({ empty_since: Date.now() });
+        await this.scheduleAlarm();
+      }
+      return;
+    }
 
-    const stillConnected = [...this.getConnections()].some(
-      (other) =>
-        other.id !== connection.id && connectionPlayerId(other) === playerId,
+    const stillConnected = remaining.some(
+      (other) => connectionPlayerId(other) === playerId,
     );
     if (stillConnected) return;
 
+    const timers = this.timersRow();
     const player = this.playerRow(playerId);
-    if (!player || player.connected === 0) return;
+    let broadcast = false;
 
-    this.ctx.storage.sql.exec(
-      "UPDATE players SET connected = 0 WHERE id = ?",
-      playerId,
-    );
-    this.broadcastState();
+    if (timers.offered_player_id === playerId) {
+      this.updateTimers({ offered_player_id: null });
+    }
+
+    if (
+      remaining.every((other) => isPresentation(other)) &&
+      timers.empty_since === null
+    ) {
+      this.updateTimers({ empty_since: Date.now() });
+    }
+
+    if (player && player.connected === 1) {
+      this.ctx.storage.sql.exec(
+        "UPDATE players SET connected = 0 WHERE id = ?",
+        playerId,
+      );
+      broadcast = true;
+    }
+
+    if (player && player.role === "host") {
+      const session = this.sessionRow();
+      if (session) {
+        if (session.status === "playing") {
+          this.ctx.storage.sql.exec(
+            "UPDATE session SET status = 'paused' WHERE id = ?",
+            session.id,
+          );
+          broadcast = true;
+        }
+        if (this.timersRow().host_lost_at === null) {
+          this.updateTimers({ host_lost_at: Date.now() });
+        }
+      }
+    }
+
+    if (broadcast) this.broadcastState();
+
+    await this.scheduleAlarm();
   }
 
   private async connectWithToken(
@@ -423,6 +507,10 @@ export class SessionServer extends Server<Env> {
           return;
         }
       } else {
+        if (!(await this.pinBelongsToSession(payload.pin))) {
+          connection.close(4004, "session-closed");
+          return;
+        }
         this.createSession(payload);
         session = this.sessionRow();
       }
@@ -456,6 +544,14 @@ export class SessionServer extends Server<Env> {
     }
 
     connection.setState({ playerId: player.id });
+
+    if (payload.role === "host") {
+      const timers = this.timersRow();
+      if (timers.host_lost_at !== null || timers.offered_player_id !== null) {
+        this.updateTimers({ host_lost_at: null, offered_player_id: null });
+      }
+      await this.scheduleAlarm();
+    }
 
     const resumed = await signToken(
       {
@@ -757,15 +853,15 @@ export class SessionServer extends Server<Env> {
       session.id,
     );
 
-    await this.syncAlarm();
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
-  private appointCohost(
+  private async appointCohost(
     connection: Connection,
     player: PlayerRow,
     message: Record<string, unknown>,
-  ): void {
+  ): Promise<void> {
     if (player.role !== "host") {
       this.sendError(connection, "not-allowed");
       return;
@@ -787,6 +883,85 @@ export class SessionServer extends Server<Env> {
       "UPDATE players SET role = 'cohost' WHERE id = ?",
       targetId,
     );
+
+    const secret = this.env.TOKEN_SECRET;
+    const session = this.sessionRow();
+    if (secret && session) {
+      const token = await signToken(
+        {
+          sid: this.name,
+          role: "cohost",
+          sub: target.id,
+          iat: Date.now(),
+          pin: session.pin,
+        },
+        secret,
+      );
+      this.sendHostToken(target, token, session.pin);
+    }
+
+    this.broadcastState();
+  }
+
+  private sendHostToken(player: PlayerRow, token: string, pin: string): void {
+    for (const target of this.getConnections()) {
+      if (connectionPlayerId(target) !== player.id) continue;
+      this.send(target, {
+        type: "host-token",
+        token,
+        sessionId: this.name,
+        pin,
+        playerId: player.id,
+        nickname: player.nickname,
+      });
+    }
+  }
+
+  private async acceptHost(
+    connection: Connection,
+    player: PlayerRow,
+  ): Promise<void> {
+    const secret = this.env.TOKEN_SECRET;
+    if (!secret) {
+      connection.close(4001, "invalid-token");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    const timers = this.timersRow();
+    if (
+      timers.closed_at !== null ||
+      timers.offered_player_id !== player.id ||
+      this.connectedStaffCount() > 0
+    ) {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE players SET role = 'host' WHERE id = ?",
+      player.id,
+    );
+    this.updateTimers({ host_lost_at: null, offered_player_id: null });
+
+    const token = await signToken(
+      {
+        sid: this.name,
+        role: "host",
+        sub: player.id,
+        iat: Date.now(),
+        pin: session.pin,
+      },
+      secret,
+    );
+    this.sendHostToken(player, token, session.pin);
+
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
@@ -1064,12 +1239,12 @@ export class SessionServer extends Server<Env> {
         "VALUES (1, '[]', NULL, ?, NULL)",
       Date.now(),
     );
-    await this.syncAlarm();
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
   private draw(connection: Connection, player: PlayerRow): void {
-    if (player.role !== "host") {
+    if (player.role !== "host" && player.role !== "cohost") {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -1104,7 +1279,7 @@ export class SessionServer extends Server<Env> {
     player: PlayerRow,
     message: Record<string, unknown>,
   ): void {
-    if (player.role !== "host") {
+    if (player.role !== "host" && player.role !== "cohost") {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -1150,7 +1325,11 @@ export class SessionServer extends Server<Env> {
     from: SessionStatus,
     to: SessionStatus,
   ): Promise<void> {
-    if (player.role !== "host") {
+    const cohostCover =
+      player.role === "cohost" &&
+      ((from === "paused" && to === "playing") ||
+        (from === "playing" && to === "paused"));
+    if (player.role !== "host" && !cohostCover) {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -1170,7 +1349,7 @@ export class SessionServer extends Server<Env> {
       to,
       session.id,
     );
-    await this.syncAlarm();
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
@@ -1358,7 +1537,7 @@ export class SessionServer extends Server<Env> {
       );
     });
 
-    await this.syncAlarm();
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
@@ -1398,7 +1577,7 @@ export class SessionServer extends Server<Env> {
       );
     });
 
-    await this.syncAlarm();
+    await this.scheduleAlarm();
   }
 
   private async rematch(
@@ -1496,34 +1675,213 @@ export class SessionServer extends Server<Env> {
 
   async onAlarm(): Promise<void> {
     const session = this.sessionRow();
-    if (!session) return;
-    if (session.status !== "playing" || session.auto_draw !== 1) return;
-
-    const game = this.gameState();
-    const next = drawNext(drawPool(session.range_top, game.drawn));
-    if (!next) {
+    if (!session) {
       await this.ctx.storage.deleteAlarm();
       return;
     }
 
-    this.appendDraw(game, next.number);
+    const now = Date.now();
+    let timers = this.timersRow();
+
+    if (
+      timers.closed_at === null &&
+      timers.empty_since !== null &&
+      now - timers.empty_since >= EMPTY_CLOSE_MS &&
+      this.presenceCount() === 0
+    ) {
+      await this.closeSession(session);
+      timers = this.timersRow();
+    }
+
+    if (timers.closed_at !== null) {
+      if (now - timers.closed_at >= WIPE_MS) {
+        await this.ctx.storage.deleteAlarm();
+        await this.ctx.storage.deleteAll();
+        this.ensureSchema();
+        return;
+      }
+    } else {
+      await this.runTakeover(timers, now);
+    }
+
+    const current = this.sessionRow();
+    if (
+      timers.closed_at === null &&
+      current &&
+      current.status === "playing" &&
+      current.auto_draw === 1
+    ) {
+      const game = this.gameState();
+      const next = drawNext(drawPool(current.range_top, game.drawn));
+      if (!next) {
+        await this.ctx.storage.deleteAlarm();
+        return;
+      }
+      this.appendDraw(game, next.number);
+      this.broadcastState();
+    }
+
+    await this.scheduleAlarm();
+  }
+
+  private async runTakeover(timers: TimerRow, now: number): Promise<void> {
+    if (
+      timers.host_lost_at === null ||
+      now - timers.host_lost_at < TAKEOVER_MS
+    ) {
+      return;
+    }
+
+    if (this.connectedStaffCount() > 0) {
+      if (timers.offered_player_id !== null) {
+        this.updateTimers({ host_lost_at: null, offered_player_id: null });
+        this.broadcastState();
+      } else {
+        this.updateTimers({ host_lost_at: null });
+      }
+      return;
+    }
+
+    if (timers.offered_player_id !== null) return;
+
+    const offered = this.earliestConnectedPlayer();
+    if (!offered) return;
+
+    this.updateTimers({ offered_player_id: offered });
     this.broadcastState();
-    await this.ctx.storage.setAlarm(
-      Date.now() + DRAW_PACE_MS[session.pace as Settings["pace"]],
+  }
+
+  private async closeSession(session: SessionRow): Promise<void> {
+    this.updateTimers({
+      closed_at: Date.now(),
+      host_lost_at: null,
+      offered_player_id: null,
+      empty_since: null,
+    });
+    await this.releasePin(session.pin, session.id);
+  }
+
+  private async releasePin(pin: string, sessionId: string): Promise<void> {
+    try {
+      const id = this.env.RegistryServer.idFromName(REGISTRY_INSTANCE_NAME);
+      await this.env.RegistryServer.get(id).fetch(
+        "https://registry.internal/internal/release-pin",
+        {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${this.env.ADMIN_TOKEN}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ pin, sessionId }),
+        },
+      );
+    } catch {
+      return;
+    }
+  }
+
+  private async pinBelongsToSession(pin: string): Promise<boolean> {
+    try {
+      const id = this.env.RegistryServer.idFromName(REGISTRY_INSTANCE_NAME);
+      const response = await this.env.RegistryServer.get(id).fetch(
+        `https://registry.internal/sessions?pin=${encodeURIComponent(pin)}`,
+      );
+      if (!response.ok) return false;
+      const body = (await response.json()) as { sessionId?: unknown };
+      return body.sessionId === this.name;
+    } catch {
+      return false;
+    }
+  }
+
+  private async scheduleAlarm(): Promise<void> {
+    const session = this.sessionRow();
+    if (!session) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+
+    const timers = this.timersRow();
+    const now = Date.now();
+    const candidates: number[] = [];
+
+    if (timers.closed_at !== null) {
+      candidates.push(timers.closed_at + WIPE_MS);
+    } else {
+      if (session.status === "playing" && session.auto_draw === 1) {
+        candidates.push(now + DRAW_PACE_MS[session.pace as Settings["pace"]]);
+      }
+      if (
+        timers.host_lost_at !== null &&
+        timers.offered_player_id === null &&
+        (this.earliestConnectedPlayer() !== null ||
+          this.connectedStaffCount() > 0)
+      ) {
+        candidates.push(timers.host_lost_at + TAKEOVER_MS);
+      }
+      if (timers.empty_since !== null && this.presenceCount() === 0) {
+        candidates.push(timers.empty_since + EMPTY_CLOSE_MS);
+      }
+    }
+
+    if (candidates.length === 0) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+    await this.ctx.storage.setAlarm(Math.max(now, ...candidates));
+  }
+
+  private timersRow(): TimerRow {
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO session_timers " +
+        "(id, host_lost_at, offered_player_id, empty_since, closed_at) " +
+        "VALUES (1, NULL, NULL, NULL, NULL)",
+    );
+    return this.ctx.storage.sql
+      .exec<TimerRow>(
+        "SELECT host_lost_at, offered_player_id, empty_since, closed_at " +
+          "FROM session_timers WHERE id = 1",
+      )
+      .one();
+  }
+
+  private updateTimers(changes: Partial<TimerRow>): void {
+    const entries = Object.entries(changes);
+    if (entries.length === 0) return;
+
+    this.ctx.storage.sql.exec(
+      `UPDATE session_timers SET ${entries
+        .map(([column]) => `${column} = ?`)
+        .join(", ")} WHERE id = 1`,
+      ...entries.map(([, value]) => value),
     );
   }
 
-  private async syncAlarm(): Promise<void> {
-    const session = this.sessionRow();
-    if (!session) return;
-
-    if (session.status === "playing" && session.auto_draw === 1) {
-      await this.ctx.storage.setAlarm(
-        Date.now() + DRAW_PACE_MS[session.pace as Settings["pace"]],
-      );
-    } else {
-      await this.ctx.storage.deleteAlarm();
+  private presenceCount(): number {
+    let count = 0;
+    for (const connection of this.getConnections()) {
+      if (!isPresentation(connection)) count += 1;
     }
+    return count;
+  }
+
+  private connectedStaffCount(): number {
+    return this.ctx.storage.sql
+      .exec<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM players " +
+          "WHERE role IN ('host', 'cohost') AND connected = 1",
+      )
+      .one().count;
+  }
+
+  private earliestConnectedPlayer(): string | null {
+    const row = this.ctx.storage.sql
+      .exec<{ id: string }>(
+        "SELECT id FROM players WHERE role = 'player' AND connected = 1 " +
+          "ORDER BY joined_at, rowid LIMIT 1",
+      )
+      .toArray()[0];
+    return row?.id ?? null;
   }
 
   private ticketsInPlay(): { rows: number[][] }[] {
@@ -1612,6 +1970,7 @@ export class SessionServer extends Server<Env> {
         drawn: game.drawn,
         currentNumber: game.currentNumber,
         result: ownResult(game.result, player.id),
+        hostOffer: this.timersRow().offered_player_id === player.id,
       } satisfies PlayerState;
     }
 
