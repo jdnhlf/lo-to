@@ -9,11 +9,17 @@ async function drawPhysical(page: Page, number: string) {
   await expect(page.getByTestId("current-number")).toHaveText(number);
 }
 
+function overviewCell(overview: Locator, number: string): Locator {
+  return overview.locator(
+    `[data-testid="overview-cell"][data-number="${number}"]`,
+  );
+}
+
 function ticketCell(detail: Locator, number: string): Locator {
   return detail.locator(`[data-testid="ticket-cell"][data-number="${number}"]`);
 }
 
-test("plays from the overview and marks in the ticket detail", async ({
+test("marks from the overview and the enlarged ticket detail", async ({
   page,
   request,
   browser,
@@ -59,15 +65,29 @@ test("plays from the overview and marks in the ticket detail", async ({
     await drawPhysical(page, firstRow[0]);
     await expect(game.getByTestId("current-number")).toHaveText(firstRow[0]);
 
-    await ticketCard.click();
-    const detail = player.getByTestId("ticket-detail");
-    await expect(detail).toBeVisible();
-    await expect(ticketCell(detail, firstRow[0])).toHaveAttribute(
+    await expect(overviewCell(game, firstRow[0])).toHaveAttribute(
       "aria-pressed",
       "false",
     );
+    await overviewCell(game, firstRow[0]).click();
+    await expect(overviewCell(game, firstRow[0])).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(game.getByTestId("ticket-detail")).toHaveCount(0);
 
-    await ticketCell(detail, firstRow[0]).click();
+    await overviewCell(game, firstRow[1]).click();
+    await expect(game.getByTestId("uncalled-warning")).toHaveText(
+      `Number ${firstRow[1]} has not been called.`,
+    );
+    await expect(overviewCell(game, firstRow[1])).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await ticketCard.click();
+    const detail = player.getByTestId("ticket-detail");
+    await expect(detail).toBeVisible();
     await expect(ticketCell(detail, firstRow[0])).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -75,7 +95,13 @@ test("plays from the overview and marks in the ticket detail", async ({
 
     await player.reload();
     await expect(game).toBeVisible();
-    await game.getByTestId("player-ticket").click();
+    await expect(game.getByTestId("ticket-detail")).toHaveCount(0);
+    await expect(overviewCell(game, firstRow[0])).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await ticketCard.click();
     const reopened = player.getByTestId("ticket-detail");
     await expect(reopened).toBeVisible();
     await expect(ticketCell(reopened, firstRow[0])).toHaveAttribute(
@@ -84,9 +110,11 @@ test("plays from the overview and marks in the ticket detail", async ({
     );
 
     await ticketCell(reopened, firstRow[1]).click();
-    await expect(player.getByTestId("uncalled-warning")).toHaveText(
-      `Number ${firstRow[1]} has not been called.`,
+    await expect(ticketCell(reopened, firstRow[1])).toHaveAttribute(
+      "aria-pressed",
+      "false",
     );
+    await ticketCell(reopened, firstRow[1]).click();
     await expect(ticketCell(reopened, firstRow[1])).toHaveAttribute(
       "aria-pressed",
       "true",
