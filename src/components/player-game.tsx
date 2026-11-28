@@ -110,7 +110,7 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                       onClick={() => toggleMark(openTicket, number)}
                       className={
                         marked
-                          ? "min-h-11 rounded-lg bg-zinc-900 px-1 py-3 font-mono text-xl font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          ? "bg-accent-red text-background min-h-11 rounded-lg px-1 py-3 font-mono text-xl font-semibold"
                           : "min-h-11 rounded-lg border border-zinc-300 px-1 py-3 font-mono text-xl font-semibold dark:border-zinc-700"
                       }
                     >
@@ -146,7 +146,7 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
               data-testid="kinh-button"
               disabled={state.status !== "playing" || sitOutDraws > 0}
               onClick={() => claim(openTicket)}
-              className="min-h-12 w-full rounded-lg bg-emerald-600 px-5 py-3 text-lg font-semibold text-white disabled:opacity-60"
+              className="bg-accent-gold text-accent-gold-ink min-h-12 w-full rounded-lg px-5 py-3 text-lg font-semibold disabled:opacity-60"
             >
               {t("kinh")}
             </button>
@@ -222,8 +222,9 @@ function CurrentNumber({
         {t("gameCurrentNumber")}
       </p>
       <p
+        key={currentNumber ?? "none"}
         data-testid="current-number"
-        className="font-mono text-7xl font-semibold tracking-tight"
+        className="number-pop text-accent-red font-mono text-7xl font-semibold tracking-tight"
       >
         {currentNumber ?? "-"}
       </p>
@@ -254,14 +255,14 @@ function TicketPreview({ ticket }: { ticket: PlayerTicket }) {
   const marked = new Set(ticket.marks);
 
   return (
-    <div className="grid grid-cols-5 gap-1 font-mono text-xs">
+    <div className="ticket-paper grid grid-cols-5 gap-1 rounded-lg p-2 font-mono text-xs">
       {ticket.rows.flatMap((row, rowIndex) =>
         row.map((number) => (
           <span
             key={`${rowIndex}-${number}`}
             className={
               marked.has(number)
-                ? "flex h-6 items-center justify-center rounded bg-zinc-900 px-1 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                ? "bg-accent-red text-background flex h-6 items-center justify-center rounded px-1"
                 : "flex h-6 items-center justify-center rounded border border-zinc-200 px-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
             }
           >

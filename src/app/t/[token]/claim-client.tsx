@@ -10,6 +10,7 @@ import {
   useState,
   type FormEvent,
 } from "react";
+import { DisplayToggle } from "@/components/display-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useLanguage } from "@/components/language-provider";
 import { TicketGrid } from "@/components/ticket-grid";
@@ -235,11 +236,14 @@ export function ClaimClient() {
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">
           {t("claimTitle")}
         </h1>
-        <LanguageToggle />
+        <div className="flex items-center gap-2">
+          <DisplayToggle />
+          <LanguageToggle />
+        </div>
       </div>
 
       {errorKey ? (
@@ -255,7 +259,7 @@ export function ClaimClient() {
       {claimedTicket ? (
         <section
           data-testid="claim-ticket"
-          className="flex flex-col gap-3 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-4 dark:border-emerald-800 dark:bg-emerald-950"
+          className="ticket-paper flex flex-col gap-3 rounded-lg px-4 py-4"
         >
           <p className="text-lg font-medium">{t("claimSuccess")}</p>
           <p
