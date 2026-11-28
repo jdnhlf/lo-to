@@ -1,43 +1,11 @@
 import {
   expect,
   test,
-  type APIRequestContext,
   type Browser,
   type BrowserContext,
   type Page,
 } from "@playwright/test";
-
-const WORKER_URL = "http://127.0.0.1:8787";
-const ADMIN_HEADERS = { authorization: "Bearer test-admin" };
-
-async function issueCredential(request: APIRequestContext): Promise<string> {
-  const response = await request.post(`${WORKER_URL}/admin/credentials`, {
-    headers: ADMIN_HEADERS,
-    data: { action: "issue" },
-  });
-
-  expect(response.status()).toBe(201);
-  const body = (await response.json()) as { token: string };
-  return body.token;
-}
-
-async function createHost(
-  page: Page,
-  request: APIRequestContext,
-  name = "Chu Nha",
-): Promise<string> {
-  const credential = await issueCredential(request);
-
-  await page.goto(`/host/${credential}`);
-  await page.getByLabel("Your name").fill(name);
-  await page.getByRole("button", { name: "Create session" }).click();
-
-  const pin = page.getByTestId("pin-display");
-  await expect(pin).toHaveText(/^\d{6}$/);
-  await expect(page.getByTestId("lobby")).toContainText(name);
-
-  return (await pin.textContent()) ?? "";
-}
+import { createHost } from "./host-session";
 
 async function joinPlayer(page: Page, pin: string, nickname: string) {
   await page.goto(`/join?pin=${pin}`);
