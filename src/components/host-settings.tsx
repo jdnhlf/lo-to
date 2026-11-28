@@ -3,8 +3,6 @@
 import { useId, useState, type FormEvent } from "react";
 import type {
   ClientMessage,
-  DrawMode,
-  DrawPace,
   FalseClaimPenalty,
   SessionStatus,
   Settings,
@@ -21,9 +19,6 @@ type HostSettingsProps = {
 type Draft = {
   sessionName: string;
   rangeTop: string;
-  drawMode: DrawMode;
-  pace: DrawPace;
-  autoDraw: boolean;
   maxTickets: string;
   penalty: FalseClaimPenalty["kind"];
   penaltyDraws: string;
@@ -42,9 +37,6 @@ function draftFrom(settings: Settings): Draft {
   return {
     sessionName: settings.sessionName,
     rangeTop: String(settings.rangeTop),
-    drawMode: settings.drawMode,
-    pace: settings.pace,
-    autoDraw: settings.autoDraw,
     maxTickets:
       settings.maxTicketsPerPlayer === null
         ? ""
@@ -106,9 +98,6 @@ export function HostSettings({
       settings: {
         sessionName: draft.sessionName.trim(),
         rangeTop,
-        drawMode: draft.drawMode,
-        pace: draft.pace,
-        autoDraw: draft.autoDraw,
         maxTicketsPerPlayer: maxTickets,
         falseClaimPenalty:
           draft.penalty === "sit-out"
@@ -164,44 +153,6 @@ export function HostSettings({
               {t("settingsRangeHint")}
             </span>
           ) : null}
-        </label>
-
-        <label
-          htmlFor={`${id}-draw-mode`}
-          className="flex flex-col gap-1 text-sm"
-        >
-          <span className="font-medium">{t("settingsDrawModeLabel")}</span>
-          <select
-            id={`${id}-draw-mode`}
-            data-testid="settings-draw-mode"
-            name="draw-mode"
-            value={draft.drawMode}
-            onChange={(event) =>
-              update({ drawMode: event.target.value as DrawMode })
-            }
-            className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-          >
-            <option value="game">{t("settingsDrawModeGame")}</option>
-            <option value="physical">{t("settingsDrawModePhysical")}</option>
-          </select>
-        </label>
-
-        <label htmlFor={`${id}-pace`} className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t("settingsPaceLabel")}</span>
-          <select
-            id={`${id}-pace`}
-            data-testid="settings-pace"
-            name="pace"
-            value={draft.pace}
-            onChange={(event) =>
-              update({ pace: event.target.value as DrawPace })
-            }
-            className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-          >
-            <option value="slow">{t("settingsPaceSlow")}</option>
-            <option value="normal">{t("settingsPaceNormal")}</option>
-            <option value="fast">{t("settingsPaceFast")}</option>
-          </select>
         </label>
 
         <label
@@ -269,22 +220,6 @@ export function HostSettings({
           </label>
         ) : null}
       </div>
-
-      <label
-        htmlFor={`${id}-auto-draw`}
-        className="flex items-center gap-2 text-sm"
-      >
-        <input
-          id={`${id}-auto-draw`}
-          data-testid="settings-auto-draw"
-          name="auto-draw"
-          type="checkbox"
-          checked={draft.autoDraw}
-          onChange={(event) => update({ autoDraw: event.target.checked })}
-          className="size-4"
-        />
-        <span className="font-medium">{t("settingsAutoDrawLabel")}</span>
-      </label>
 
       <label
         htmlFor={`${id}-cohost-play`}

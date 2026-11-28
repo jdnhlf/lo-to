@@ -304,9 +304,6 @@ export function HostClient() {
               status={hostState.session.status}
               game={hostState.session.game}
               rangeTop={hostState.session.settings.rangeTop}
-              drawMode={hostState.session.settings.drawMode}
-              autoDraw={hostState.session.settings.autoDraw}
-              pace={hostState.session.settings.pace}
               send={socket.send}
             />
           )}
