@@ -78,6 +78,19 @@ const en = {
     "Scan with the phone camera, or type the code {code} on the join page.",
   deskPrint: "Print",
   deskClose: "Close",
+  claimTitle: "Claim your ticket",
+  claimJoinPrompt: "Join the session to claim this ticket.",
+  claiming: "Claiming...",
+  claimButton: "Claim",
+  claimClaimedBy: "Already claimed by {nickname}. Pick another ticket.",
+  claimRevoked: "This ticket was revoked. Pick another ticket.",
+  claimLimit: "You can hold at most {limit} tickets.",
+  claimClosed: "Claiming has closed.",
+  claimNotFound: "That ticket was not found.",
+  claimSuccess: "This ticket is yours",
+  claimLobbyLink: "Go to the lobby",
+  claimInvalidLink: "This ticket link is not valid.",
+  myTicketsTitle: "My tickets",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -160,6 +173,19 @@ const vi: Record<TranslationKey, string> = {
     "Quét bằng camera điện thoại, hoặc nhập mã {code} ở trang vào phòng.",
   deskPrint: "In",
   deskClose: "Đóng",
+  claimTitle: "Nhận vé của bạn",
+  claimJoinPrompt: "Vào phòng để nhận vé này.",
+  claiming: "Đang nhận vé...",
+  claimButton: "Nhận",
+  claimClaimedBy: "Vé đã được nhận bởi {nickname}. Chọn vé khác.",
+  claimRevoked: "Vé này đã bị thu hồi. Chọn vé khác.",
+  claimLimit: "Bạn chỉ có thể giữ tối đa {limit} vé.",
+  claimClosed: "Đã đóng nhận vé.",
+  claimNotFound: "Không tìm thấy vé đó.",
+  claimSuccess: "Vé này là của bạn",
+  claimLobbyLink: "Về phòng chờ",
+  claimInvalidLink: "Liên kết vé này không hợp lệ.",
+  myTicketsTitle: "Vé của tôi",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {

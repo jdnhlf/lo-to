@@ -11,6 +11,7 @@ import {
 } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
+import { PlayerTickets } from "@/components/player-tickets";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
@@ -239,6 +240,9 @@ export function JoinClient() {
             </p>
           ) : players ? (
             <LobbyList players={players} currentPlayerId={currentPlayerId} />
+          ) : null}
+          {state.role === "player" && state.tickets.length > 0 ? (
+            <PlayerTickets tickets={state.tickets} />
           ) : null}
         </section>
       ) : waiting || resuming ? (
