@@ -11,6 +11,7 @@
     "test:unit": "vitest run",
     "test:worker": "vitest run --config vitest.worker.config.mts",
     "credentials": "node scripts/credentials.mjs",
+    "shadcn": "shadcn",
     "worker:dev": "wrangler dev",
     "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var ADMIN_ORIGIN:http://127.0.0.1:3000 --var TOKEN_SECRET:test-secret",
     "worker:deploy": "wrangler deploy",
@@ -21,12 +22,18 @@
   },
   "dependencies": {
     "@simplewebauthn/server": "^14.1.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
     "jsqr": "^1.4.0",
+    "lucide-react": "^1.82.0",
     "next": "16.4.6",
     "partyserver": "^0.5.10",
     "qrcode": "^1.5.4",
+    "radix-ui": "^1.8.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "tailwind-merge": "^3.7.1",
+    "tw-animate-css": "^1.4.0"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.10.0",
@@ -41,6 +48,7 @@
     "eslint-config-next": "16.4.6",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "shadcn": "^4.23.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "^5.1.2",
