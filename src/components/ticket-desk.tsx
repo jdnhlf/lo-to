@@ -16,12 +16,18 @@ type TicketDeskProps = {
   session: SessionState;
   desk: DeskCounts;
   send: (message: ClientMessage) => void;
+  readOnly?: boolean;
 };
 
 const MIN_BATCH = 1;
 const MAX_BATCH = 200;
 
-export function TicketDesk({ session, desk, send }: TicketDeskProps) {
+export function TicketDesk({
+  session,
+  desk,
+  send,
+  readOnly = false,
+}: TicketDeskProps) {
   const { t } = useLanguage();
   const origin = useOrigin();
   const [count, setCount] = useState("10");
@@ -53,44 +59,48 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
         <Counter label={t("deskRevoked")} value={desk.revoked} />
       </dl>
 
-      <form
-        onSubmit={handleGenerate}
-        className="flex flex-wrap items-end gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
-      >
-        <label htmlFor="desk-count" className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t("deskCountLabel")}</span>
-          <input
-            id="desk-count"
-            name="count"
-            type="number"
-            inputMode="numeric"
-            min={MIN_BATCH}
-            max={MAX_BATCH}
-            value={count}
-            onChange={(event) => setCount(event.target.value)}
-            className="w-24 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
-          />
-        </label>
-        <button
-          type="submit"
-          className="min-h-10 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+      {readOnly ? null : (
+        <form
+          onSubmit={handleGenerate}
+          className="flex flex-wrap items-end gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
         >
-          {t("deskGenerate")}
-        </button>
-        {formError ? (
-          <p
-            role="alert"
-            className="w-full text-sm text-red-700 dark:text-red-300"
+          <label htmlFor="desk-count" className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{t("deskCountLabel")}</span>
+            <input
+              id="desk-count"
+              name="count"
+              type="number"
+              inputMode="numeric"
+              min={MIN_BATCH}
+              max={MAX_BATCH}
+              value={count}
+              onChange={(event) => setCount(event.target.value)}
+              className="w-24 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </label>
+          <button
+            type="submit"
+            className="min-h-10 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
           >
-            {formError}
-          </p>
-        ) : null}
-      </form>
+            {t("deskGenerate")}
+          </button>
+          {formError ? (
+            <p
+              role="alert"
+              className="w-full text-sm text-red-700 dark:text-red-300"
+            >
+              {formError}
+            </p>
+          ) : null}
+        </form>
+      )}
 
       {session.tickets.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700">
-          {t("deskEmpty")}
-        </p>
+        readOnly ? null : (
+          <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700">
+            {t("deskEmpty")}
+          </p>
+        )
       ) : (
         <ul className="flex flex-col gap-2 overflow-x-auto">
           {session.tickets.map((ticket) => (
@@ -121,7 +131,7 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
                 >
                   {t("deskShowQr")}
                 </button>
-                {!ticket.revoked && ticket.ownerId === null ? (
+                {!readOnly && !ticket.revoked && ticket.ownerId === null ? (
                   <button
                     type="button"
                     onClick={() =>

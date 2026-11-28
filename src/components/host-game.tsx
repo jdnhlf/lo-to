@@ -1,0 +1,176 @@
+"use client";
+
+import { useId, useState, type FormEvent } from "react";
+import type { ClientMessage, Game, SessionStatus } from "../../shared/protocol";
+import { useLanguage } from "@/components/language-provider";
+
+type HostGameProps = {
+  status: SessionStatus;
+  game: Game;
+  rangeTop: number;
+  send: (message: ClientMessage) => void;
+};
+
+export function HostGame({ status, game, rangeTop, send }: HostGameProps) {
+  const { t } = useLanguage();
+  const inputId = useId();
+  const [physical, setPhysical] = useState("");
+  const [pending, setPending] = useState<number | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const playing = status === "playing";
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    if (pending !== null) {
+      send({ type: "physical-draw", number: pending });
+      setPending(null);
+      setPhysical("");
+      setFormError(null);
+      return;
+    }
+
+    const value = Number(physical);
+    if (!Number.isInteger(value) || value < 1 || value > rangeTop) {
+      setFormError(t("errorOutOfRange"));
+      return;
+    }
+
+    setFormError(null);
+    setPending(value);
+  }
+
+  return (
+    <section className="flex flex-col gap-5">
+      <div className="rounded-xl border border-zinc-200 px-4 py-6 text-center dark:border-zinc-800">
+        <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+          {t("gameCurrentNumber")}
+        </p>
+        <p
+          data-testid="current-number"
+          className="font-mono text-7xl font-semibold tracking-tight"
+        >
+          {game.currentNumber ?? "-"}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => send({ type: "draw" })}
+          disabled={!playing}
+          className="min-h-12 flex-1 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+        >
+          {t("gameDraw")}
+        </button>
+        {status === "playing" || status === "paused" ? (
+          <button
+            type="button"
+            onClick={() =>
+              send(
+                status === "playing"
+                  ? { type: "pause" }
+                  : { type: "resume-game" },
+              )
+            }
+            className="min-h-12 flex-1 rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+          >
+            {t(status === "playing" ? "gamePause" : "gameResume")}
+          </button>
+        ) : null}
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+      >
+        {pending === null ? (
+          <div className="flex flex-wrap items-end gap-3">
+            <label htmlFor={inputId} className="flex flex-col gap-1 text-sm">
+              <span className="font-medium">{t("gamePhysicalLabel")}</span>
+              <input
+                id={inputId}
+                name="physical-number"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={rangeTop}
+                value={physical}
+                onChange={(event) => setPhysical(event.target.value)}
+                disabled={!playing}
+                placeholder={t("gamePhysicalPlaceholder", { top: rangeTop })}
+                className="w-28 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={!playing}
+              className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              {t("gamePhysicalRecord")}
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <p data-testid="physical-confirm" className="text-sm font-medium">
+              {t("gamePhysicalConfirmPrompt", { number: pending })}
+            </p>
+            <button
+              type="submit"
+              disabled={!playing}
+              className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+            >
+              {t("gamePhysicalConfirm")}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPending(null)}
+              className="min-h-12 rounded-lg border border-zinc-300 px-5 py-2 text-base font-medium dark:border-zinc-700"
+            >
+              {t("gamePhysicalCancel")}
+            </button>
+          </div>
+        )}
+        {formError ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {formError}
+          </p>
+        ) : null}
+      </form>
+
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-medium">{t("gameBoardTitle")}</h2>
+          <p
+            data-testid="drawn-count"
+            className="text-sm text-zinc-500 dark:text-zinc-400"
+          >
+            {t("gameDrawnCount", { count: game.drawn.length })}
+          </p>
+        </div>
+        {game.drawn.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700">
+            {t("gameBoardEmpty")}
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-2">
+            {game.drawn.map((number, index) => (
+              <li
+                key={number}
+                data-testid="drawn-chip"
+                data-latest={index === game.drawn.length - 1 ? "true" : "false"}
+                className={
+                  index === game.drawn.length - 1
+                    ? "rounded-lg bg-zinc-900 px-3 py-1 font-mono text-lg text-white dark:bg-zinc-100 dark:text-zinc-900"
+                    : "rounded-lg border border-zinc-300 px-3 py-1 font-mono text-lg dark:border-zinc-700"
+                }
+              >
+                {number}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
