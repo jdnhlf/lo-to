@@ -67,8 +67,32 @@ body {
   animation: number-pop 320ms ease-out;
 }
 
+@keyframes reaction-float {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.9);
+  }
+
+  15% {
+    opacity: 1;
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-9rem) scale(1.05);
+  }
+}
+
+.reaction-float {
+  animation: reaction-float 3s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .number-pop {
+    animation: none;
+  }
+
+  .reaction-float {
     animation: none;
   }
 }

@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   PresentationMessage,
   RoleState,
@@ -134,6 +134,24 @@ async function tableCounts(session: Session) {
       votes: count("rematch_votes"),
       games: count("game"),
       results: count("game_results"),
+    };
+  });
+}
+
+async function gameSnapshot(session: Session) {
+  return runInDurableObject(sessionStub(session), (_instance, state) => {
+    const status = state.storage.sql
+      .exec<{ status: string }>("SELECT status FROM session")
+      .toArray()[0]?.status;
+    const row = state.storage.sql
+      .exec<{ drawn: string; current_number: number | null }>(
+        "SELECT drawn, current_number FROM game",
+      )
+      .toArray()[0];
+    return {
+      status,
+      drawn: row ? (JSON.parse(row.drawn) as number[]) : [],
+      currentNumber: row?.current_number ?? null,
     };
   });
 }
@@ -627,6 +645,76 @@ describe("presentation screen", () => {
           .toArray()[0]?.count ?? 0,
     );
     expect(connected).toBe(2);
+  });
+});
+
+describe("reactions", () => {
+  it("relays a player's reaction to the host and other players with the nickname", async () => {
+    const { session, host } = await startSession("Chu Nha");
+    const { client: mai } = await joinPlayer(session, "Mai");
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    await startGame(host);
+    host.send({ type: "draw" });
+    await vi.waitFor(async () => {
+      expect((await gameSnapshot(session)).drawn).toHaveLength(1);
+    });
+
+    const before = await gameSnapshot(session);
+
+    const hostReaction = host.next("reaction");
+    const ownReaction = mai.next("reaction");
+    const tuanReaction = tuan.next("reaction");
+    const publicReaction = presenter.next("public-reaction");
+
+    mai.send({ type: "react", reaction: "cheer" });
+
+    await expect(hostReaction).resolves.toEqual({
+      type: "reaction",
+      reaction: "cheer",
+      nickname: "Mai",
+    });
+    await expect(ownReaction).resolves.toEqual({
+      type: "reaction",
+      reaction: "cheer",
+      nickname: "Mai",
+    });
+    await expect(tuanReaction).resolves.toEqual({
+      type: "reaction",
+      reaction: "cheer",
+      nickname: "Mai",
+    });
+
+    const anonymous = await publicReaction;
+    expect(anonymous).toEqual({ type: "public-reaction", reaction: "cheer" });
+    expect(JSON.stringify(anonymous)).not.toContain("Mai");
+
+    expect(await gameSnapshot(session)).toEqual(before);
+  });
+
+  it("answers an unknown reaction as invalid-message", async () => {
+    const { session, host } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    await startGame(host);
+
+    const error = client.next("error");
+    client.send({ type: "react", reaction: "boo" });
+
+    await expect(error).resolves.toMatchObject({ code: "invalid-message" });
+  });
+
+  it("refuses a reaction before the game starts and keeps the state", async () => {
+    const { session } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    const before = await gameSnapshot(session);
+
+    const error = client.next("error");
+    client.send({ type: "react", reaction: "heart" });
+
+    await expect(error).resolves.toMatchObject({ code: "not-allowed" });
+    expect(await gameSnapshot(session)).toEqual(before);
   });
 });
 

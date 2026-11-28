@@ -18,6 +18,7 @@ import type {
   PlayerTicket,
   PresentationMessage,
   PublicState,
+  Reaction,
   Role,
   RoleState,
   ServerMessage,
@@ -364,6 +365,11 @@ export class SessionServer extends Server<Env> {
 
     if (received.type === "vote-rematch") {
       this.voteRematch(connection, player);
+      return;
+    }
+
+    if (received.type === "react") {
+      this.react(connection, player, received);
       return;
     }
 
@@ -1454,6 +1460,40 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
+  private react(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): void {
+    const reaction = message.reaction;
+    if (!isReaction(reaction)) {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing" && session.status !== "paused") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    for (const target of this.getConnections()) {
+      if (isPresentation(target)) {
+        this.send(target, { type: "public-reaction", reaction });
+      } else if (connectionPlayerId(target)) {
+        this.send(target, {
+          type: "reaction",
+          reaction,
+          nickname: player.nickname,
+        });
+      }
+    }
+  }
+
   async onAlarm(): Promise<void> {
     const session = this.sessionRow();
     if (!session) return;
@@ -1864,6 +1904,15 @@ function connectionPlayerId(connection: Connection): string | null {
 function isPresentation(connection: Connection): boolean {
   const state = connection.state as { presentation?: unknown } | null;
   return state?.presentation === true;
+}
+
+function isReaction(value: unknown): value is Reaction {
+  return (
+    value === "cheer" ||
+    value === "groan" ||
+    value === "clap" ||
+    value === "heart"
+  );
 }
 
 function parseMessage(message: WSMessage): Record<string, unknown> | null {

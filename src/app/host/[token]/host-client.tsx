@@ -8,6 +8,7 @@ import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
+import { ReactionOverlay } from "@/components/reaction-overlay";
 import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
@@ -158,6 +159,7 @@ export function HostClient() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
+      <ReactionOverlay reactions={socket.reactions} showNicknames />
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">
           {t(hostState ? "hostLobbyTitle" : "hostTitle")}
