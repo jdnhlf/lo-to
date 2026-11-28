@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -39,6 +39,7 @@ import type {
 } from "../../../shared/protocol";
 
 export function JoinClient() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
@@ -178,8 +179,8 @@ export function JoinClient() {
       hostPlayerId: message.playerId,
       nickname: message.nickname,
     });
-    window.location.assign(`/host/${credential}`);
-  }, [socket.hostToken]);
+    router.push(`/host/${credential}`);
+  }, [router, socket.hostToken]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
