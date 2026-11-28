@@ -51,7 +51,13 @@ pnpm credentials list
 pnpm credentials revoke <id>
 ```
 
-`issue` prints the token and the host link at `LO_TO_APP_URL/host/<token>`.
+For the deployed Worker, pass the production URL and admin token:
+
+```sh
+LO_TO_WORKER_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev ADMIN_TOKEN=... pnpm credentials issue
+```
+
+`issue` prints the credential id, the token and the host link at `LO_TO_APP_URL/host/<token>`.
 
 ## Commands
 

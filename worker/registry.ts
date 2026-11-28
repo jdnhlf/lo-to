@@ -164,6 +164,9 @@ export class RegistryServer extends DurableObject<Env> {
     if (request.method !== "POST") {
       return json({ error: "method-not-allowed" }, 405, SESSION_CORS_HEADERS);
     }
+    if (!this.env.TOKEN_SECRET) {
+      return json({ error: "server-misconfigured" }, 500, SESSION_CORS_HEADERS);
+    }
 
     const body = await readJson(request);
     const credential = body?.credential;

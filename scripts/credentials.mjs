@@ -25,7 +25,8 @@ async function main() {
 }
 
 async function issue() {
-  const { token } = await request({ action: "issue" });
+  const { credential, token } = await request({ action: "issue" });
+  console.log(credential.id);
   console.log(token);
   console.log(`${appUrl}/host/${token}`);
 }
