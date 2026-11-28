@@ -50,6 +50,7 @@ export type Ticket = {
   ownerId: string | null;
   revoked: boolean;
   createdAt: number;
+  token: string;
 };
 
 export type TicketOption = {
@@ -193,7 +194,9 @@ export type RevokeTicketMessage = {
 
 export type ClaimTicketMessage = {
   type: "claim-ticket";
-  ticketId: string;
+  ticketId?: string;
+  token?: string;
+  code?: string;
 };
 
 export type UpdateNicknameMessage = {

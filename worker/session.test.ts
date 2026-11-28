@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { RoleState, ServerMessage } from "../shared/protocol";
-import { verifyToken } from "./auth";
+import { verifyTicketToken, verifyToken } from "./auth";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
 const ADMIN_URL = "https://example.com/admin/credentials";
@@ -84,6 +84,28 @@ function playerStateOf(state: RoleState) {
     throw new Error(`Expected player, got ${state.role}`);
   }
   return state;
+}
+
+function deskStateOf(state: RoleState) {
+  if (state.role !== "host" && state.role !== "cohost") {
+    throw new Error(`Expected host or cohost, got ${state.role}`);
+  }
+  return state;
+}
+
+async function generateTickets(client: TestClient, count: number) {
+  const state = client.next("state");
+  client.send({ type: "generate-tickets", count });
+  return deskStateOf((await state).state);
+}
+
+async function claimTicket(
+  client: TestClient,
+  message: { ticketId?: string; token?: string; code?: string },
+) {
+  const state = client.next("state");
+  client.send({ type: "claim-ticket", ...message });
+  return playerStateOf((await state).state);
 }
 
 describe("SessionServer connection", () => {
@@ -397,6 +419,277 @@ describe("host actions", () => {
     await expect(host.next("error")).resolves.toMatchObject({
       code: "not-allowed",
     });
+  });
+});
+
+describe("ticket desk", () => {
+  it("generates three unique tickets with codes and signed tokens", async () => {
+    const { session, host } = await startSession();
+    const state = await generateTickets(host, 3);
+
+    expect(state.desk).toEqual({
+      generated: 3,
+      claimed: 0,
+      unclaimed: 3,
+      revoked: 0,
+    });
+    expect(state.session.tickets).toHaveLength(3);
+
+    const numberSets = state.session.tickets.map((ticket) =>
+      JSON.stringify(ticket.rows.flat().sort((left, right) => left - right)),
+    );
+    expect(new Set(numberSets).size).toBe(3);
+
+    const codes = state.session.tickets.map((ticket) => ticket.code);
+    expect(new Set(codes).size).toBe(3);
+    for (const code of codes) {
+      expect(code).toMatch(/^[A-Z2-9]{6}$/);
+      expect(code).not.toMatch(/[IO]/);
+    }
+
+    for (const ticket of state.session.tickets) {
+      expect(ticket.ownerId).toBeNull();
+      expect(ticket.revoked).toBe(false);
+      await expect(
+        verifyTicketToken(ticket.token, TOKEN_SECRET),
+      ).resolves.toEqual({
+        kind: "ticket",
+        sid: session.sessionId,
+        tid: ticket.id,
+        pin: session.pin,
+        iat: expect.any(Number),
+      });
+    }
+  });
+
+  it("rejects a count outside 1 to 200 without generating a ticket", async () => {
+    const { host } = await startSession();
+
+    for (const count of [0, 201]) {
+      host.send({ type: "generate-tickets", count });
+      await expect(host.next("error")).resolves.toMatchObject({
+        code: "invalid-message",
+      });
+    }
+
+    const state = await generateTickets(host, 1);
+    expect(state.desk.generated).toBe(1);
+  });
+
+  it("lets a co-host generate tickets but refuses a player", async () => {
+    const { session, host } = await startSession();
+    const { client, joined } = await joinPlayer(session, "Mai");
+    const player = playerStateOf(joined.state).me;
+    await host.next("state");
+
+    client.send({ type: "generate-tickets", count: 1 });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    host.send({ type: "appoint-cohost", playerId: player.id });
+    await host.next("state");
+    await client.next("state");
+
+    const state = await generateTickets(client, 2);
+    expect(state.desk).toEqual({
+      generated: 2,
+      claimed: 0,
+      unclaimed: 2,
+      revoked: 0,
+    });
+  });
+
+  it("revokes an unclaimed ticket and refuses to revoke or claim it again", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+    const ticket = generated.session.tickets[0];
+
+    host.send({ type: "revoke-ticket", ticketId: ticket.id });
+    const revoked = hostStateOf((await host.next("state")).state);
+    expect(revoked.desk).toEqual({
+      generated: 3,
+      claimed: 0,
+      unclaimed: 2,
+      revoked: 1,
+    });
+    expect(
+      revoked.session.tickets.find((entry) => entry.id === ticket.id)?.revoked,
+    ).toBe(true);
+
+    host.send({ type: "revoke-ticket", ticketId: ticket.id });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "ticket-revoked",
+    });
+
+    const { client } = await joinPlayer(session, "Mai");
+    client.send({ type: "claim-ticket", ticketId: ticket.id });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "ticket-revoked",
+    });
+  });
+
+  it("claims a ticket by id and refuses a second owner", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+    const ticket = generated.session.tickets[0];
+
+    const { client: mai, joined } = await joinPlayer(session, "Mai");
+    const maiId = playerStateOf(joined.state).me.id;
+    await host.next("state");
+
+    const claimed = await claimTicket(mai, { ticketId: ticket.id });
+    expect(claimed.me.ticketCount).toBe(1);
+    expect(claimed.lobby.find((entry) => entry.id === maiId)?.ticketCount).toBe(
+      1,
+    );
+
+    const hostState = hostStateOf((await host.next("state")).state);
+    expect(hostState.desk).toEqual({
+      generated: 3,
+      claimed: 1,
+      unclaimed: 2,
+      revoked: 0,
+    });
+    expect(
+      hostState.session.tickets.find((entry) => entry.id === ticket.id)
+        ?.ownerId,
+    ).toBe(maiId);
+    expect(
+      hostState.session.players.find((entry) => entry.id === maiId)
+        ?.ticketCount,
+    ).toBe(1);
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    tuan.send({ type: "claim-ticket", ticketId: ticket.id });
+    await expect(tuan.next("error")).resolves.toMatchObject({
+      code: "ticket-claimed",
+    });
+  });
+
+  it("claims a ticket by code and another by token", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+    const first = generated.session.tickets[0];
+    const third = generated.session.tickets[2];
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    const maiState = await claimTicket(mai, {
+      code: ` ${first.code.toLowerCase()} `,
+    });
+    expect(maiState.me.ticketCount).toBe(1);
+    await host.next("state");
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+
+    const tuanState = await claimTicket(tuan, { token: third.token });
+    expect(tuanState.me.ticketCount).toBe(1);
+
+    const hostState = hostStateOf((await host.next("state")).state);
+    expect(hostState.desk).toEqual({
+      generated: 3,
+      claimed: 2,
+      unclaimed: 1,
+      revoked: 0,
+    });
+    expect(
+      hostState.session.tickets.filter((entry) => entry.ownerId !== null),
+    ).toHaveLength(2);
+  });
+
+  it("refuses to revoke a claimed ticket", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+    const ticket = generated.session.tickets[0];
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(client, { ticketId: ticket.id });
+    await host.next("state");
+
+    host.send({ type: "revoke-ticket", ticketId: ticket.id });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "ticket-claimed",
+    });
+  });
+
+  it("refuses a claim from a spectator", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const ticket = generated.session.tickets[0];
+
+    await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) => {
+        state.storage.sql.exec("UPDATE session SET status = 'playing'");
+      },
+    );
+
+    const client = await connect(session.sessionId, { pin: session.pin });
+    client.send({ type: "join", pin: session.pin, nickname: "Late" });
+    const state = (await client.next("joined")).state;
+    expect(state.role).toBe("spectator");
+
+    client.send({ type: "claim-ticket", ticketId: ticket.id });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("keeps tickets after the host reconnects", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(client, { ticketId: generated.session.tickets[0].id });
+    const claimedState = hostStateOf((await host.next("state")).state);
+
+    const reconnected = await connect(session.sessionId, {
+      token: session.hostToken,
+    });
+    const resumed = hostStateOf((await reconnected.next("resumed")).state);
+
+    expect(resumed.desk).toEqual(claimedState.desk);
+    expect(resumed.session.tickets).toEqual(claimedState.session.tickets);
+  });
+
+  it("drops a removed player's tickets from the desk", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+    const first = generated.session.tickets[0];
+    const second = generated.session.tickets[1];
+
+    const { client: mai, joined } = await joinPlayer(session, "Mai");
+    const maiId = playerStateOf(joined.state).me.id;
+    await host.next("state");
+    await claimTicket(mai, { ticketId: first.id });
+    await host.next("state");
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    await claimTicket(tuan, { ticketId: second.id });
+    await host.next("state");
+
+    const removal = host.next("state");
+    host.send({ type: "remove-player", playerId: maiId });
+    const state = hostStateOf((await removal).state);
+
+    expect(state.desk).toEqual({
+      generated: 2,
+      claimed: 1,
+      unclaimed: 1,
+      revoked: 0,
+    });
+    expect(state.session.tickets.some((entry) => entry.ownerId === maiId)).toBe(
+      false,
+    );
+    expect(state.desk.generated).toBe(
+      state.desk.claimed + state.desk.unclaimed + state.desk.revoked,
+    );
   });
 });
 
