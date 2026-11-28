@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  ClaimRejectedMessage,
   ClientMessage,
   ErrorMessage,
   RoleState,
@@ -25,6 +26,7 @@ export type SessionSocket = {
   state: RoleState | null;
   token: string | null;
   error: ErrorMessage | null;
+  claimRejection: ClaimRejectedMessage | null;
   closeCode: number | null;
   connected: boolean;
   send: (message: ClientMessage) => void;
@@ -35,6 +37,7 @@ type Snapshot = {
   state: RoleState | null;
   token: string | null;
   error: ErrorMessage | null;
+  claimRejection: ClaimRejectedMessage | null;
   closeCode: number | null;
   connected: boolean;
 };
@@ -43,6 +46,7 @@ const EMPTY = {
   state: null,
   token: null,
   error: null,
+  claimRejection: null,
   closeCode: null,
   connected: false,
 } satisfies Omit<Snapshot, "key">;
@@ -79,6 +83,7 @@ export function useSessionSocket(
         state: null,
         token: null,
         error: null,
+        claimRejection: null,
         closeCode: null,
         connected: true,
       });
@@ -111,6 +116,9 @@ export function useSessionSocket(
         if (message.type === "state") {
           return { ...previous, state: message.state };
         }
+        if (message.type === "claim-rejected") {
+          return { ...previous, claimRejection: message };
+        }
         if (message.type === "error") {
           return { ...previous, error: message };
         }
@@ -140,9 +148,20 @@ export function useSessionSocket(
   }, [connection]);
 
   const send = useCallback((message: ClientMessage) => {
-    setSnapshot((previous) =>
-      previous?.error ? { ...previous, error: null } : previous,
-    );
+    setSnapshot((previous) => {
+      if (!previous) return previous;
+
+      const clearError = previous.error !== null;
+      const clearRejection =
+        message.type === "claim-ticket" && previous.claimRejection !== null;
+      if (!clearError && !clearRejection) return previous;
+
+      return {
+        ...previous,
+        error: clearError ? null : previous.error,
+        claimRejection: clearRejection ? null : previous.claimRejection,
+      };
+    });
 
     const socket = socketRef.current;
     if (!socket) return;

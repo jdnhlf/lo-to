@@ -1,0 +1,102 @@
+import { expect, test } from "@playwright/test";
+import { createHost } from "./host-session";
+
+test("claims the ticket in a link and lists it in the lobby", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const pin = await createHost(page, request);
+  await page.getByLabel("How many tickets").fill("2");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const rows = page.getByTestId("ticket-row");
+  await expect(rows).toHaveCount(2);
+
+  const first = rows.first();
+  const ticketToken = await first.getAttribute("data-ticket-token");
+  const ticketCode =
+    (await first.getByTestId("ticket-code").textContent()) ?? "";
+  expect(ticketToken).toBeTruthy();
+  expect(ticketCode).toMatch(/^[A-Z0-9]{6}$/);
+
+  const context = await browser.newContext();
+  const player = await context.newPage();
+
+  try {
+    await player.goto(`/t/${ticketToken}`);
+    await player.getByLabel("Nickname").fill("Mai");
+    await player.getByRole("button", { name: "Join", exact: true }).click();
+
+    const card = player.getByTestId("claim-ticket");
+    await expect(card).toContainText("This ticket is yours");
+    await expect(card).toContainText(ticketCode);
+
+    await player.reload();
+    await expect(player.getByTestId("claim-ticket")).toContainText(ticketCode);
+
+    const lobbyLink = card.getByRole("link", { name: "Go to the lobby" });
+    await expect(lobbyLink).toHaveAttribute("href", `/join?pin=${pin}`);
+    await lobbyLink.click();
+
+    await expect(player).toHaveURL(`/join?pin=${pin}`);
+    const mine = player.getByTestId("my-tickets");
+    await expect(mine).toContainText("My tickets");
+    await expect(mine).toContainText(ticketCode);
+  } finally {
+    await context.close();
+  }
+});
+
+test("refuses a claimed ticket and offers an unclaimed one", async ({
+  page,
+  request,
+  browser,
+}) => {
+  await createHost(page, request);
+  await page.getByLabel("How many tickets").fill("2");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const rows = page.getByTestId("ticket-row");
+  await expect(rows).toHaveCount(2);
+
+  const first = rows.first();
+  const ticketToken = await first.getAttribute("data-ticket-token");
+  const ticketCode =
+    (await first.getByTestId("ticket-code").textContent()) ?? "";
+  const otherCode =
+    (await rows.nth(1).getByTestId("ticket-code").textContent()) ?? "";
+  expect(ticketToken).toBeTruthy();
+
+  const ownerContext = await browser.newContext();
+  const otherContext = await browser.newContext();
+
+  try {
+    const owner = await ownerContext.newPage();
+    await owner.goto(`/t/${ticketToken}`);
+    await owner.getByLabel("Nickname").fill("Mai");
+    await owner.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(owner.getByTestId("claim-ticket")).toContainText(ticketCode);
+
+    const other = await otherContext.newPage();
+    await other.goto(`/t/${ticketToken}`);
+    await other.getByLabel("Nickname").fill("Tuan");
+    await other.getByRole("button", { name: "Join", exact: true }).click();
+
+    await expect(
+      other.getByText("Already claimed by Mai. Pick another ticket."),
+    ).toBeVisible();
+
+    const options = other.getByTestId("unclaimed-option");
+    await expect(options).toHaveCount(1);
+    await expect(options.first()).toContainText(otherCode);
+    await options.first().getByRole("button", { name: "Claim" }).click();
+
+    const card = other.getByTestId("claim-ticket");
+    await expect(card).toContainText("This ticket is yours");
+    await expect(card).toContainText(otherCode);
+  } finally {
+    await ownerContext.close();
+    await otherContext.close();
+  }
+});

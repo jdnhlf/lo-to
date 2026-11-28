@@ -9,6 +9,7 @@ import type {
   TicketDesk as DeskCounts,
 } from "../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
+import { TicketGrid } from "@/components/ticket-grid";
 import { useOrigin } from "@/lib/use-origin";
 
 type TicketDeskProps = {
@@ -97,6 +98,7 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
               key={ticket.id}
               data-testid="ticket-row"
               data-ticket-id={ticket.id}
+              data-ticket-token={ticket.token}
               className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
             >
               <div className="flex min-w-0 items-center gap-3">
@@ -167,23 +169,6 @@ function Counter({ label, value }: { label: string; value: number }) {
         {label}
       </dt>
       <dd className="font-mono text-2xl">{value}</dd>
-    </div>
-  );
-}
-
-function TicketGrid({ rows }: { rows: number[][] }) {
-  return (
-    <div className="grid grid-cols-5 gap-1 font-mono text-xs text-zinc-600 dark:text-zinc-300">
-      {rows.flatMap((row, rowIndex) =>
-        row.map((number, columnIndex) => (
-          <span
-            key={`${rowIndex}-${columnIndex}`}
-            className="flex h-6 min-w-6 items-center justify-center rounded border border-zinc-200 px-1 dark:border-zinc-700"
-          >
-            {number}
-          </span>
-        )),
-      )}
     </div>
   );
 }
