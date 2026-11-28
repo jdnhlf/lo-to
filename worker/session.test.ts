@@ -1458,6 +1458,13 @@ describe("Kinh and results", () => {
       code: "invalid-message",
     });
 
+    for (const rowIndex of [-1, 4]) {
+      mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex });
+      await expect(mai.next("error")).resolves.toMatchObject({
+        code: "invalid-message",
+      });
+    }
+
     mai.send({ type: "kinh", rowIndex: 0 });
     await expect(mai.next("error")).resolves.toMatchObject({
       code: "invalid-message",

@@ -36,7 +36,7 @@ import {
   verifyClaim,
   type GameStats,
 } from "../shared/game/rules";
-import { generateTickets } from "../shared/game/ticket";
+import { generateTickets, TICKET_ROWS } from "../shared/game/ticket";
 import {
   signTicketToken,
   signToken,
@@ -980,7 +980,9 @@ export class SessionServer extends Server<Env> {
     if (
       typeof ticketId !== "string" ||
       typeof rowIndex !== "number" ||
-      !Number.isInteger(rowIndex)
+      !Number.isInteger(rowIndex) ||
+      rowIndex < 0 ||
+      rowIndex >= TICKET_ROWS
     ) {
       this.sendError(connection, "invalid-message");
       return;
