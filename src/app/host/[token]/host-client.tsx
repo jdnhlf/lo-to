@@ -2,27 +2,21 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import {
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-} from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
+import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
 import { errorTranslationKey } from "@/lib/session-errors";
 import { writeHostSession, type HostSession } from "@/lib/session-storage";
+import { useOrigin } from "@/lib/use-origin";
 import {
   useSessionSocket,
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredHostSession } from "@/lib/use-stored-session";
-
-const subscribeToOrigin = () => () => {};
 
 export function HostClient() {
   const params = useParams<{ token: string }>();
@@ -243,6 +237,11 @@ export function HostClient() {
               )
             }
           />
+          <TicketDesk
+            session={hostState.session}
+            desk={hostState.desk}
+            send={socket.send}
+          />
         </section>
       ) : connection && !errorKey ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -274,13 +273,5 @@ export function HostClient() {
         </form>
       )}
     </main>
-  );
-}
-
-function useOrigin(): string {
-  return useSyncExternalStore(
-    subscribeToOrigin,
-    () => window.location.origin,
-    () => "",
   );
 }

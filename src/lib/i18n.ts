@@ -59,6 +59,25 @@ const en = {
   hostWaiting: "Waiting for players.",
   connecting: "Connecting...",
   hostStateError: "This session cannot be controlled with this link.",
+  deskTitle: "Ticket desk",
+  deskGenerated: "Generated",
+  deskClaimed: "Claimed",
+  deskUnclaimed: "Unclaimed",
+  deskRevoked: "Revoked",
+  deskCountLabel: "How many tickets",
+  deskGenerate: "Generate",
+  deskTicketsInvalid: "Enter a whole number from 1 to 200.",
+  deskEmpty: "No tickets yet. Generate a batch to start.",
+  deskStatusClaimed: "claimed by {nickname}",
+  deskStatusUnclaimed: "unclaimed",
+  deskStatusRevoked: "revoked",
+  deskShowQr: "Show QR",
+  deskRevoke: "Revoke",
+  deskQrAlt: "QR code for ticket {code}",
+  deskQrHint:
+    "Scan with the phone camera, or type the code {code} on the join page.",
+  deskPrint: "Print",
+  deskClose: "Close",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -122,6 +141,25 @@ const vi: Record<TranslationKey, string> = {
   hostWaiting: "Đang chờ người chơi.",
   connecting: "Đang kết nối...",
   hostStateError: "Không thể điều khiển phòng bằng liên kết này.",
+  deskTitle: "Bàn vé",
+  deskGenerated: "Đã tạo",
+  deskClaimed: "Đã nhận",
+  deskUnclaimed: "Chưa nhận",
+  deskRevoked: "Đã thu hồi",
+  deskCountLabel: "Số vé muốn tạo",
+  deskGenerate: "Tạo vé",
+  deskTicketsInvalid: "Nhập số nguyên từ 1 đến 200.",
+  deskEmpty: "Chưa có vé nào. Tạo một lô vé để bắt đầu.",
+  deskStatusClaimed: "đã nhận bởi {nickname}",
+  deskStatusUnclaimed: "chưa nhận",
+  deskStatusRevoked: "đã thu hồi",
+  deskShowQr: "Xem mã QR",
+  deskRevoke: "Thu hồi",
+  deskQrAlt: "Mã QR của vé {code}",
+  deskQrHint:
+    "Quét bằng camera điện thoại, hoặc nhập mã {code} ở trang vào phòng.",
+  deskPrint: "In",
+  deskClose: "Đóng",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {
