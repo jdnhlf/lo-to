@@ -200,6 +200,17 @@ export function HostClient() {
                 {joinLink}
               </a>
             </div>
+            <div className="text-sm">
+              <a
+                data-testid="presentation-link"
+                href={`${origin}/present/${hostState.session.id}`}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                {t("hostPresentationLink")}
+              </a>
+            </div>
           </div>
 
           <h2 className="text-lg font-medium">{t("hostLobbyTitle")}</h2>

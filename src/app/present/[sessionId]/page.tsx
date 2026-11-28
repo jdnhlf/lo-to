@@ -1,0 +1,17 @@
+import { Suspense } from "react";
+import { translate } from "@/lib/i18n";
+import { PresentationClient } from "./presentation-client";
+
+export default function PresentationPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-dvh flex-1 items-center justify-center bg-zinc-950 px-10 py-10 text-3xl text-zinc-400">
+          {translate("en", "loading")}
+        </main>
+      }
+    >
+      <PresentationClient />
+    </Suspense>
+  );
+}

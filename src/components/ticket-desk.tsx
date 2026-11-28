@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type FormEvent } from "react";
-import QRCode from "qrcode";
+import { useId, useState, type FormEvent } from "react";
 import type {
   ClientMessage,
   SessionState,
@@ -11,6 +10,7 @@ import type {
 import { useLanguage } from "@/components/language-provider";
 import { TicketGrid } from "@/components/ticket-grid";
 import { useOrigin } from "@/lib/use-origin";
+import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
 type TicketDeskProps = {
   session: SessionState;
@@ -192,29 +192,7 @@ type TicketQrDialogProps = {
 function TicketQrDialog({ ticket, origin, onClose }: TicketQrDialogProps) {
   const { t } = useLanguage();
   const titleId = useId();
-  const [qr, setQr] = useState<{ token: string; url: string } | null>(null);
-  const qrUrl = qr && qr.token === ticket.token ? qr.url : null;
-
-  useEffect(() => {
-    let active = true;
-    if (!origin) return;
-
-    QRCode.toDataURL(`${origin}/t/${ticket.token}`, {
-      width: 640,
-      margin: 4,
-    }).then(
-      (url) => {
-        if (active) setQr({ token: ticket.token, url });
-      },
-      () => {
-        if (active) setQr({ token: ticket.token, url: "" });
-      },
-    );
-
-    return () => {
-      active = false;
-    };
-  }, [origin, ticket.token]);
+  const qrUrl = useQrDataUrl(origin ? `${origin}/t/${ticket.token}` : "");
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 print:static print:block print:bg-white print:p-0">
