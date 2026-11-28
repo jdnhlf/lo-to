@@ -1,7 +1,12 @@
 import { env, exports } from "cloudflare:workers";
 import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { RoleState, ServerMessage, Settings } from "../shared/protocol";
+import type {
+  PresentationMessage,
+  RoleState,
+  ServerMessage,
+  Settings,
+} from "../shared/protocol";
 import { ticketStatus } from "../shared/game/rules";
 import { verifyTicketToken, verifyToken } from "./auth";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
@@ -17,8 +22,10 @@ type Session = {
   hostPlayerId: string;
 };
 
-type MessageOf<T extends ServerMessage["type"]> = Extract<
-  ServerMessage,
+type TestMessage = ServerMessage | PresentationMessage;
+
+type MessageOf<T extends TestMessage["type"]> = Extract<
+  TestMessage,
   { type: T }
 >;
 
@@ -72,6 +79,10 @@ async function joinPlayer(session: Session, nickname: string) {
   client.send({ type: "join", pin: session.pin, nickname });
   const joined = await client.next("joined");
   return { client, joined };
+}
+
+async function connectPresentation(session: Session): Promise<TestClient> {
+  return connect(session.sessionId, { present: "1" });
 }
 
 function hostStateOf(state: RoleState) {
@@ -458,6 +469,164 @@ describe("mid-game joins", () => {
     expect(state.public.status).toBe("playing");
     expect(JSON.stringify(state)).not.toContain("Host");
     expect(JSON.stringify(state)).not.toContain("Late");
+  });
+});
+
+describe("presentation screen", () => {
+  it("sends the public state on connect without identity fields", async () => {
+    const { session } = await startSession("Chu Nha");
+    const presenter = await connectPresentation(session);
+    const state = (await presenter.next("public-state")).state;
+
+    expect(state).toEqual({
+      pin: session.pin,
+      status: "lobby",
+      joinedCount: 1,
+      drawn: [],
+      currentNumber: null,
+      stats: {
+        drawsTaken: 0,
+        ticketsInPlay: 0,
+        ticketsOneAway: 0,
+        ticketsWithCompletedRow: 0,
+      },
+      result: null,
+    });
+    expect(Object.keys(state).sort()).toEqual(
+      [
+        "currentNumber",
+        "drawn",
+        "joinedCount",
+        "pin",
+        "result",
+        "stats",
+        "status",
+      ].sort(),
+    );
+    expect(JSON.stringify(state)).not.toContain("Chu Nha");
+  });
+
+  it("pushes the joined count and drawn numbers as the game moves", async () => {
+    const { session, host } = await startSession();
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const joined = (await presenter.next("public-state")).state;
+    expect(joined.joinedCount).toBe(2);
+
+    await startGame(host);
+    await presenter.next("public-state");
+    const drawn = client.next("state");
+    host.send({ type: "draw" });
+    await drawn;
+    const state = (await presenter.next("public-state")).state;
+    expect(state.status).toBe("playing");
+    expect(state.drawn).toHaveLength(1);
+    expect(state.currentNumber).toBe(state.drawn[0]);
+  });
+
+  it("ignores any client message from a presentation connection", async () => {
+    const { session } = await startSession();
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    presenter.send({ type: "join", pin: session.pin, nickname: "Mai" });
+    presenter.send({ type: "start-game" });
+    presenter.send({ type: "draw" });
+    presenter.send({ type: "generate-tickets", count: 1 });
+    presenter.send({ type: "claim-ticket", code: "AAAAAA" });
+
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(presenter.pending()).toEqual([]);
+
+    const snapshot = await runInDurableObject(
+      sessionStub(session),
+      (_instance, state) => {
+        const count = (table: string) =>
+          state.storage.sql
+            .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM ${table}`)
+            .toArray()[0]?.count ?? 0;
+        const status = state.storage.sql
+          .exec<{ status: string }>("SELECT status FROM session")
+          .toArray()[0]?.status;
+        return {
+          status,
+          players: count("players"),
+          tickets: count("tickets"),
+          games: count("game"),
+        };
+      },
+    );
+    expect(snapshot).toEqual({
+      status: "lobby",
+      players: 1,
+      tickets: 0,
+      games: 0,
+    });
+  });
+
+  it("publishes a win result without nicknames, player ids or ticket codes", async () => {
+    const { session, host, mai, maiJoined, tuanJoined, maiTicket, tuanTicket } =
+      await twoPlayerGame();
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    const row = maiTicket.rows[0];
+    for (const number of row) {
+      const hostState = host.next("state");
+      const publicState = presenter.next("public-state");
+      host.send({ type: "physical-draw", number });
+      await hostState;
+      await publicState;
+    }
+
+    const hostResult = host.next("state");
+    const publicResult = presenter.next("public-state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    const hostState = hostStateOf((await hostResult).state);
+    const state = (await publicResult).state;
+
+    expect(state.result).toEqual({
+      outcome: "win",
+      winningRow: row,
+      stats: hostState.session.game.result?.stats,
+    });
+
+    const payload = JSON.stringify(state);
+    for (const secret of [
+      "Host",
+      "Mai",
+      "Tuan",
+      playerStateOf(maiJoined.state).me.id,
+      playerStateOf(tuanJoined.state).me.id,
+      maiTicket.code,
+      tuanTicket.code,
+    ]) {
+      expect(payload).not.toContain(secret);
+    }
+  });
+
+  it("closing a presentation connection leaves every player connected", async () => {
+    const { session } = await startSession();
+    await joinPlayer(session, "Mai");
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    presenter.close();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const connected = await runInDurableObject(
+      sessionStub(session),
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ count: number }>(
+            "SELECT COUNT(*) AS count FROM players WHERE connected = 1",
+          )
+          .toArray()[0]?.count ?? 0,
+    );
+    expect(connected).toBe(2);
   });
 });
 
@@ -2145,11 +2314,11 @@ describe("nicknames", () => {
 
 class TestClient {
   private readonly socket: WebSocket;
-  private readonly queue: ServerMessage[] = [];
+  private readonly queue: TestMessage[] = [];
   private waiters: Array<{
     type: string;
     timer: ReturnType<typeof setTimeout>;
-    resolve: (message: ServerMessage) => void;
+    resolve: (message: TestMessage) => void;
   }> = [];
   private closeCode: number | null = null;
   private closeWaiters: Array<(code: number) => void> = [];
@@ -2165,7 +2334,7 @@ class TestClient {
     });
   }
 
-  next<T extends ServerMessage["type"]>(type: T): Promise<MessageOf<T>> {
+  next<T extends TestMessage["type"]>(type: T): Promise<MessageOf<T>> {
     const index = this.queue.findIndex((message) => message.type === type);
     if (index !== -1) {
       const [message] = this.queue.splice(index, 1);
@@ -2183,6 +2352,10 @@ class TestClient {
         resolve: (message) => resolve(message as MessageOf<T>),
       });
     });
+  }
+
+  pending(): string[] {
+    return this.queue.map((message) => message.type);
   }
 
   waitForClose(): Promise<number> {
@@ -2208,7 +2381,7 @@ class TestClient {
   }
 
   private receive(raw: string): void {
-    const message = JSON.parse(raw) as ServerMessage;
+    const message = JSON.parse(raw) as TestMessage;
     const index = this.waiters.findIndex(
       (waiter) => waiter.type === message.type,
     );

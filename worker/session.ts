@@ -16,6 +16,7 @@ import type {
   Player,
   PlayerState,
   PlayerTicket,
+  PresentationMessage,
   PublicState,
   Role,
   RoleState,
@@ -218,6 +219,17 @@ export class SessionServer extends Server<Env> {
     context: ConnectionContext,
   ): Promise<void> {
     const url = new URL(context.request.url);
+    if (url.searchParams.has("present")) {
+      const session = this.sessionRow();
+      if (!session) {
+        connection.close(4002, "session-not-ready");
+        return;
+      }
+      connection.setState({ presentation: true });
+      this.sendPublicState(connection, session);
+      return;
+    }
+
     const token = url.searchParams.get("token");
 
     if (token) {
@@ -235,6 +247,8 @@ export class SessionServer extends Server<Env> {
   }
 
   async onMessage(connection: Connection, message: WSMessage): Promise<void> {
+    if (isPresentation(connection)) return;
+
     const received = parseMessage(message);
     if (!received) {
       this.sendError(connection, "invalid-message");
@@ -357,6 +371,8 @@ export class SessionServer extends Server<Env> {
   }
 
   async onClose(connection: Connection): Promise<void> {
+    if (isPresentation(connection)) return;
+
     const playerId = connectionPlayerId(connection);
     if (!playerId) return;
 
@@ -1493,8 +1509,23 @@ export class SessionServer extends Server<Env> {
   }
 
   private broadcastState(except?: Connection): void {
-    for (const connection of this.getConnections()) {
+    const connections = [...this.getConnections()];
+    const hasPresentation = connections.some(isPresentation);
+    const session = hasPresentation ? this.sessionRow() : null;
+    let publicState: PublicState | null = null;
+
+    for (const connection of connections) {
       if (connection.id === except?.id) continue;
+
+      if (isPresentation(connection)) {
+        if (!session || connection.readyState !== WebSocket.OPEN) continue;
+        publicState ??= this.publicState(
+          session,
+          session.status as SessionStatus,
+        );
+        this.send(connection, { type: "public-state", state: publicState });
+        continue;
+      }
 
       const playerId = connectionPlayerId(connection);
       if (!playerId) continue;
@@ -1586,6 +1617,13 @@ export class SessionServer extends Server<Env> {
           }
         : null,
     };
+  }
+
+  private sendPublicState(connection: Connection, session: SessionRow): void {
+    this.send(connection, {
+      type: "public-state",
+      state: this.publicState(session, session.status as SessionStatus),
+    });
   }
 
   private lobby(): LobbyPlayer[] {
@@ -1788,7 +1826,10 @@ export class SessionServer extends Server<Env> {
     };
   }
 
-  private send(connection: Connection, message: ServerMessage): void {
+  private send(
+    connection: Connection,
+    message: ServerMessage | PresentationMessage,
+  ): void {
     connection.send(JSON.stringify(message));
   }
 
@@ -1818,6 +1859,11 @@ export class SessionServer extends Server<Env> {
 function connectionPlayerId(connection: Connection): string | null {
   const state = connection.state as { playerId?: unknown } | null;
   return typeof state?.playerId === "string" ? state.playerId : null;
+}
+
+function isPresentation(connection: Connection): boolean {
+  const state = connection.state as { presentation?: unknown } | null;
+  return state?.presentation === true;
 }
 
 function parseMessage(message: WSMessage): Record<string, unknown> | null {

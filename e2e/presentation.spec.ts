@@ -1,0 +1,88 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createHost, setDrawMode } from "./host-session";
+
+async function drawPhysical(host: Page, number: string) {
+  await host.getByLabel("Physical number").fill(number);
+  await host.getByRole("button", { name: "Record", exact: true }).click();
+  await expect(host.getByTestId("physical-confirm")).toContainText(number);
+  await host.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(host.getByTestId("current-number")).toHaveText(number);
+}
+
+test("the presentation shows the PIN, live numbers and the anonymous result", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const pin = await createHost(page, request);
+
+  await page.getByLabel("How many tickets").fill("1");
+  await page.getByRole("button", { name: "Generate" }).click();
+  await expect(page.getByTestId("ticket-row")).toHaveCount(1);
+  const ticketCode = await page.getByTestId("ticket-code").textContent();
+  expect(ticketCode).toBeTruthy();
+
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  expect(href).toBeTruthy();
+
+  const presentationContext = await browser.newContext();
+  const presentation = await presentationContext.newPage();
+  const playerContext = await browser.newContext();
+
+  try {
+    await presentation.goto(href ?? "");
+
+    await expect(presentation.getByTestId("presentation")).toBeVisible();
+    await expect(presentation.getByTestId("present-pin")).toHaveText(pin);
+    await expect(presentation.getByTestId("present-qr")).toBeVisible();
+    await expect(presentation.getByTestId("present-joined")).toContainText(
+      "1 joined",
+    );
+
+    const player = await playerContext.newPage();
+    await player.goto(`/join?pin=${pin}`);
+    await player.getByLabel("Nickname").fill("Mai");
+    await player.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(player.getByTestId("lobby")).toContainText("Mai");
+
+    await expect(presentation.getByTestId("present-joined")).toContainText(
+      "2 joined",
+    );
+
+    await page.getByRole("button", { name: "Start game" }).click();
+    await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
+      0,
+    );
+    await setDrawMode(page, "physical");
+    await drawPhysical(page, "7");
+
+    await expect(presentation.getByTestId("current-number")).toHaveText("7");
+    await expect(presentation.getByTestId("drawn-chip")).toHaveCount(1);
+    await expect(presentation.getByTestId("drawn-chip")).toHaveText("7");
+
+    const body = presentation.locator("body");
+    await expect(body).not.toContainText("Mai");
+    await expect(body).not.toContainText(ticketCode ?? "");
+    await expect(
+      presentation.getByRole("button", { name: "Draw", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      presentation.getByRole("button", { name: "Start game", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      presentation.getByRole("button", { name: "End game", exact: true }),
+    ).toHaveCount(0);
+
+    await page.getByRole("button", { name: "End game" }).click();
+    await expect(page.getByTestId("end-game-confirm")).toBeVisible();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+
+    await expect(
+      presentation.getByText("The game ended in a draw"),
+    ).toBeVisible();
+    await expect(presentation.getByTestId("present-stat")).toHaveCount(3);
+  } finally {
+    await presentationContext.close();
+    await playerContext.close();
+  }
+});
