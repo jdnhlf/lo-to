@@ -10,7 +10,6 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { DisplayToggle } from "@/components/display-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
@@ -264,7 +263,6 @@ export function JoinClient() {
           {t("joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>
