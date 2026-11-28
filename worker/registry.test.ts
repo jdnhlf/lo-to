@@ -60,12 +60,20 @@ async function issueCredential(): Promise<IssueBody> {
   return (await response.json()) as IssueBody;
 }
 
-function createSession(credential: string): Promise<Response> {
+function createSession(
+  credential: string,
+  headers: Record<string, string> = { "content-type": "application/json" },
+): Promise<Response> {
   return exports.default.fetch(SESSIONS_URL, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers,
     body: JSON.stringify({ credential }),
   });
+}
+
+function lookupPin(pin: string, ip?: string): Promise<Response> {
+  const headers: Record<string, string> = ip ? { "cf-connecting-ip": ip } : {};
+  return exports.default.fetch(`${SESSIONS_URL}?pin=${pin}`, { headers });
 }
 
 function registryStub() {
@@ -84,11 +92,48 @@ async function pinCount(): Promise<number> {
   );
 }
 
+function currentWindow(): number {
+  const now = Date.now();
+  return now - (now % 60_000);
+}
+
+async function seedRateLimit(
+  bucket: string,
+  windowStart: number,
+  count: number,
+): Promise<void> {
+  await runInDurableObject(registryStub(), (_instance, state) => {
+    state.storage.sql.exec(
+      "INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, ?) " +
+        "ON CONFLICT(bucket) DO UPDATE SET " +
+        "window_start = excluded.window_start, count = excluded.count",
+      bucket,
+      windowStart,
+      count,
+    );
+  });
+}
+
+async function rateLimitCount(bucket: string): Promise<number | null> {
+  const row = await runInDurableObject(
+    registryStub(),
+    (_instance, state) =>
+      state.storage.sql
+        .exec<CountRow>(
+          "SELECT count FROM rate_limits WHERE bucket = ?",
+          bucket,
+        )
+        .toArray()[0],
+  );
+  return row?.count ?? null;
+}
+
 beforeEach(async () => {
   await admin({ action: "list" });
   await runInDurableObject(registryStub(), (_instance, state) => {
     state.storage.sql.exec("DELETE FROM credentials");
     state.storage.sql.exec("DELETE FROM pins");
+    state.storage.sql.exec("DELETE FROM rate_limits");
   });
 });
 
@@ -290,6 +335,85 @@ describe("PIN release", () => {
     const lookup = await exports.default.fetch(
       `${SESSIONS_URL}?pin=${session.pin}`,
     );
+    expect(lookup.status).toBe(200);
+  });
+});
+
+describe("rate limits", () => {
+  const PIN_IP = "198.51.100.7";
+  const OTHER_IP = "198.51.100.8";
+
+  async function activeSession(): Promise<SessionBody> {
+    const { token } = await issueCredential();
+    const response = await createSession(token);
+    return (await response.json()) as SessionBody;
+  }
+
+  it("rejects a PIN lookup from an IP at the limit", async () => {
+    const session = await activeSession();
+    await seedRateLimit(`pin:${PIN_IP}`, currentWindow(), 300);
+
+    const response = await lookupPin(session.pin, PIN_IP);
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(retryAfter).toBeLessThanOrEqual(60);
+    await expect(response.json()).resolves.toEqual({ error: "rate-limited" });
+  });
+
+  it("lets another IP look up the same PIN", async () => {
+    const session = await activeSession();
+    await seedRateLimit(`pin:${PIN_IP}`, currentWindow(), 300);
+
+    const limited = await lookupPin(session.pin, PIN_IP);
+    const response = await lookupPin(session.pin, OTHER_IP);
+
+    expect(limited.status).toBe(429);
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      sessionId: session.sessionId,
+    });
+  });
+
+  it("resets an expired window", async () => {
+    const session = await activeSession();
+    await seedRateLimit(`pin:${PIN_IP}`, currentWindow() - 60_000, 300);
+
+    const response = await lookupPin(session.pin, PIN_IP);
+
+    expect(response.status).toBe(200);
+    await expect(rateLimitCount(`pin:${PIN_IP}`)).resolves.toBe(1);
+  });
+
+  it("rejects session creation from an IP at the limit", async () => {
+    const { token } = await issueCredential();
+    await seedRateLimit(`create:${PIN_IP}`, currentWindow(), 60);
+
+    const response = await createSession(token, {
+      "content-type": "application/json",
+      "cf-connecting-ip": PIN_IP,
+    });
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
+    await expect(response.json()).resolves.toEqual({ error: "rate-limited" });
+    await expect(pinCount()).resolves.toBe(0);
+  });
+
+  it("keeps the creation limit separate from the PIN limit", async () => {
+    const session = await activeSession();
+    await seedRateLimit(`pin:${PIN_IP}`, currentWindow(), 300);
+
+    const created = await createSession((await issueCredential()).token, {
+      "content-type": "application/json",
+      "cf-connecting-ip": PIN_IP,
+    });
+    expect(created.status).toBe(201);
+
+    await seedRateLimit(`create:${OTHER_IP}`, currentWindow(), 60);
+    const lookup = await lookupPin(session.pin, OTHER_IP);
     expect(lookup.status).toBe(200);
   });
 });
