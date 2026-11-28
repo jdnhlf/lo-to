@@ -8,6 +8,7 @@ import type {
   ClaimRejectedMessage,
   CohostState,
   ErrorCode,
+  Game,
   HostState,
   LobbyPlayer,
   Player,
@@ -25,7 +26,12 @@ import type {
   TicketDesk,
   TicketOption,
 } from "../shared/protocol";
-import { ticketStatus } from "../shared/game/rules";
+import {
+  drawNext,
+  drawPool,
+  gameStats,
+  ticketStatus,
+} from "../shared/game/rules";
 import { generateTickets } from "../shared/game/ticket";
 import {
   signTicketToken,
@@ -75,6 +81,13 @@ type DeskRow = {
   claimed: number;
   unclaimed: number;
   revoked: number;
+};
+
+type GameRow = {
+  drawn: string;
+  current_number: number | null;
+  started_at: number | null;
+  finished_at: number | null;
 };
 
 const EMPTY_DESK: TicketDesk = {
@@ -143,6 +156,20 @@ export class SessionServer extends Server<Env> {
     );
     this.ctx.storage.sql.exec(
       "CREATE INDEX IF NOT EXISTS tickets_owner ON tickets(owner_id)",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS game (" +
+        "id INTEGER PRIMARY KEY CHECK (id = 1), " +
+        "drawn TEXT NOT NULL, " +
+        "current_number INTEGER, " +
+        "started_at INTEGER, " +
+        "finished_at INTEGER)",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS marks (" +
+        "ticket_id TEXT NOT NULL, " +
+        "number INTEGER NOT NULL, " +
+        "PRIMARY KEY (ticket_id, number))",
     );
   }
 
@@ -218,6 +245,41 @@ export class SessionServer extends Server<Env> {
 
     if (received.type === "claim-ticket") {
       await this.claimTicket(connection, player, received);
+      return;
+    }
+
+    if (received.type === "start-game") {
+      this.startGame(connection, player);
+      return;
+    }
+
+    if (received.type === "draw") {
+      this.draw(connection, player);
+      return;
+    }
+
+    if (received.type === "physical-draw") {
+      this.physicalDraw(connection, player, received);
+      return;
+    }
+
+    if (received.type === "pause") {
+      this.changeGameStatus(connection, player, "playing", "paused");
+      return;
+    }
+
+    if (received.type === "resume-game") {
+      this.changeGameStatus(connection, player, "paused", "playing");
+      return;
+    }
+
+    if (received.type === "mark") {
+      this.updateMark(connection, player, received, true);
+      return;
+    }
+
+    if (received.type === "unmark") {
+      this.updateMark(connection, player, received, false);
       return;
     }
 
@@ -453,6 +515,11 @@ export class SessionServer extends Server<Env> {
     }
 
     this.ctx.storage.sql.exec(
+      "DELETE FROM marks WHERE ticket_id IN " +
+        "(SELECT id FROM tickets WHERE owner_id = ?)",
+      targetId,
+    );
+    this.ctx.storage.sql.exec(
       "DELETE FROM tickets WHERE owner_id = ?",
       targetId,
     );
@@ -538,6 +605,16 @@ export class SessionServer extends Server<Env> {
   ): void {
     if (player.role !== "host" && player.role !== "cohost") {
       this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "lobby" && session.status !== "claiming") {
+      this.sendError(connection, "claiming-closed");
       return;
     }
 
@@ -648,6 +725,204 @@ export class SessionServer extends Server<Env> {
     return "invalid";
   }
 
+  private startGame(connection: Connection, player: PlayerRow): void {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "lobby") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE session SET status = 'playing' WHERE id = ?",
+      session.id,
+    );
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO game " +
+        "(id, drawn, current_number, started_at, finished_at) " +
+        "VALUES (1, '[]', NULL, ?, NULL)",
+      Date.now(),
+    );
+    this.broadcastState();
+  }
+
+  private draw(connection: Connection, player: PlayerRow): void {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const game = this.gameState();
+    const next = drawNext(drawPool(session.range_top, game.drawn));
+    if (!next) {
+      this.sendError(connection, "pool-empty");
+      return;
+    }
+
+    this.appendDraw(game, next.number);
+    this.broadcastState();
+  }
+
+  private physicalDraw(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): void {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const number = message.number;
+    if (
+      typeof number !== "number" ||
+      !Number.isInteger(number) ||
+      number < 1 ||
+      number > session.range_top
+    ) {
+      this.sendError(connection, "out-of-range");
+      return;
+    }
+
+    const game = this.gameState();
+    if (game.drawn.includes(number)) {
+      this.sendError(connection, "already-drawn");
+      return;
+    }
+
+    this.appendDraw(game, number);
+    this.broadcastState();
+  }
+
+  private changeGameStatus(
+    connection: Connection,
+    player: PlayerRow,
+    from: SessionStatus,
+    to: SessionStatus,
+  ): void {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== from) {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE session SET status = ? WHERE id = ?",
+      to,
+      session.id,
+    );
+    this.broadcastState();
+  }
+
+  private updateMark(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+    add: boolean,
+  ): void {
+    if (player.role !== "player") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing" && session.status !== "paused") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const ticketId = message.ticketId;
+    const number = message.number;
+    if (
+      typeof ticketId !== "string" ||
+      typeof number !== "number" ||
+      !Number.isInteger(number)
+    ) {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+
+    const ticket = this.ticketRow(ticketId);
+    if (!ticket || ticket.owner_id !== player.id || ticket.revoked === 1) {
+      this.sendError(connection, "ticket-not-found");
+      return;
+    }
+
+    const rows = parseTicketRows(ticket.rows);
+    if (!rows.some((row) => row.includes(number))) {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+
+    if (add) {
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO marks (ticket_id, number) VALUES (?, ?)",
+        ticketId,
+        number,
+      );
+    } else {
+      this.ctx.storage.sql.exec(
+        "DELETE FROM marks WHERE ticket_id = ? AND number = ?",
+        ticketId,
+        number,
+      );
+    }
+    this.broadcastState();
+  }
+
+  private appendDraw(game: Game, number: number): void {
+    this.ctx.storage.sql.exec(
+      "INSERT OR REPLACE INTO game " +
+        "(id, drawn, current_number, started_at, finished_at) " +
+        "VALUES (1, ?, ?, ?, ?)",
+      JSON.stringify([...game.drawn, number]),
+      number,
+      game.startedAt,
+      game.finishedAt,
+    );
+  }
+
   private broadcastState(except?: Connection): void {
     for (const connection of this.getConnections()) {
       if (connection.id === except?.id) continue;
@@ -684,6 +959,7 @@ export class SessionServer extends Server<Env> {
     }
 
     if (player.role === "player") {
+      const game = this.gameState();
       return {
         role: "player",
         sessionId: session.id,
@@ -692,9 +968,9 @@ export class SessionServer extends Server<Env> {
         settings,
         me: toPlayer(player),
         lobby: this.lobby(),
-        tickets: this.playerTickets(player.id),
-        drawn: [],
-        currentNumber: null,
+        tickets: this.playerTickets(player.id, game.drawn),
+        drawn: game.drawn,
+        currentNumber: game.currentNumber,
         result: null,
       } satisfies PlayerState;
     }
@@ -718,31 +994,23 @@ export class SessionServer extends Server<Env> {
       settings,
       players: this.playerRows().map(toPlayer),
       tickets: this.ticketRows().map(toTicket),
-      game: {
-        drawn: [],
-        currentNumber: null,
-        startedAt: null,
-        finishedAt: null,
-        openClaim: null,
-        result: null,
-        rematchVotes: 0,
-      },
+      game: this.gameState(),
     };
   }
 
   private publicState(session: SessionRow, status: SessionStatus): PublicState {
+    const game = this.gameState();
+    const tickets = this.ticketRows()
+      .filter((row) => row.owner_id !== null && row.revoked === 0)
+      .map((row) => ({ rows: parseTicketRows(row.rows) }));
+
     return {
       pin: session.pin,
       status,
       joinedCount: this.playerRows().length,
-      drawn: [],
-      currentNumber: null,
-      stats: {
-        drawsTaken: 0,
-        ticketsInPlay: 0,
-        ticketsOneAway: 0,
-        ticketsWithCompletedRow: 0,
-      },
+      drawn: game.drawn,
+      currentNumber: game.currentNumber,
+      stats: gameStats(tickets, game.drawn),
       result: null,
     };
   }
@@ -795,6 +1063,22 @@ export class SessionServer extends Server<Env> {
         .exec<SessionRow>("SELECT * FROM session")
         .toArray()[0] ?? null
     );
+  }
+
+  private gameState(): Game {
+    const row = this.ctx.storage.sql
+      .exec<GameRow>("SELECT * FROM game WHERE id = 1")
+      .toArray()[0];
+
+    return {
+      drawn: row ? (JSON.parse(row.drawn) as number[]) : [],
+      currentNumber: row?.current_number ?? null,
+      startedAt: row?.started_at ?? null,
+      finishedAt: row?.finished_at ?? null,
+      openClaim: null,
+      result: null,
+      rematchVotes: 0,
+    };
   }
 
   private playerRow(id: string): PlayerRow | null {
@@ -851,7 +1135,10 @@ export class SessionServer extends Server<Env> {
       .map(toTicketOption);
   }
 
-  private playerTickets(playerId: string): PlayerTicket[] {
+  private playerTickets(
+    playerId: string,
+    drawn: readonly number[],
+  ): PlayerTicket[] {
     return this.ctx.storage.sql
       .exec<TicketRow>(
         "SELECT * FROM tickets " +
@@ -865,10 +1152,20 @@ export class SessionServer extends Server<Env> {
           id: row.id,
           code: row.code,
           rows,
-          marks: [],
-          status: ticketStatus(rows, []),
+          marks: this.ticketMarks(row.id),
+          status: ticketStatus(rows, drawn),
         };
       });
+  }
+
+  private ticketMarks(ticketId: string): number[] {
+    return this.ctx.storage.sql
+      .exec<{ number: number }>(
+        "SELECT number FROM marks WHERE ticket_id = ? ORDER BY number",
+        ticketId,
+      )
+      .toArray()
+      .map((row) => row.number);
   }
 
   private ticketCount(playerId: string): number {
