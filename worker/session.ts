@@ -1061,11 +1061,6 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "not-allowed");
       return;
     }
-    if (session.draw_mode === "physical") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-
     const game = this.gameState();
     const next = drawNext(drawPool(session.range_top, game.drawn));
     if (!next) {
@@ -1096,11 +1091,6 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "not-allowed");
       return;
     }
-    if (session.draw_mode === "game") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-
     const number = message.number;
     if (
       typeof number !== "number" ||
