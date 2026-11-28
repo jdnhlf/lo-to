@@ -134,6 +134,11 @@ button:not(:disabled),
   cursor: pointer;
 }
 
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
+
 body {
   background-color: var(--background);
   background-image:

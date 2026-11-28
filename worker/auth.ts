@@ -16,6 +16,29 @@ export type TicketTokenPayload = {
   iat: number;
 };
 
+export type PasskeyChallengePurpose = "register" | "login";
+
+export type PasskeyChallengePayload = {
+  kind: "passkey-challenge";
+  purpose: PasskeyChallengePurpose;
+  challenge: string;
+  exp: number;
+};
+
+export type PasskeyChallengeInput = {
+  purpose: PasskeyChallengePurpose;
+  challenge: string;
+};
+
+export type AdminSessionPayload = {
+  kind: "admin-session";
+  iat: number;
+  exp: number;
+};
+
+export const PASSKEY_CHALLENGE_TTL_MS = 5 * 60_000;
+export const ADMIN_SESSION_TTL_MS = 30 * 60_000;
+
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
@@ -34,9 +57,7 @@ export async function signToken(
   payload: TokenPayload,
   secret: string,
 ): Promise<string> {
-  const body = base64Url(encoder.encode(JSON.stringify(payload)));
-  const signature = await hmac(body, secret);
-  return `${body}.${signature}`;
+  return signedPayload(payload, secret);
 }
 
 export async function verifyToken(
@@ -60,9 +81,7 @@ export async function signTicketToken(
     pin,
     iat: Date.now(),
   };
-  const body = base64Url(encoder.encode(JSON.stringify(payload)));
-  const signature = await hmac(body, secret);
-  return `${body}.${signature}`;
+  return signedPayload(payload, secret);
 }
 
 export async function verifyTicketToken(
@@ -71,6 +90,63 @@ export async function verifyTicketToken(
 ): Promise<TicketTokenPayload | null> {
   const payload = await verifiedPayload(token, secret);
   return isTicketTokenPayload(payload) ? payload : null;
+}
+
+export async function signPasskeyChallenge(
+  input: PasskeyChallengeInput,
+  secret: string,
+  now = Date.now(),
+): Promise<string> {
+  const payload: PasskeyChallengePayload = {
+    kind: "passkey-challenge",
+    purpose: input.purpose,
+    challenge: input.challenge,
+    exp: now + PASSKEY_CHALLENGE_TTL_MS,
+  };
+  return signedPayload(payload, secret);
+}
+
+export async function verifyPasskeyChallenge(
+  token: string,
+  secret: string,
+  purpose: PasskeyChallengePurpose,
+  now = Date.now(),
+): Promise<PasskeyChallengePayload | null> {
+  const payload = await verifiedPayload(token, secret);
+  if (!isPasskeyChallengePayload(payload)) return null;
+  if (payload.purpose !== purpose) return null;
+  return payload.exp > now ? payload : null;
+}
+
+export async function signAdminSession(
+  secret: string,
+  now = Date.now(),
+): Promise<string> {
+  const payload: AdminSessionPayload = {
+    kind: "admin-session",
+    iat: now,
+    exp: now + ADMIN_SESSION_TTL_MS,
+  };
+  return signedPayload(payload, secret);
+}
+
+export async function verifyAdminSession(
+  token: string,
+  secret: string,
+  now = Date.now(),
+): Promise<AdminSessionPayload | null> {
+  const payload = await verifiedPayload(token, secret);
+  if (!isAdminSessionPayload(payload)) return null;
+  return payload.exp > now ? payload : null;
+}
+
+async function signedPayload(
+  payload: unknown,
+  secret: string,
+): Promise<string> {
+  const body = base64Url(encoder.encode(JSON.stringify(payload)));
+  const signature = await hmac(body, secret);
+  return `${body}.${signature}`;
 }
 
 async function verifiedPayload(
@@ -131,6 +207,30 @@ function isTicketTokenPayload(value: unknown): value is TicketTokenPayload {
   );
 }
 
+function isPasskeyChallengePayload(
+  value: unknown,
+): value is PasskeyChallengePayload {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.kind === "passkey-challenge" &&
+    (candidate.purpose === "register" || candidate.purpose === "login") &&
+    typeof candidate.challenge === "string" &&
+    candidate.challenge.length > 0 &&
+    typeof candidate.exp === "number"
+  );
+}
+
+function isAdminSessionPayload(value: unknown): value is AdminSessionPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    candidate.kind === "admin-session" &&
+    typeof candidate.iat === "number" &&
+    typeof candidate.exp === "number"
+  );
+}
+
 function timingSafeEqual(left: string, right: string): boolean {
   if (left.length !== right.length) return false;
   let difference = 0;
@@ -140,7 +240,7 @@ function timingSafeEqual(left: string, right: string): boolean {
   return difference === 0;
 }
 
-function base64Url(bytes: Uint8Array): string {
+export function base64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary)
@@ -149,7 +249,7 @@ function base64Url(bytes: Uint8Array): string {
     .replace(/=+$/, "");
 }
 
-function fromBase64Url(value: string): Uint8Array {
+export function fromBase64Url(value: string): Uint8Array<ArrayBuffer> {
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
   const binary = atob(padded);

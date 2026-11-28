@@ -28,4 +28,7 @@
   "observability": {
     "enabled": true,
   },
+  "vars": {
+    "ADMIN_ORIGIN": "https://jdnhlf-lo-to.vercel.app",
+  },
 }

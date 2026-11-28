@@ -7,6 +7,7 @@ export default defineConfig({
       wrangler: { configPath: "./wrangler.jsonc" },
       miniflare: {
         bindings: {
+          ADMIN_ORIGIN: "http://127.0.0.1:3000",
           ADMIN_TOKEN: "test-admin",
           TOKEN_SECRET: "test-token-secret",
         },
