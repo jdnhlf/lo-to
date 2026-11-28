@@ -48,10 +48,6 @@ export function writeHostSession(session: HostSession): void {
   writeJson(`${HOST_PREFIX}${session.credential}`, session);
 }
 
-export function clearHostSession(credential: string): void {
-  remove(`${HOST_PREFIX}${credential}`);
-}
-
 export function readPlayerSession(pin: string): PlayerSession | null {
   const value = readJson(`${PLAYER_PREFIX}${pin}`);
   if (!value) return null;

@@ -33,6 +33,7 @@ export function JoinClient() {
   const { t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
   const storedSession = useStoredPlayerSession(queryPin);
+  const storedNickname = storedSession?.nickname ?? null;
 
   const [pinOverride, setPinOverride] = useState<string | null>(null);
   const [nickname, setNickname] = useState("");
@@ -61,6 +62,7 @@ export function JoinClient() {
 
   const handleClose = useCallback(
     (code: number) => {
+      const joiningNewSeat = connection?.join !== undefined;
       setJoining(false);
 
       if (code === 4003) {
@@ -77,7 +79,7 @@ export function JoinClient() {
         if (pin) clearPlayerSession(pin);
         setLocalConnection(null);
         setClosed(true);
-        setNotice("errorSeatExpired");
+        setNotice(joiningNewSeat ? "errorInvalidPin" : "errorSeatExpired");
         return;
       }
 
@@ -92,7 +94,7 @@ export function JoinClient() {
       setClosed(true);
       setNotice("errorNetwork");
     },
-    [storedSession],
+    [connection, storedSession],
   );
 
   const socket = useSessionSocket(connection, handleClose);
@@ -119,10 +121,10 @@ export function JoinClient() {
         sessionId: state.sessionId,
         pin: state.public.pin,
         token,
-        nickname: lastNickname.current,
+        nickname: lastNickname.current || storedNickname || "",
         playerId: null,
       };
-      seat = `spectator:${state.sessionId}:${lastNickname.current}`;
+      seat = `spectator:${state.sessionId}:${session.nickname}`;
     } else {
       return;
     }
@@ -140,7 +142,7 @@ export function JoinClient() {
       stored.nickname === session.nickname;
 
     if (!unchanged) writePlayerSession(session);
-  }, [socket.state, socket.token]);
+  }, [socket.state, socket.token, storedNickname]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
