@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
+import { HostGame } from "@/components/host-game";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { TicketDesk } from "@/components/ticket-desk";
@@ -237,10 +238,32 @@ export function HostClient() {
               )
             }
           />
+          {hostState.session.status === "lobby" ? (
+            <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+              <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                {t("hostStartHint")}
+              </p>
+              <button
+                type="button"
+                onClick={() => socket.send({ type: "start-game" })}
+                className="min-h-12 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                {t("hostStartButton")}
+              </button>
+            </section>
+          ) : (
+            <HostGame
+              status={hostState.session.status}
+              game={hostState.session.game}
+              rangeTop={hostState.session.settings.rangeTop}
+              send={socket.send}
+            />
+          )}
           <TicketDesk
             session={hostState.session}
             desk={hostState.desk}
             send={socket.send}
+            readOnly={hostState.session.status !== "lobby"}
           />
         </section>
       ) : connection && !errorKey ? (

@@ -8,6 +8,10 @@ const KEYS: Partial<Record<ErrorCode, TranslationKey>> = {
   "session-not-found": "errorSessionNotFound",
   "session-not-ready": "errorSessionNotReady",
   "session-closed": "errorSessionClosed",
+  "pool-empty": "errorPoolEmpty",
+  "out-of-range": "errorOutOfRange",
+  "already-drawn": "errorAlreadyDrawn",
+  "not-allowed": "errorNotAllowed",
 };
 
 export function errorTranslationKey(code: ErrorCode): TranslationKey {
