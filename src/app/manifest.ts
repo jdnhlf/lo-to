@@ -8,7 +8,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name,
     short_name: name,
     description:
-      "A small Next.js starter with no backend: app router, TypeScript, Tailwind, and a counter that persists to the browser's IndexedDB.",
+      "Vietnamese fairground bingo, played live with friends. Join a session with a PIN and a nickname.",
     start_url: "/",
     display: "standalone",
     background_color: "#ffffff",

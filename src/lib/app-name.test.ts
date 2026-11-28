@@ -23,9 +23,9 @@ describe("appName", () => {
     expect(appName()).toBe("family-tree");
   });
 
-  it("falls back to the template name", async () => {
+  it("falls back to the app name", async () => {
     const { appName } = await import("./app-name");
 
-    expect(appName()).toBe("template-web-local");
+    expect(appName()).toBe("lo-to");
   });
 });

@@ -16,7 +16,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: appName(),
-  description: "Next.js starter with browser-only storage",
+  description: "Vietnamese fairground bingo, played live with friends",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
