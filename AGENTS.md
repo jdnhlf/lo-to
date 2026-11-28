@@ -2,6 +2,8 @@
 
 Next.js app router front end on Vercel, plus a Cloudflare Worker that holds live session state in one Durable Object per session. No database, no accounts.
 
+Read `docs/plan.md` before starting a slice.
+
 ## Testing
 
 - Vitest covers `appName` precedence.
