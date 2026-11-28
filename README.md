@@ -5,6 +5,7 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 ## What is here
 
 - `src/app` is the Next.js app router front end, deployed to Vercel: join by PIN or link, lobby and tickets, the live game and Kinh, results and rematch, host controls, and the presentation screen.
+- `src/app/admin` is the passkey-protected screen at `/admin` for creating and revoking host credentials.
 - Session creation uses an owner-issued, single-use credential. `worker/registry.ts` stores credential hashes and PINs in Durable Object SQLite, allocates unique six-digit PINs, releases them on close, and rate-limits PIN lookups and session creation by client IP. It also stores admin passkeys and verifies their registration and login. `worker/auth.ts` generates credentials, signs HMAC-SHA256 tokens, and signs passkey challenges and admin sessions.
 - `worker/index.ts` routes `/admin/credentials`, the four `/admin/passkey` routes, `/sessions` and `/internal/release-pin` to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
 - `worker/session.ts` is the session room. It initialises from the host token and keeps join, resume, lobby roles, presence, co-host promotion, the ticket desk, claims, marks, draws, settings, Kinh, results and rematch in Durable Object SQLite, so a reconnect restores the seat and the game.
@@ -69,7 +70,9 @@ Passkeys protect the admin credentials screen, which runs the WebAuthn ceremony 
 - `POST /admin/passkey/login/options` is unauthenticated. It returns `{ options, challengeToken }` with the stored credentials as the allow-list, or 409 `{ "error": "no-passkeys" }` when none are registered.
 - `POST /admin/passkey/login/verify` takes `{ response, challengeToken }`, verifies the assertion, updates the counter and last-used time, and returns `{ token }`.
 
-Challenge tokens are HMAC-signed and expire after 5 minutes. Admin sessions are HMAC-signed and expire after 30 minutes, both with `TOKEN_SECRET`. Login options and login verification allow 30 requests a minute per client IP and return 429 with `Retry-After` past that. The admin routes answer `OPTIONS` with 204 and send `Access-Control-Allow-Origin` only when the request origin equals `ADMIN_ORIGIN`. The full WebAuthn ceremony runs on the admin screen and is covered there by a Playwright virtual authenticator.
+Challenge tokens are HMAC-signed and expire after 5 minutes. Admin sessions are HMAC-signed and expire after 30 minutes, both with `TOKEN_SECRET`. Login options and login verification allow 30 requests a minute per client IP and return 429 with `Retry-After` past that. The admin routes answer `OPTIONS` with 204 and send `Access-Control-Allow-Origin` only when the request origin equals `ADMIN_ORIGIN`.
+
+`/admin` runs the full WebAuthn ceremony in the browser. Signed out, it offers `Sign in with passkey`, and a `First time or lost passkey` form that takes `ADMIN_TOKEN` to register a new passkey and sign in. Signed in, it issues a host credential, shows the token and host link once with copy buttons, lists credentials with status and issued, used and revoked times, and revokes unused ones. The admin session lives in `sessionStorage`, clears on sign-out and on a 401, and expires after 30 minutes. Playwright drives the ceremony with a Chromium virtual authenticator.
 
 `POST /sessions` with `{"credential":"<token>"}` spends the credential atomically and returns `{ sessionId, pin, hostToken, hostPlayerId }`. An unknown credential returns 404, a used one 409 and a revoked one 410. The route allows cross-origin calls from the Vercel app and answers `OPTIONS` with 204. More than 60 requests a minute from one client IP return 429 with `Retry-After`.
 

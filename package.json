@@ -13,7 +13,7 @@
     "credentials": "node scripts/credentials.mjs",
     "shadcn": "shadcn",
     "worker:dev": "wrangler dev",
-    "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var ADMIN_ORIGIN:http://127.0.0.1:3000 --var TOKEN_SECRET:test-secret",
+    "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var ADMIN_ORIGIN:http://localhost:3000 --var TOKEN_SECRET:test-secret",
     "worker:deploy": "wrangler deploy",
     "worker:secret": "wrangler secret put",
     "worker:typecheck": "tsc -p worker/tsconfig.json",
@@ -21,6 +21,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
