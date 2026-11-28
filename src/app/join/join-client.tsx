@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -29,7 +30,11 @@ import {
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredPlayerSession } from "@/lib/use-stored-session";
-import type { LobbyPlayer, RoleState } from "../../../shared/protocol";
+import type {
+  ClientMessage,
+  LobbyPlayer,
+  RoleState,
+} from "../../../shared/protocol";
 
 export function JoinClient() {
   const searchParams = useSearchParams();
@@ -244,12 +249,20 @@ export function JoinClient() {
         <PlayerResult
           result={finishedState.result}
           tickets={finishedState.tickets}
+          send={socket.send}
         />
       ) : liveState ? (
         <PlayerGame state={liveState} send={socket.send} />
       ) : state ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
+          {state.role === "player" && state.status === "lobby" ? (
+            <NicknameForm
+              key={state.me.nickname}
+              nickname={state.me.nickname}
+              send={socket.send}
+            />
+          ) : null}
           {state.role === "spectator" ? (
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               {t("joinedCount", { count: state.public.joinedCount })}
@@ -316,6 +329,65 @@ export function JoinClient() {
 
 function normalizePin(value: string | null): string {
   return (value ?? "").replace(/\D/g, "").slice(0, 6);
+}
+
+function NicknameForm({
+  nickname,
+  send,
+}: {
+  nickname: string;
+  send: (message: ClientMessage) => void;
+}) {
+  const { t } = useLanguage();
+  const inputId = useId();
+  const [draft, setDraft] = useState(nickname);
+  const [error, setError] = useState<TranslationKey | null>(null);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = draft.trim();
+
+    if (name.length < 1 || name.length > 20) {
+      setError("errorNicknameInvalid");
+      return;
+    }
+
+    setError(null);
+    setDraft(name);
+    send({ type: "update-nickname", nickname: name });
+  }
+
+  return (
+    <form
+      data-testid="nickname-form"
+      onSubmit={handleSubmit}
+      className="flex flex-wrap items-end gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+    >
+      <label htmlFor={inputId} className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{t("nicknameLabel")}</span>
+        <input
+          id={inputId}
+          name="nickname"
+          autoComplete="nickname"
+          maxLength={20}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+        />
+      </label>
+      <button
+        type="submit"
+        className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+      >
+        {t("nicknameSave")}
+      </button>
+      {error ? (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+          {t(error)}
+        </p>
+      ) : null}
+    </form>
+  );
 }
 
 function lobbyPlayers(state: RoleState): LobbyPlayer[] | null {
