@@ -260,11 +260,6 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (timers.empty_since !== null) {
-      this.updateTimers({ empty_since: null });
-      await this.scheduleAlarm();
-    }
-
     const token = url.searchParams.get("token");
 
     if (token) {
@@ -274,7 +269,7 @@ export class SessionServer extends Server<Env> {
 
     const pin = url.searchParams.get("pin");
     if (pin) {
-      this.connectWithPin(connection, pin);
+      await this.connectWithPin(connection, pin);
       return;
     }
 
@@ -553,6 +548,8 @@ export class SessionServer extends Server<Env> {
       await this.scheduleAlarm();
     }
 
+    await this.clearEmptySince();
+
     const resumed = await signToken(
       {
         sid: this.name,
@@ -573,7 +570,10 @@ export class SessionServer extends Server<Env> {
     this.broadcastState(connection);
   }
 
-  private connectWithPin(connection: Connection, pin: string): void {
+  private async connectWithPin(
+    connection: Connection,
+    pin: string,
+  ): Promise<void> {
     const session = this.sessionRow();
     if (!session) {
       connection.close(4002, "session-not-ready");
@@ -583,6 +583,7 @@ export class SessionServer extends Server<Env> {
       connection.close(4001, "invalid-pin");
       return;
     }
+    await this.clearEmptySince();
   }
 
   private async join(
@@ -1792,6 +1793,12 @@ export class SessionServer extends Server<Env> {
     } catch {
       return false;
     }
+  }
+
+  private async clearEmptySince(): Promise<void> {
+    if (this.timersRow().empty_since === null) return;
+    this.updateTimers({ empty_since: null });
+    await this.scheduleAlarm();
   }
 
   private async scheduleAlarm(): Promise<void> {

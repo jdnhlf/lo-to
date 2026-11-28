@@ -6,9 +6,9 @@ Read `docs/plan.md` before starting a slice.
 
 ## Testing
 
-- Vitest covers `appName` precedence.
-- Worker tests run inside workerd through `@cloudflare/vitest-plugin` and drive the Worker with `exports.default.fetch`, including the WebSocket upgrade. No hand-written Durable Object mock.
-- Playwright covers the journeys that must not break: the home page, an installable manifest and service worker registration. Add a spec there when a user-visible flow changes.
+- Vitest covers the pure logic: ticket generation, claim verification, game stats, the draw pool, language dictionaries, ticket-link parsing and `appName` precedence.
+- Worker tests run inside workerd through `@cloudflare/vitest-plugin` and drive the Worker with `exports.default.fetch`, including the WebSocket upgrade. They cover the registry and rate limits, session join and resume, the lobby, tickets and claims, the game loop, Kinh, settings, rematch, the public presentation payload and resilience. No hand-written Durable Object mock. `worker/load.test.ts` runs a full game with 200 players, 400 tickets and 20 draws in the same suite.
+- Playwright covers the journeys that must not break: the home page, an installable manifest and service worker registration, session creation from a credential, joining and claiming, the live game, Kinh, settings, rematch, the presentation screen, reactions and resilience. Separate browser contexts stand in for host, player and presentation. Add a spec there when a user-visible flow changes.
 - Do not mock your own modules. Stub only boundaries outside your control, such as a third-party HTTP call.
 
 ## Commands

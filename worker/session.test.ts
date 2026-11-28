@@ -15,6 +15,8 @@ const ADMIN_URL = "https://example.com/admin/credentials";
 const SESSIONS_URL = "https://example.com/sessions";
 const TOKEN_SECRET = "test-token-secret";
 
+let sessionSeq = 0;
+
 type Session = {
   sessionId: string;
   pin: string;
@@ -42,7 +44,10 @@ async function createSession(): Promise<Session> {
 
   const response = await exports.default.fetch(SESSIONS_URL, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "cf-connecting-ip": `test-${(sessionSeq += 1)}`,
+    },
     body: JSON.stringify({ credential: token }),
   });
   return (await response.json()) as Session;
@@ -2753,6 +2758,22 @@ describe("resilience", () => {
       `${SESSIONS_URL}?pin=${session.pin}`,
     );
     expect(stillReleased.status).toBe(404);
+  });
+
+  it("keeps the empty timer when a connection has no token or PIN", async () => {
+    const { session, host } = await startSession();
+    host.close();
+
+    const staleSince = Date.now() - 5 * 60 * 1000;
+    await backdateTimers(session, { empty_since: staleSince });
+
+    const stranger = await connect(session.sessionId, {});
+    await expect(stranger.waitForClose()).resolves.toBe(4001);
+
+    const timers = await timersOf(session);
+    expect(timers.empty_since).toBe(staleSince);
+    expect(timers.closed_at).toBeNull();
+    expect(await alarmAt(session)).not.toBeNull();
   });
 
   it("ignores presentation connections for presence and the empty close", async () => {

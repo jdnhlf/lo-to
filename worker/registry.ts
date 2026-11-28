@@ -5,6 +5,9 @@ export const REGISTRY_INSTANCE_NAME = "registry";
 
 const MAX_PIN_ATTEMPTS = 100;
 const PIN_RANGE = 1_000_000;
+const RATE_WINDOW_MS = 60_000;
+const PIN_RATE_LIMIT = 300;
+const CREATE_RATE_LIMIT = 60;
 
 const SESSION_CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -28,6 +31,11 @@ type PinRow = {
   pin: string;
   session_id: string;
   status: string;
+};
+
+type RateLimitRow = {
+  window_start: number;
+  count: number;
 };
 
 export class RegistryServer extends DurableObject<Env> {
@@ -67,6 +75,49 @@ export class RegistryServer extends DurableObject<Env> {
         "created_at INTEGER NOT NULL, " +
         "released_at INTEGER)",
     );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS rate_limits (" +
+        "bucket TEXT PRIMARY KEY, " +
+        "window_start INTEGER NOT NULL, " +
+        "count INTEGER NOT NULL)",
+    );
+  }
+
+  private checkRateLimit(bucket: string, limit: number): Response | null {
+    const now = Date.now();
+    const windowStart = now - (now % RATE_WINDOW_MS);
+    const sql = this.ctx.storage.sql;
+    const row = sql
+      .exec<RateLimitRow>(
+        "SELECT window_start, count FROM rate_limits WHERE bucket = ?",
+        bucket,
+      )
+      .toArray()[0];
+
+    if (!row || row.window_start !== windowStart) {
+      sql.exec(
+        "INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1) " +
+          "ON CONFLICT(bucket) DO UPDATE SET " +
+          "window_start = excluded.window_start, count = 1",
+        bucket,
+        windowStart,
+      );
+      return null;
+    }
+
+    if (row.count >= limit) {
+      const retryAfter = Math.ceil((windowStart + RATE_WINDOW_MS - now) / 1000);
+      return json({ error: "rate-limited" }, 429, {
+        ...SESSION_CORS_HEADERS,
+        "Retry-After": String(retryAfter),
+      });
+    }
+
+    sql.exec(
+      "UPDATE rate_limits SET count = count + 1 WHERE bucket = ?",
+      bucket,
+    );
+    return null;
   }
 
   private async handleAdminCredentials(request: Request): Promise<Response> {
@@ -160,6 +211,12 @@ export class RegistryServer extends DurableObject<Env> {
   }
 
   private handleLookupPin(request: Request): Response {
+    const limited = this.checkRateLimit(
+      `pin:${clientIp(request)}`,
+      PIN_RATE_LIMIT,
+    );
+    if (limited) return limited;
+
     const pin = new URL(request.url).searchParams.get("pin");
     if (!pin || !/^\d{6}$/.test(pin)) {
       return json({ error: "not-found" }, 404, SESSION_CORS_HEADERS);
@@ -212,6 +269,11 @@ export class RegistryServer extends DurableObject<Env> {
     if (request.method !== "POST") {
       return json({ error: "method-not-allowed" }, 405, SESSION_CORS_HEADERS);
     }
+    const limited = this.checkRateLimit(
+      `create:${clientIp(request)}`,
+      CREATE_RATE_LIMIT,
+    );
+    if (limited) return limited;
     if (!this.env.TOKEN_SECRET) {
       return json({ error: "server-misconfigured" }, 500, SESSION_CORS_HEADERS);
     }
@@ -308,6 +370,11 @@ export class RegistryServer extends DurableObject<Env> {
 
 function randomId(): string {
   return crypto.randomUUID().replace(/-/g, "");
+}
+
+function clientIp(request: Request): string {
+  const header = request.headers.get("CF-Connecting-IP")?.trim();
+  return header ? header : "local";
 }
 
 function randomPin(): string {
