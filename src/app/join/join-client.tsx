@@ -11,6 +11,7 @@ import {
 } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
+import { PlayerGame } from "@/components/player-game";
 import { PlayerTickets } from "@/components/player-tickets";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
@@ -211,6 +212,11 @@ export function JoinClient() {
     !joining && connection !== null && state === null && !errorKey;
   const players = state ? lobbyPlayers(state) : null;
   const currentPlayerId = state?.role === "player" ? state.me.id : null;
+  const liveState =
+    state?.role === "player" &&
+    (state.status === "playing" || state.status === "paused")
+      ? state
+      : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -231,7 +237,9 @@ export function JoinClient() {
         </p>
       ) : null}
 
-      {state ? (
+      {liveState ? (
+        <PlayerGame state={liveState} send={socket.send} />
+      ) : state ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
           {state.role === "spectator" ? (

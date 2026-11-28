@@ -1,0 +1,240 @@
+"use client";
+
+import { useState } from "react";
+import type { TicketStatus } from "../../shared/game/rules";
+import type {
+  ClientMessage,
+  PlayerState,
+  PlayerTicket,
+} from "../../shared/protocol";
+import { useLanguage } from "./language-provider";
+
+type PlayerGameProps = {
+  state: PlayerState;
+  send: (message: ClientMessage) => void;
+};
+
+export function PlayerGame({ state, send }: PlayerGameProps) {
+  const { t } = useLanguage();
+  const [openTicketId, setOpenTicketId] = useState<string | null>(null);
+  const [warningNumber, setWarningNumber] = useState<number | null>(null);
+
+  const openTicket =
+    openTicketId === null
+      ? null
+      : (state.tickets.find((ticket) => ticket.id === openTicketId) ?? null);
+
+  function openDetail(ticketId: string) {
+    setWarningNumber(null);
+    setOpenTicketId(ticketId);
+  }
+
+  function backToOverview() {
+    setWarningNumber(null);
+    setOpenTicketId(null);
+  }
+
+  function toggleMark(ticket: PlayerTicket, number: number) {
+    const marked = ticket.marks.includes(number);
+    setWarningNumber(!marked && !state.drawn.includes(number) ? number : null);
+
+    send(
+      marked
+        ? { type: "unmark", ticketId: ticket.id, number }
+        : { type: "mark", ticketId: ticket.id, number },
+    );
+  }
+
+  return (
+    <section data-testid="player-game" className="flex flex-col gap-4">
+      {openTicket ? (
+        <>
+          <button
+            type="button"
+            onClick={backToOverview}
+            className="self-start rounded-lg border border-zinc-300 px-4 py-2 text-sm font-medium dark:border-zinc-700"
+          >
+            {t("playerBack")}
+          </button>
+
+          <CurrentNumber
+            currentNumber={state.currentNumber}
+            drawnCount={state.drawn.length}
+          />
+
+          {state.status === "paused" ? <PausedNotice /> : null}
+
+          <div
+            data-testid="ticket-detail"
+            data-ticket-id={openTicket.id}
+            className="flex flex-col gap-3"
+          >
+            <h2 className="text-lg font-medium">{t("playerDetailTitle")}</h2>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="font-mono text-2xl tracking-widest">
+                {openTicket.code}
+              </span>
+              <span
+                data-testid="ticket-status"
+                className="text-sm text-zinc-600 dark:text-zinc-300"
+              >
+                {statusLabel(openTicket.status, t)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-5 gap-2">
+              {openTicket.rows.flatMap((row, rowIndex) =>
+                row.map((number) => {
+                  const marked = openTicket.marks.includes(number);
+                  return (
+                    <button
+                      key={`${rowIndex}-${number}`}
+                      type="button"
+                      data-testid="ticket-cell"
+                      data-number={number}
+                      aria-pressed={marked}
+                      onClick={() => toggleMark(openTicket, number)}
+                      className={
+                        marked
+                          ? "min-h-11 rounded-lg bg-zinc-900 px-1 py-3 font-mono text-xl font-semibold text-white dark:bg-zinc-100 dark:text-zinc-900"
+                          : "min-h-11 rounded-lg border border-zinc-300 px-1 py-3 font-mono text-xl font-semibold dark:border-zinc-700"
+                      }
+                    >
+                      {number}
+                    </button>
+                  );
+                }),
+              )}
+            </div>
+
+            {warningNumber !== null ? (
+              <p
+                data-testid="uncalled-warning"
+                role="alert"
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+              >
+                {t("playerUncalledWarning", { number: warningNumber })}
+              </p>
+            ) : null}
+          </div>
+        </>
+      ) : (
+        <>
+          <CurrentNumber
+            currentNumber={state.currentNumber}
+            drawnCount={state.drawn.length}
+          />
+
+          {state.status === "paused" ? <PausedNotice /> : null}
+
+          <h2 className="text-lg font-medium">{t("playerOverviewTitle")}</h2>
+
+          {state.tickets.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700 dark:text-zinc-400">
+              {t("playerNoTickets")}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {state.tickets.map((ticket) => (
+                <li key={ticket.id}>
+                  <button
+                    type="button"
+                    data-testid="player-ticket"
+                    data-ticket-id={ticket.id}
+                    onClick={() => openDetail(ticket.id)}
+                    className="flex w-full flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-left dark:border-zinc-800"
+                  >
+                    <span className="font-mono text-lg tracking-widest">
+                      {ticket.code}
+                    </span>
+                    <TicketPreview ticket={ticket} />
+                    <span
+                      data-testid="ticket-status"
+                      className="text-sm text-zinc-600 dark:text-zinc-300"
+                    >
+                      {statusLabel(ticket.status, t)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
+type Translate = ReturnType<typeof useLanguage>["t"];
+
+function statusLabel(status: TicketStatus, t: Translate): string {
+  if (status.completedRows.length > 0) return t("playerRowComplete");
+  if (status.oneAwayRows.length > 0) return t("playerOneAway");
+  return t("playerNoRow");
+}
+
+function CurrentNumber({
+  currentNumber,
+  drawnCount,
+}: {
+  currentNumber: number | null;
+  drawnCount: number;
+}) {
+  const { t } = useLanguage();
+
+  return (
+    <div className="rounded-xl border border-zinc-200 px-4 py-6 text-center dark:border-zinc-800">
+      <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+        {t("gameCurrentNumber")}
+      </p>
+      <p
+        data-testid="current-number"
+        className="font-mono text-7xl font-semibold tracking-tight"
+      >
+        {currentNumber ?? "-"}
+      </p>
+      <p
+        data-testid="drawn-count"
+        className="text-sm text-zinc-500 dark:text-zinc-400"
+      >
+        {t("gameDrawnCount", { count: drawnCount })}
+      </p>
+    </div>
+  );
+}
+
+function PausedNotice() {
+  const { t } = useLanguage();
+
+  return (
+    <p
+      data-testid="paused-notice"
+      className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+    >
+      {t("playerPaused")}
+    </p>
+  );
+}
+
+function TicketPreview({ ticket }: { ticket: PlayerTicket }) {
+  const marked = new Set(ticket.marks);
+
+  return (
+    <div className="grid grid-cols-5 gap-1 font-mono text-xs">
+      {ticket.rows.flatMap((row, rowIndex) =>
+        row.map((number) => (
+          <span
+            key={`${rowIndex}-${number}`}
+            className={
+              marked.has(number)
+                ? "flex h-6 items-center justify-center rounded bg-zinc-900 px-1 text-white dark:bg-zinc-100 dark:text-zinc-900"
+                : "flex h-6 items-center justify-center rounded border border-zinc-200 px-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
+            }
+          >
+            {number}
+          </span>
+        )),
+      )}
+    </div>
+  );
+}
