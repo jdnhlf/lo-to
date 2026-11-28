@@ -1,14 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fdf6e7;
-  --foreground: #241a12;
-  --accent-red: #9b1b1b;
-  --accent-gold: #d9a83c;
-  --accent-gold-ink: #241a12;
+  --background: #fdf3df;
+  --foreground: #2a1a10;
+  --accent-red: #8c1515;
+  --accent-gold: #e8b13c;
+  --accent-gold-ink: #2a1a10;
   --ticket-paper: #fffaf0;
   --ticket-border: #c9a24a;
-  --ticket-ink: #241a12;
+  --ticket-ink: #2a1a10;
+  --ticket-sheen: rgba(216, 172, 84, 0.12);
+  --ticket-inner-line: rgba(201, 162, 74, 0.55);
+  --panel-top: #fff8e9;
+  --panel-bottom: #fbeccd;
+  --panel-edge: rgba(178, 132, 46, 0.75);
+  --panel-inner-line: rgba(255, 255, 255, 0.65);
+  --pattern-dot: rgba(140, 21, 21, 0.09);
+  --pattern-gold: rgba(208, 154, 48, 0.16);
+  --glow-gold: rgba(232, 177, 60, 0.22);
+  --shadow-warm: rgba(66, 32, 12, 0.28);
+  --cta-top: #a81818;
+  --cta-bottom: #760c0c;
+  --cta-ink: #fff6e2;
 }
 
 @theme inline {
@@ -25,14 +38,27 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #17110d;
-    --foreground: #f3e8d8;
-    --accent-red: #f08b7a;
-    --accent-gold: #e2b44e;
+    --background: #191009;
+    --foreground: #f6e9d6;
+    --accent-red: #f2937f;
+    --accent-gold: #f2c45e;
     --accent-gold-ink: #1b1207;
-    --ticket-paper: #221911;
-    --ticket-border: #8a6a2f;
-    --ticket-ink: #f3e8d8;
+    --ticket-paper: #241a11;
+    --ticket-border: #a07a33;
+    --ticket-ink: #f6e9d6;
+    --ticket-sheen: rgba(242, 196, 94, 0.08);
+    --ticket-inner-line: rgba(160, 122, 51, 0.7);
+    --panel-top: #251b12;
+    --panel-bottom: #1d140d;
+    --panel-edge: rgba(242, 196, 94, 0.5);
+    --panel-inner-line: rgba(242, 196, 94, 0.18);
+    --pattern-dot: rgba(242, 196, 94, 0.1);
+    --pattern-gold: rgba(242, 196, 94, 0.08);
+    --glow-gold: rgba(242, 196, 94, 0.12);
+    --shadow-warm: rgba(0, 0, 0, 0.55);
+    --cta-top: #a31a1a;
+    --cta-bottom: #741010;
+    --cta-ink: #fff3dd;
   }
 }
 
@@ -41,14 +67,169 @@ html {
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(90% 50% at 50% 0%, var(--glow-gold), transparent 70%),
+    radial-gradient(
+      circle at 12px 12px,
+      var(--pattern-dot) 1.5px,
+      transparent 1.6px
+    ),
+    radial-gradient(
+      circle at 36px 36px,
+      var(--pattern-gold) 1px,
+      transparent 1.1px
+    );
+  background-repeat: no-repeat, repeat, repeat;
+  background-size:
+    100% 32rem,
+    48px 48px,
+    48px 48px;
+  background-attachment: fixed;
   color: var(--foreground);
+}
+
+.festive-ribbon {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--accent-red) 0%,
+    var(--accent-gold) 50%,
+    var(--accent-red) 100%
+  );
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.25),
+    0 2px 10px var(--shadow-warm);
+  pointer-events: none;
+}
+
+h1::after {
+  content: "";
+  display: block;
+  width: 4rem;
+  height: 3px;
+  margin-top: 0.7rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-gold), transparent);
+}
+
+.festive-card {
+  position: relative;
+  border: 2px solid var(--panel-edge);
+  background-color: var(--panel-top);
+  background-image:
+    radial-gradient(120% 80% at 50% 0%, var(--glow-gold), transparent 70%),
+    linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
+  box-shadow:
+    inset 0 0 0 1px var(--panel-inner-line),
+    inset 0 0 26px var(--glow-gold),
+    0 18px 40px -26px var(--shadow-warm);
+  color: var(--foreground);
+}
+
+.festive-rule {
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    var(--accent-gold) 20%,
+    var(--accent-gold) 80%,
+    transparent
+  );
+  opacity: 0.75;
+}
+
+.festive-cta {
+  border: 1px solid var(--accent-gold);
+  background-image: linear-gradient(180deg, var(--cta-top), var(--cta-bottom));
+  color: var(--cta-ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 228, 168, 0.35),
+    0 12px 20px -14px var(--shadow-warm);
+  transition: filter 160ms ease-out;
+}
+
+.festive-cta:hover {
+  filter: brightness(1.1);
+}
+
+.festive-lantern {
+  position: absolute;
+  width: 2.25rem;
+  height: 2.7rem;
+  border: 1px solid var(--accent-gold);
+  border-radius: 50% 50% 46% 46% / 24% 24% 30% 30%;
+  background-image:
+    linear-gradient(
+      180deg,
+      var(--accent-gold) 0 2px,
+      transparent 2px calc(100% - 2px),
+      var(--accent-gold) calc(100% - 2px)
+    ),
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 5px,
+      rgba(255, 226, 160, 0.34) 5px 6px
+    ),
+    radial-gradient(ellipse at 50% 28%, #ff8663 0%, #cf2222 52%, #5e0707 100%);
+  box-shadow:
+    inset 0 0 14px rgba(255, 214, 130, 0.5),
+    0 8px 18px -8px var(--shadow-warm);
+  transform-origin: 50% -1.2rem;
+  animation: lantern-sway 4.6s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+.festive-lantern::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -1.2rem;
+  width: 1px;
+  height: 1.2rem;
+  background: var(--accent-gold);
+  transform: translateX(-50%);
+}
+
+.festive-lantern::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -0.9rem;
+  width: 2px;
+  height: 0.9rem;
+  background: linear-gradient(var(--accent-gold), transparent);
+  transform: translateX(-50%);
+}
+
+.festive-lantern--left {
+  left: 1.5rem;
+  top: 1.8rem;
+  animation-delay: -1.2s;
+  animation-duration: 5.2s;
+}
+
+.festive-lantern--right {
+  right: 1.5rem;
+  top: 2.8rem;
+  animation-delay: -2.4s;
+  animation-duration: 4.2s;
 }
 
 .ticket-paper {
   background-color: var(--ticket-paper);
+  background-image: radial-gradient(
+    120% 80% at 50% 0%,
+    var(--ticket-sheen),
+    transparent 72%
+  );
   color: var(--ticket-ink);
   border: 2px dashed var(--ticket-border);
+  box-shadow: inset 0 0 0 1px var(--ticket-inner-line);
 }
 
 @keyframes number-pop {
@@ -87,6 +268,16 @@ body {
   animation: reaction-float 3s ease-out forwards;
 }
 
+@keyframes lantern-sway {
+  from {
+    transform: rotate(-3deg);
+  }
+
+  to {
+    transform: rotate(3deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .number-pop {
     animation: none;
@@ -95,9 +286,27 @@ body {
   .reaction-float {
     animation: none;
   }
+
+  .festive-lantern {
+    animation: none;
+  }
+
+  .festive-cta {
+    transition: none;
+  }
 }
 
 @media print {
+  body {
+    background: #ffffff;
+    background-image: none;
+  }
+
+  .festive-ribbon,
+  .festive-lantern {
+    display: none;
+  }
+
   body * {
     visibility: hidden;
   }
@@ -113,5 +322,11 @@ body {
     left: 0;
     background: #ffffff;
     color: #000000;
+  }
+
+  [data-print-ticket] * {
+    background: transparent;
+    color: #000000;
+    box-shadow: none;
   }
 }
