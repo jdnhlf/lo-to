@@ -19,7 +19,9 @@ export function readTicketLink(token: string): TicketLink | null {
   if (
     candidate.kind !== "ticket" ||
     typeof candidate.pin !== "string" ||
-    typeof candidate.tid !== "string"
+    !/^\d{6}$/.test(candidate.pin) ||
+    typeof candidate.tid !== "string" ||
+    candidate.tid.length === 0
   ) {
     return null;
   }

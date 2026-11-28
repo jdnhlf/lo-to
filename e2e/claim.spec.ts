@@ -32,6 +32,9 @@ test("claims the ticket in a link and lists it in the lobby", async ({
     await expect(card).toContainText("This ticket is yours");
     await expect(card).toContainText(ticketCode);
 
+    await player.reload();
+    await expect(player.getByTestId("claim-ticket")).toContainText(ticketCode);
+
     const lobbyLink = card.getByRole("link", { name: "Go to the lobby" });
     await expect(lobbyLink).toHaveAttribute("href", `/join?pin=${pin}`);
     await lobbyLink.click();

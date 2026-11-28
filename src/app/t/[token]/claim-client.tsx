@@ -120,7 +120,12 @@ export function ClaimClient() {
     if (!player || !socket.token) return;
 
     const stored = readPlayerSession(player.pin);
-    if (stored && stored.token === socket.token) return;
+    const unchanged =
+      stored !== null &&
+      stored.sessionId === player.sessionId &&
+      stored.playerId === player.me.id &&
+      stored.nickname === player.me.nickname;
+    if (unchanged) return;
 
     writePlayerSession({
       sessionId: player.sessionId,

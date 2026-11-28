@@ -41,6 +41,15 @@ describe("readTicketLink", () => {
     ).toBeNull();
   });
 
+  it("rejects a PIN that is not six digits", () => {
+    expect(
+      readTicketLink(token({ kind: "ticket", tid: "ticket-1", pin: "12345" })),
+    ).toBeNull();
+    expect(
+      readTicketLink(token({ kind: "ticket", tid: "ticket-1", pin: "12345a" })),
+    ).toBeNull();
+  });
+
   it("rejects a token without a payload", () => {
     expect(readTicketLink("")).toBeNull();
     expect(readTicketLink("not-a-token")).toBeNull();
