@@ -192,18 +192,20 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
           ) : (
             <ul className="flex flex-col gap-3">
               {state.tickets.map((ticket) => (
-                <li key={ticket.id}>
+                <li
+                  key={ticket.id}
+                  className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+                >
                   <button
                     type="button"
                     data-testid="player-ticket"
                     data-ticket-id={ticket.id}
                     onClick={() => openDetail(ticket.id)}
-                    className="flex w-full flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-left dark:border-zinc-800"
+                    className="flex w-full flex-col items-start gap-1 text-left"
                   >
                     <span className="font-mono text-lg tracking-widest">
                       {ticket.code}
                     </span>
-                    <TicketPreview ticket={ticket} />
                     <span
                       data-testid="ticket-status"
                       className="text-sm text-zinc-600 dark:text-zinc-300"
@@ -211,10 +213,45 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
                       {statusLabel(ticket.status, t)}
                     </span>
                   </button>
+
+                  <div className="grid grid-cols-5 gap-2">
+                    {ticket.rows.flatMap((row, rowIndex) =>
+                      row.map((number) => {
+                        const marked = ticket.marks.includes(number);
+                        return (
+                          <button
+                            key={`${rowIndex}-${number}`}
+                            type="button"
+                            data-testid="overview-cell"
+                            data-number={number}
+                            aria-pressed={marked}
+                            onClick={() => toggleMark(ticket, number)}
+                            className={
+                              marked
+                                ? "bg-accent-red text-background min-h-11 rounded-lg px-1 py-2 font-mono text-lg font-semibold"
+                                : "min-h-11 rounded-lg border border-zinc-300 px-1 py-2 font-mono text-lg font-semibold dark:border-zinc-700"
+                            }
+                          >
+                            {number}
+                          </button>
+                        );
+                      }),
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
           )}
+
+          {warningNumber !== null ? (
+            <p
+              data-testid="uncalled-warning"
+              role="alert"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+            >
+              {t("playerUncalledWarning", { number: warningNumber })}
+            </p>
+          ) : null}
         </>
       )}
     </section>
@@ -270,28 +307,5 @@ function PausedNotice() {
     >
       {t("playerPaused")}
     </p>
-  );
-}
-
-function TicketPreview({ ticket }: { ticket: PlayerTicket }) {
-  const marked = new Set(ticket.marks);
-
-  return (
-    <div className="ticket-paper grid grid-cols-5 gap-1 rounded-lg p-2 font-mono text-xs">
-      {ticket.rows.flatMap((row, rowIndex) =>
-        row.map((number) => (
-          <span
-            key={`${rowIndex}-${number}`}
-            className={
-              marked.has(number)
-                ? "bg-accent-red text-background flex h-6 items-center justify-center rounded px-1"
-                : "flex h-6 items-center justify-center rounded border border-zinc-200 px-1 text-zinc-600 dark:border-zinc-700 dark:text-zinc-300"
-            }
-          >
-            {number}
-          </span>
-        )),
-      )}
-    </div>
   );
 }
