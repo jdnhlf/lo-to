@@ -5,12 +5,14 @@ import {
   type WSMessage,
 } from "partyserver";
 import type {
+  ClaimRejectedMessage,
   CohostState,
   ErrorCode,
   HostState,
   LobbyPlayer,
   Player,
   PlayerState,
+  PlayerTicket,
   PublicState,
   Role,
   RoleState,
@@ -21,7 +23,9 @@ import type {
   SpectatorState,
   Ticket,
   TicketDesk,
+  TicketOption,
 } from "../shared/protocol";
+import { ticketStatus } from "../shared/game/rules";
 import { generateTickets } from "../shared/game/ticket";
 import {
   signTicketToken,
@@ -581,31 +585,33 @@ export class SessionServer extends Server<Env> {
     }
 
     if (session.status !== "lobby" && session.status !== "claiming") {
-      this.sendError(connection, "claiming-closed");
+      this.claimRejected(connection, "closed", null, []);
       return;
     }
 
     const ticket = await this.resolveTicket(message);
-    if (ticket === "invalid") {
-      this.sendError(connection, "invalid-message");
-      return;
-    }
-    if (ticket === "missing") {
-      this.sendError(connection, "ticket-not-found");
+    if (ticket === "invalid" || ticket === "missing") {
+      this.claimRejected(connection, "not-found", null, []);
       return;
     }
     if (ticket.revoked === 1) {
-      this.sendError(connection, "ticket-revoked");
+      this.claimRejected(connection, "revoked", null, this.unclaimedTickets());
       return;
     }
     if (ticket.owner_id !== null) {
-      this.sendError(connection, "ticket-claimed");
+      const owner = this.playerRow(ticket.owner_id);
+      this.claimRejected(
+        connection,
+        "claimed",
+        owner?.nickname ?? null,
+        this.unclaimedTickets(),
+      );
       return;
     }
 
     const limit = session.max_tickets_per_player;
     if (limit !== null && this.ticketCount(player.id) >= limit) {
-      this.sendError(connection, "ticket-limit");
+      this.claimRejected(connection, "limit", null, []);
       return;
     }
 
@@ -686,7 +692,7 @@ export class SessionServer extends Server<Env> {
         settings,
         me: toPlayer(player),
         lobby: this.lobby(),
-        tickets: [],
+        tickets: this.playerTickets(player.id),
         drawn: [],
         currentNumber: null,
         result: null,
@@ -835,6 +841,36 @@ export class SessionServer extends Server<Env> {
       .toArray();
   }
 
+  private unclaimedTickets(): TicketOption[] {
+    return this.ctx.storage.sql
+      .exec<TicketRow>(
+        "SELECT * FROM tickets " +
+          "WHERE owner_id IS NULL AND revoked = 0 ORDER BY rowid",
+      )
+      .toArray()
+      .map(toTicketOption);
+  }
+
+  private playerTickets(playerId: string): PlayerTicket[] {
+    return this.ctx.storage.sql
+      .exec<TicketRow>(
+        "SELECT * FROM tickets " +
+          "WHERE owner_id = ? AND revoked = 0 ORDER BY rowid",
+        playerId,
+      )
+      .toArray()
+      .map((row) => {
+        const rows = parseTicketRows(row.rows);
+        return {
+          id: row.id,
+          code: row.code,
+          rows,
+          marks: [],
+          status: ticketStatus(rows, []),
+        };
+      });
+  }
+
   private ticketCount(playerId: string): number {
     const row = this.ctx.storage.sql
       .exec<{ count: number }>(
@@ -867,6 +903,20 @@ export class SessionServer extends Server<Env> {
     message: string = code,
   ): void {
     this.send(connection, { type: "error", code, message });
+  }
+
+  private claimRejected(
+    connection: Connection,
+    reason: ClaimRejectedMessage["reason"],
+    ownerNickname: string | null,
+    unclaimed: TicketOption[],
+  ): void {
+    this.send(connection, {
+      type: "claim-rejected",
+      reason,
+      ownerNickname,
+      unclaimed,
+    });
   }
 }
 
@@ -932,6 +982,14 @@ function toTicket(row: TicketRow): Ticket {
 
 function parseTicketRows(rows: string): number[][] {
   return JSON.parse(rows) as number[][];
+}
+
+function toTicketOption(row: TicketRow): TicketOption {
+  return {
+    id: row.id,
+    code: row.code,
+    rows: parseTicketRows(row.rows),
+  };
 }
 
 function uniqueTicketCode(taken: Set<string>): string {
