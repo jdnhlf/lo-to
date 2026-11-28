@@ -3,6 +3,8 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 const WORKER_URL = "http://127.0.0.1:8787";
 const ADMIN_HEADERS = { authorization: "Bearer test-admin" };
 
+export type HostTab = "general" | "participants" | "tickets" | "settings";
+
 export async function issueCredential(
   request: APIRequestContext,
 ): Promise<string> {
@@ -29,9 +31,13 @@ export async function createHost(
 
   const pin = page.getByTestId("pin-display");
   await expect(pin).toHaveText(/^\d{6}$/);
-  await expect(page.getByTestId("lobby")).toContainText(name);
 
   return (await pin.textContent()) ?? "";
+}
+
+export async function openHostTab(page: Page, tab: HostTab): Promise<void> {
+  await page.getByTestId(`host-tab-${tab}`).click();
+  await expect(page.getByTestId(`host-panel-${tab}`)).toBeVisible();
 }
 
 export async function claimFromLink(

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { claimFromLink, createHost } from "./host-session";
+import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 test("a rematch vote resets the session and the player can rename", async ({
   page,
@@ -8,6 +8,7 @@ test("a rematch vote resets the session and the player can rename", async ({
 }) => {
   const pin = await createHost(page, request);
 
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
@@ -22,6 +23,7 @@ test("a rematch vote resets the session and the player can rename", async ({
   try {
     await claimFromLink(player, ticketToken ?? "", "Mai");
 
+    await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,
@@ -49,6 +51,8 @@ test("a rematch vote resets the session and the player can rename", async ({
     await expect(
       page.getByRole("button", { name: "Start game" }),
     ).toBeVisible();
+
+    await openHostTab(page, "tickets");
     await expect(page.getByLabel("How many tickets")).toBeVisible();
     await expect(page.getByTestId("desk-counts").locator("dd")).toHaveText([
       "0",
@@ -65,6 +69,7 @@ test("a rematch vote resets the session and the player can rename", async ({
     await nicknameForm.getByLabel("Nickname").fill("Linh");
     await nicknameForm.getByRole("button", { name: "Save" }).click();
 
+    await openHostTab(page, "participants");
     const hostLobby = page.getByTestId("lobby");
     await expect(hostLobby).toContainText("Linh");
     await expect(hostLobby).not.toContainText("Mai");
