@@ -12,6 +12,7 @@
     "test:worker": "vitest run --config vitest.worker.config.mts",
     "credentials": "node scripts/credentials.mjs",
     "worker:dev": "wrangler dev",
+    "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var TOKEN_SECRET:test-secret",
     "worker:deploy": "wrangler deploy",
     "worker:secret": "wrangler secret put",
     "worker:typecheck": "tsc -p worker/tsconfig.json",
