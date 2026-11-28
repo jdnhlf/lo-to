@@ -26,7 +26,7 @@ export async function createHost(
   const credential = await issueCredential(request);
 
   await page.goto(`/host/${credential}`);
-  await page.getByLabel("Your name").fill(name);
+  await page.getByLabel("Nickname").fill(name);
   await page.getByRole("button", { name: "Create session" }).click();
 
   const pin = page.getByTestId("pin-display");

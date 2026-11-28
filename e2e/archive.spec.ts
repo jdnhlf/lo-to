@@ -97,7 +97,7 @@ test("finished games stay in the host archive across reload, rematch and session
     );
 
     await page.reload();
-    await expect(page.getByLabel("Your name")).toBeVisible();
+    await expect(page.getByLabel("Nickname")).toBeVisible();
 
     const afterSessionLoss = await readArchive(page);
     expect(afterSessionLoss).toHaveLength(2);
