@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { createHost, setDrawMode } from "./host-session";
+import { createHost } from "./host-session";
 
 async function drawPhysical(page: Page, number: string) {
   await page.getByLabel("Physical number").fill(number);
@@ -48,7 +48,6 @@ test("plays from the overview and marks in the ticket detail", async ({
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,
     );
-    await setDrawMode(page, "physical");
 
     await player.goto(`/join?pin=${pin}`);
     const game = player.getByTestId("player-game");

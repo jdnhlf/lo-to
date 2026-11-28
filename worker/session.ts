@@ -53,9 +53,6 @@ type SessionRow = {
   pin: string;
   status: string;
   range_top: number;
-  draw_mode: string;
-  auto_draw: number;
-  pace: string;
   max_tickets_per_player: number | null;
   false_claim_penalty_kind: string;
   false_claim_penalty_draws: number;
@@ -125,11 +122,6 @@ const TICKET_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const TICKET_CODE_LENGTH = 6;
 const MAX_TICKET_BATCH = 200;
 const MAX_SESSION_NAME = 40;
-const DRAW_PACE_MS: Record<Settings["pace"], number> = {
-  slow: 8000,
-  normal: 5000,
-  fast: 3000,
-};
 const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
@@ -164,15 +156,20 @@ export class SessionServer extends Server<Env> {
         "pin TEXT NOT NULL, " +
         "status TEXT NOT NULL, " +
         "range_top INTEGER NOT NULL, " +
-        "draw_mode TEXT NOT NULL, " +
-        "auto_draw INTEGER NOT NULL, " +
-        "pace TEXT NOT NULL, " +
         "max_tickets_per_player INTEGER, " +
         "false_claim_penalty_kind TEXT NOT NULL, " +
         "false_claim_penalty_draws INTEGER NOT NULL, " +
         "cohosts_can_play INTEGER NOT NULL, " +
         "session_name TEXT NOT NULL)",
     );
+    const sessionColumns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(session)")
+      .toArray();
+    for (const column of ["draw_mode", "auto_draw", "pace"]) {
+      if (sessionColumns.some((entry) => entry.name === column)) {
+        this.ctx.storage.sql.exec(`ALTER TABLE session DROP COLUMN ${column}`);
+      }
+    }
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS players (" +
         "id TEXT PRIMARY KEY, " +
@@ -728,35 +725,6 @@ export class SessionServer extends Server<Env> {
       recognised += 1;
     }
 
-    if (Object.hasOwn(raw, "drawMode")) {
-      const value = raw.drawMode;
-      if (value !== "game" && value !== "physical") {
-        this.sendError(connection, "invalid-message");
-        return;
-      }
-      next.drawMode = value;
-      recognised += 1;
-    }
-
-    if (Object.hasOwn(raw, "autoDraw")) {
-      if (typeof raw.autoDraw !== "boolean") {
-        this.sendError(connection, "invalid-message");
-        return;
-      }
-      next.autoDraw = raw.autoDraw;
-      recognised += 1;
-    }
-
-    if (Object.hasOwn(raw, "pace")) {
-      const value = raw.pace;
-      if (value !== "slow" && value !== "normal" && value !== "fast") {
-        this.sendError(connection, "invalid-message");
-        return;
-      }
-      next.pace = value;
-      recognised += 1;
-    }
-
     if (Object.hasOwn(raw, "maxTicketsPerPlayer")) {
       const value = raw.maxTicketsPerPlayer;
       if (
@@ -836,14 +804,11 @@ export class SessionServer extends Server<Env> {
     }
 
     this.ctx.storage.sql.exec(
-      "UPDATE session SET range_top = ?, draw_mode = ?, auto_draw = ?, " +
-        "pace = ?, max_tickets_per_player = ?, " +
+      "UPDATE session SET range_top = ?, " +
+        "max_tickets_per_player = ?, " +
         "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
         "cohosts_can_play = ?, session_name = ? WHERE id = ?",
       next.rangeTop,
-      next.drawMode,
-      next.autoDraw ? 1 : 0,
-      next.pace,
       next.maxTicketsPerPlayer,
       next.falseClaimPenalty.kind,
       next.falseClaimPenalty.kind === "sit-out"
@@ -1259,10 +1224,6 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "not-allowed");
       return;
     }
-    if (session.draw_mode === "physical") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
 
     const game = this.gameState();
     const next = drawNext(drawPool(session.range_top, game.drawn));
@@ -1291,10 +1252,6 @@ export class SessionServer extends Server<Env> {
       return;
     }
     if (session.status !== "playing") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-    if (session.draw_mode === "game") {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -1705,23 +1662,6 @@ export class SessionServer extends Server<Env> {
       await this.runTakeover(timers, now);
     }
 
-    const current = this.sessionRow();
-    if (
-      timers.closed_at === null &&
-      current &&
-      current.status === "playing" &&
-      current.auto_draw === 1
-    ) {
-      const game = this.gameState();
-      const next = drawNext(drawPool(current.range_top, game.drawn));
-      if (!next) {
-        await this.ctx.storage.deleteAlarm();
-        return;
-      }
-      this.appendDraw(game, next.number);
-      this.broadcastState();
-    }
-
     await this.scheduleAlarm();
   }
 
@@ -1815,9 +1755,6 @@ export class SessionServer extends Server<Env> {
     if (timers.closed_at !== null) {
       candidates.push(timers.closed_at + WIPE_MS);
     } else {
-      if (session.status === "playing" && session.auto_draw === 1) {
-        candidates.push(now + DRAW_PACE_MS[session.pace as Settings["pace"]]);
-      }
       if (
         timers.host_lost_at !== null &&
         timers.offered_player_id === null &&
@@ -2045,10 +1982,10 @@ export class SessionServer extends Server<Env> {
   private createSession(payload: TokenPayload): void {
     this.ctx.storage.sql.exec(
       "INSERT INTO session (" +
-        "id, pin, status, range_top, draw_mode, auto_draw, pace, " +
+        "id, pin, status, range_top, " +
         "max_tickets_per_player, false_claim_penalty_kind, " +
         "false_claim_penalty_draws, cohosts_can_play, session_name" +
-        ") VALUES (?, ?, 'lobby', 90, 'game', 0, 'normal', NULL, " +
+        ") VALUES (?, ?, 'lobby', 90, NULL, " +
         "'sit-out', 3, 0, '')",
       payload.sid,
       payload.pin,
@@ -2299,9 +2236,6 @@ function parseMessage(message: WSMessage): Record<string, unknown> | null {
 function toSettings(row: SessionRow): Settings {
   return {
     rangeTop: row.range_top,
-    drawMode: row.draw_mode as Settings["drawMode"],
-    autoDraw: row.auto_draw === 1,
-    pace: row.pace as Settings["pace"],
     maxTicketsPerPlayer: row.max_tickets_per_player,
     falseClaimPenalty:
       row.false_claim_penalty_kind === "sit-out"

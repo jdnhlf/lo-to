@@ -246,13 +246,6 @@ async function rematch(client: TestClient) {
   return hostStateOf((await state).state);
 }
 
-async function startAutoGame(pace: Settings["pace"] = "slow") {
-  const { session, host } = await startSession();
-  await updateSettings(host, { autoDraw: true, pace });
-  await startGame(host);
-  return { session, host };
-}
-
 async function claimTicket(
   client: TestClient,
   message: { ticketId?: string; token?: string; code?: string },
@@ -333,9 +326,6 @@ describe("SessionServer connection", () => {
     expect(state.session.status).toBe("lobby");
     expect(state.session.settings).toEqual({
       rangeTop: 90,
-      drawMode: "game",
-      autoDraw: false,
-      pace: "normal",
       maxTicketsPerPlayer: null,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
@@ -1376,7 +1366,6 @@ describe("game loop", () => {
 
   it("records a physical draw and validates range and repeats", async () => {
     const { host } = await startSession();
-    await updateSettings(host, { drawMode: "physical" });
     await startGame(host);
 
     const state = await physicalDraw(host, 34);
@@ -1418,6 +1407,11 @@ describe("game loop", () => {
       code: "not-allowed",
     });
 
+    host.send({ type: "physical-draw", number: 1 });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
     host.send({ type: "pause" });
     await expect(host.next("error")).resolves.toMatchObject({
       code: "not-allowed",
@@ -1430,6 +1424,14 @@ describe("game loop", () => {
 
     const drawn = await drawNumber(host);
     expect(drawn.session.game.drawn).toHaveLength(1);
+    await client.next("state");
+
+    const physicalNumber = drawn.session.game.drawn[0] === 1 ? 2 : 1;
+    const physical = await physicalDraw(host, physicalNumber);
+    expect(physical.session.game.drawn).toEqual([
+      drawn.session.game.drawn[0],
+      physicalNumber,
+    ]);
     await client.next("state");
 
     client.send({ type: "pause" });
@@ -1459,10 +1461,6 @@ describe("game loop", () => {
     await claimTicket(tuan, { ticketId: tuanTicket.id });
     await host.next("state");
     await mai.next("state");
-
-    await updateSettings(host, { drawMode: "physical" });
-    await mai.next("state");
-    await tuan.next("state");
 
     await startGame(host);
     await mai.next("state");
@@ -1664,10 +1662,6 @@ async function twoPlayerGame() {
   await claimTicket(tuan, { ticketId: tuanTicket.id });
   await host.next("state");
   await mai.next("state");
-
-  await updateSettings(host, { drawMode: "physical" });
-  await mai.next("state");
-  await tuan.next("state");
 
   await startGame(host);
   await mai.next("state");
@@ -2079,9 +2073,6 @@ describe("settings", () => {
     const { session, host } = await startSession();
     const settings: Settings = {
       rangeTop: 60,
-      drawMode: "physical",
-      autoDraw: true,
-      pace: "fast",
       maxTicketsPerPlayer: 4,
       falseClaimPenalty: { kind: "sit-out", draws: 5 },
       cohostsCanPlay: true,
@@ -2109,9 +2100,6 @@ describe("settings", () => {
       { rangeTop: 91 },
       { rangeTop: 45.5 },
       { rangeTop: "60" },
-      { drawMode: "auto" },
-      { autoDraw: "yes" },
-      { pace: "turbo" },
       { maxTicketsPerPlayer: 0 },
       { maxTicketsPerPlayer: 201 },
       { maxTicketsPerPlayer: 1.5 },
@@ -2136,9 +2124,6 @@ describe("settings", () => {
     const resumed = hostStateOf((await back.next("resumed")).state);
     expect(resumed.session.settings).toEqual({
       rangeTop: 90,
-      drawMode: "game",
-      autoDraw: false,
-      pace: "normal",
       maxTicketsPerPlayer: null,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
@@ -2146,12 +2131,30 @@ describe("settings", () => {
     });
   });
 
+  it("ignores stale removed keys and applies the rest", async () => {
+    const { host } = await startSession();
+
+    const state = host.next("state");
+    host.send({
+      type: "update-settings",
+      settings: {
+        drawMode: "physical",
+        autoDraw: true,
+        pace: "slow",
+        sessionName: "  Mixed  ",
+      },
+    });
+    const updated = hostStateOf((await state).state);
+    expect(updated.session.settings.sessionName).toBe("Mixed");
+    expect(host.pending()).not.toContain("error");
+  });
+
   it("refuses settings from a player", async () => {
     const { session } = await startSession();
     const { client } = await joinPlayer(session, "Mai");
 
     await expect(
-      settingsRejected(client, { pace: "fast" }),
+      settingsRejected(client, { sessionName: "Hijack" }),
     ).resolves.toMatchObject({ code: "not-allowed" });
   });
 
@@ -2163,100 +2166,80 @@ describe("settings", () => {
       settingsRejected(host, { rangeTop: 60 }),
     ).resolves.toMatchObject({ code: "not-allowed" });
 
-    const state = await updateSettings(host, { pace: "slow" });
+    const state = await updateSettings(host, { maxTicketsPerPlayer: 5 });
     expect(state.session.settings.rangeTop).toBe(90);
-    expect(state.session.settings.pace).toBe("slow");
+    expect(state.session.settings.maxTicketsPerPlayer).toBe(5);
   });
 });
 
-describe("draw modes", () => {
-  it("refuses the wrong draw entry for the selected mode", async () => {
+describe("draw controls", () => {
+  it("draws from the server and records a physical number in the same game", async () => {
     const { host } = await startSession();
-    await updateSettings(host, { drawMode: "physical" });
     await startGame(host);
 
-    const gameDraw = host.next("error");
-    host.send({ type: "draw" });
-    await expect(gameDraw).resolves.toMatchObject({ code: "not-allowed" });
+    const gameDraw = await drawNumber(host);
+    expect(gameDraw.session.game.drawn).toHaveLength(1);
+    const first = gameDraw.session.game.currentNumber;
+    if (first === null) throw new Error("No current number after a draw");
 
-    await updateSettings(host, { drawMode: "game" });
-    const physicalDraw = host.next("error");
-    host.send({ type: "physical-draw", number: 1 });
-    await expect(physicalDraw).resolves.toMatchObject({ code: "not-allowed" });
-  });
-});
+    const physicalNumber = first === 34 ? 35 : 34;
+    const physical = await physicalDraw(host, physicalNumber);
+    expect(physical.session.game.drawn).toEqual([first, physicalNumber]);
+    expect(physical.session.game.currentNumber).toBe(physicalNumber);
 
-describe("auto-draw", () => {
-  it("schedules at the pace and draws one number per alarm", async () => {
-    const { session, host } = await startSession();
-    await updateSettings(host, { autoDraw: true, pace: "fast" });
-
-    const before = Date.now();
-    await startGame(host);
-    const after = Date.now();
-
-    const alarm = await alarmAt(session);
-    expect(alarm).not.toBeNull();
-    expect(alarm).toBeGreaterThanOrEqual(before + 3000);
-    expect(alarm).toBeLessThanOrEqual(after + 3000 + 1000);
-
-    await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
-      true,
-    );
-
-    const state = hostStateOf((await host.next("state")).state);
-    expect(state.session.game.drawn).toHaveLength(1);
-    expect(state.session.game.currentNumber).toBe(state.session.game.drawn[0]);
-
-    const nextAlarm = await alarmAt(session);
-    expect(nextAlarm).not.toBeNull();
-    expect(nextAlarm).toBeGreaterThan(Date.now());
-  });
-
-  it("clears and restores the alarm on pause, resume and auto-draw changes", async () => {
-    const { session, host } = await startAutoGame();
-    expect(await alarmAt(session)).not.toBeNull();
-
-    const paused = host.next("state");
-    host.send({ type: "pause" });
-    await paused;
-    expect(await alarmAt(session)).toBeNull();
-
-    const resumed = host.next("state");
-    host.send({ type: "resume-game" });
-    await resumed;
-    expect(await alarmAt(session)).not.toBeNull();
-
-    await updateSettings(host, { autoDraw: false });
-    expect(await alarmAt(session)).toBeNull();
-
-    await updateSettings(host, { autoDraw: true });
-    expect(await alarmAt(session)).not.toBeNull();
-
-    const ended = host.next("state");
-    host.send({ type: "end-game" });
-    await ended;
-    expect(await alarmAt(session)).toBeNull();
-  });
-
-  it("leaves no alarm once the pool is exhausted", async () => {
-    const { session, host } = await startSession();
-    await updateSettings(host, { autoDraw: true, pace: "slow", rangeTop: 20 });
-    let state = await startGame(host);
-
-    for (let draw = 0; draw < 20; draw += 1) {
-      await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
-        true,
-      );
-      state = hostStateOf((await host.next("state")).state);
+    for (const number of [0, 91]) {
+      host.send({ type: "physical-draw", number });
+      await expect(host.next("error")).resolves.toMatchObject({
+        code: "out-of-range",
+      });
     }
-    expect(state.session.game.drawn).toHaveLength(20);
-    expect(await alarmAt(session)).not.toBeNull();
 
-    await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
-      true,
-    );
-    expect(await alarmAt(session)).toBeNull();
+    host.send({ type: "physical-draw", number: physicalNumber });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "already-drawn",
+    });
+
+    const after = await drawNumber(host);
+    expect(after.session.game.drawn).toHaveLength(3);
+  });
+
+  it("migrates an existing room that still has removed settings columns", async () => {
+    const { session, host } = await startSession();
+
+    await runInDurableObject(sessionStub(session), (instance, state) => {
+      state.storage.sql.exec(
+        "ALTER TABLE session ADD COLUMN draw_mode TEXT NOT NULL " +
+          "DEFAULT 'game'",
+      );
+      state.storage.sql.exec(
+        "ALTER TABLE session ADD COLUMN auto_draw INTEGER NOT NULL DEFAULT 0",
+      );
+      state.storage.sql.exec(
+        "ALTER TABLE session ADD COLUMN pace TEXT NOT NULL DEFAULT 'normal'",
+      );
+      state.storage.sql.exec(
+        "UPDATE session SET draw_mode = 'physical', auto_draw = 1, " +
+          "pace = 'fast'",
+      );
+      instance.onStart();
+      const columns = state.storage.sql
+        .exec<{ name: string }>("PRAGMA table_info(session)")
+        .toArray();
+      const names = columns.map((column) => column.name);
+      for (const removed of ["draw_mode", "auto_draw", "pace"]) {
+        expect(names).not.toContain(removed);
+      }
+    });
+
+    await updateSettings(host, { sessionName: "Migrated" });
+    expect(host.pending()).not.toContain("error");
+
+    await startGame(host);
+    expect(host.pending()).not.toContain("error");
+
+    const state = await drawNumber(host);
+    expect(state.session.game.drawn).toHaveLength(1);
+    expect(host.pending()).not.toContain("error");
   });
 });
 

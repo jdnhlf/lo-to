@@ -5,7 +5,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
-import { createHost, setDrawMode } from "./host-session";
+import { createHost } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -44,7 +44,6 @@ async function claimedTicket(
 
   await host.getByRole("button", { name: "Start game" }).click();
   await expect(host.getByRole("button", { name: "Start game" })).toHaveCount(0);
-  await setDrawMode(host, "physical");
 
   await player.goto(`/join?pin=${pin}`);
   await expect(player.getByTestId("player-game")).toBeVisible();

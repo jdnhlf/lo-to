@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHost, setDrawMode } from "./host-session";
+import { createHost } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -53,7 +53,6 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,
     );
-    await setDrawMode(page, "physical");
     await drawPhysical(page, "7");
 
     await expect(presentation.getByTestId("current-number")).toHaveText("7");
