@@ -31,7 +31,7 @@ A session room is at `ws://localhost:8787/parties/session-server/<room>`. Node a
 
 ## Deploy
 
-Every push to `main` deploys both targets. The Vercel project and the Worker are both named `jdnhlf-lo-to`. Required organisation secrets: `VERCEL_TOKEN`, `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+Every push to `main` deploys both targets. The Vercel project and the Worker are both named `jdnhlf-lo-to`. `VERCEL_TOKEN` is an organisation secret. `CLOUDFLARE_API_TOKEN` is a repository secret scoped to the one Worker. `CLOUDFLARE_ACCOUNT_ID` is an organisation variable.
 
 The Vercel deploy step hides `.git` for the duration of the upload because Hobby deployments carrying a commit author other than the account owner are blocked with `TEAM_ACCESS_REQUIRED`.
 
