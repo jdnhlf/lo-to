@@ -137,6 +137,9 @@ export class SessionServer extends Server<Env> {
         "created_at INTEGER NOT NULL, " +
         "token TEXT NOT NULL)",
     );
+    this.ctx.storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS tickets_owner ON tickets(owner_id)",
+    );
   }
 
   async onConnect(
@@ -493,29 +496,33 @@ export class SessionServer extends Server<Env> {
     }
 
     const secret = this.env.TOKEN_SECRET;
-    const existing = this.ticketRows();
-    const generated = generateTickets(count, {
-      rangeTop: session.range_top,
-      existing: existing.map((row) => parseTicketRows(row.rows)),
-    });
-    const taken = new Set(existing.map((row) => row.code));
+    const ids = Array.from({ length: count }, () => crypto.randomUUID());
+    const tokens = await Promise.all(
+      ids.map((id) => signTicketToken(this.name, id, session.pin, secret)),
+    );
     const createdAt = Date.now();
 
-    for (const rows of generated) {
-      const id = crypto.randomUUID();
-      const code = uniqueTicketCode(taken);
-      const token = await signTicketToken(this.name, id, session.pin, secret);
-      this.ctx.storage.sql.exec(
-        "INSERT INTO tickets " +
-          "(id, code, rows, owner_id, revoked, created_at, token) " +
-          "VALUES (?, ?, ?, NULL, 0, ?, ?)",
-        id,
-        code,
-        JSON.stringify(rows),
-        createdAt,
-        token,
-      );
-    }
+    this.ctx.storage.transactionSync(() => {
+      const existing = this.ticketRows();
+      const generated = generateTickets(count, {
+        rangeTop: session.range_top,
+        existing: existing.map((row) => parseTicketRows(row.rows)),
+      });
+      const taken = new Set(existing.map((row) => row.code));
+
+      for (const [index, rows] of generated.entries()) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO tickets " +
+            "(id, code, rows, owner_id, revoked, created_at, token) " +
+            "VALUES (?, ?, ?, NULL, 0, ?, ?)",
+          ids[index],
+          uniqueTicketCode(taken),
+          JSON.stringify(rows),
+          createdAt,
+          tokens[index],
+        );
+      }
+    });
 
     this.broadcastState();
   }
