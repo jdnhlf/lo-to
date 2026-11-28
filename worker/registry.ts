@@ -8,7 +8,7 @@ const PIN_RANGE = 1_000_000;
 
 const SESSION_CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
   "Access-Control-Allow-Headers": "Content-Type",
 };
 
@@ -26,6 +26,7 @@ type CredentialRow = {
 
 type PinRow = {
   pin: string;
+  session_id: string;
   status: string;
 };
 
@@ -38,6 +39,7 @@ export class RegistryServer extends DurableObject<Env> {
       return this.handleAdminCredentials(request);
     }
     if (pathname === "/sessions") {
+      if (request.method === "GET") return this.handleLookupPin(request);
       return this.handleCreateSession(request);
     }
     return json({ error: "not-found" }, 404);
@@ -154,6 +156,25 @@ export class RegistryServer extends DurableObject<Env> {
     return json({ credential: toCredential(revoked) });
   }
 
+  private handleLookupPin(request: Request): Response {
+    const pin = new URL(request.url).searchParams.get("pin");
+    if (!pin || !/^\d{6}$/.test(pin)) {
+      return json({ error: "not-found" }, 404, SESSION_CORS_HEADERS);
+    }
+
+    const row = this.ctx.storage.sql
+      .exec<PinRow>(
+        "SELECT pin, session_id, status FROM pins WHERE pin = ?",
+        pin,
+      )
+      .toArray()[0];
+    if (!row || row.status !== "active") {
+      return json({ error: "not-found" }, 404, SESSION_CORS_HEADERS);
+    }
+
+    return json({ sessionId: row.session_id }, 200, SESSION_CORS_HEADERS);
+  }
+
   private async handleCreateSession(request: Request): Promise<Response> {
     if (request.method === "OPTIONS") {
       return new Response(null, {
@@ -209,7 +230,13 @@ export class RegistryServer extends DurableObject<Env> {
 
     const hostPlayerId = randomId();
     const hostToken = await signToken(
-      { sid: sessionId, role: "host", sub: hostPlayerId, iat: now },
+      {
+        sid: sessionId,
+        role: "host",
+        sub: hostPlayerId,
+        iat: now,
+        pin,
+      },
       this.env.TOKEN_SECRET,
     );
 
@@ -226,7 +253,10 @@ export class RegistryServer extends DurableObject<Env> {
     for (let attempt = 0; attempt < MAX_PIN_ATTEMPTS; attempt += 1) {
       const pin = randomPin();
       const existing = sql
-        .exec<PinRow>("SELECT pin, status FROM pins WHERE pin = ?", pin)
+        .exec<PinRow>(
+          "SELECT pin, session_id, status FROM pins WHERE pin = ?",
+          pin,
+        )
         .toArray()[0];
       if (existing?.status === "active") continue;
 

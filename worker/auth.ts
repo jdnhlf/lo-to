@@ -5,6 +5,7 @@ export type TokenPayload = {
   role: Role;
   sub: string;
   iat: number;
+  pin?: string;
 };
 
 const encoder = new TextEncoder();
@@ -72,7 +73,8 @@ function isTokenPayload(value: unknown): value is TokenPayload {
     typeof candidate.role === "string" &&
     ["host", "cohost", "player", "spectator"].includes(candidate.role) &&
     typeof candidate.sub === "string" &&
-    typeof candidate.iat === "number"
+    typeof candidate.iat === "number" &&
+    (candidate.pin === undefined || typeof candidate.pin === "string")
   );
 }
 
