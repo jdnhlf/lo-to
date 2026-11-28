@@ -9,8 +9,10 @@ import type {
   CohostState,
   ErrorCode,
   Game,
+  GameResult,
   HostState,
   LobbyPlayer,
+  OwnResult,
   Player,
   PlayerState,
   PlayerTicket,
@@ -31,6 +33,8 @@ import {
   drawPool,
   gameStats,
   ticketStatus,
+  verifyClaim,
+  type GameStats,
 } from "../shared/game/rules";
 import { generateTickets } from "../shared/game/ticket";
 import {
@@ -64,6 +68,7 @@ type PlayerRow = {
   connected: number;
   joined_at: number;
   ticket_count: number;
+  claim_locked_until: number | null;
 };
 
 type TicketRow = {
@@ -90,6 +95,15 @@ type GameRow = {
   finished_at: number | null;
 };
 
+type GameResultRow = {
+  outcome: string;
+  winner_player_id: string | null;
+  winning_ticket_id: string | null;
+  winning_row: string | null;
+  stats: string;
+  finished_at: number;
+};
+
 const EMPTY_DESK: TicketDesk = {
   generated: 0,
   claimed: 0,
@@ -103,8 +117,9 @@ const MAX_TICKET_BATCH = 200;
 
 const PLAYER_SELECT =
   "SELECT p.*, (SELECT COUNT(*) FROM tickets t " +
-  "WHERE t.owner_id = p.id AND t.revoked = 0) AS ticket_count " +
-  "FROM players p";
+  "WHERE t.owner_id = p.id AND t.revoked = 0) AS ticket_count, " +
+  "(SELECT until_draw FROM claim_locks WHERE player_id = p.id) " +
+  "AS claim_locked_until FROM players p";
 
 const DESK_SELECT =
   "SELECT " +
@@ -170,6 +185,21 @@ export class SessionServer extends Server<Env> {
         "ticket_id TEXT NOT NULL, " +
         "number INTEGER NOT NULL, " +
         "PRIMARY KEY (ticket_id, number))",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS claim_locks (" +
+        "player_id TEXT PRIMARY KEY, " +
+        "until_draw INTEGER NOT NULL)",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS game_results (" +
+        "id INTEGER PRIMARY KEY CHECK (id = 1), " +
+        "outcome TEXT NOT NULL, " +
+        "winner_player_id TEXT, " +
+        "winning_ticket_id TEXT, " +
+        "winning_row TEXT, " +
+        "stats TEXT NOT NULL, " +
+        "finished_at INTEGER NOT NULL)",
     );
   }
 
@@ -280,6 +310,16 @@ export class SessionServer extends Server<Env> {
 
     if (received.type === "unmark") {
       this.updateMark(connection, player, received, false);
+      return;
+    }
+
+    if (received.type === "kinh") {
+      this.kinh(connection, player, received);
+      return;
+    }
+
+    if (received.type === "end-game") {
+      this.endGame(connection, player);
       return;
     }
 
@@ -521,6 +561,10 @@ export class SessionServer extends Server<Env> {
     );
     this.ctx.storage.sql.exec(
       "DELETE FROM tickets WHERE owner_id = ?",
+      targetId,
+    );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM claim_locks WHERE player_id = ?",
       targetId,
     );
     this.ctx.storage.sql.exec("DELETE FROM players WHERE id = ?", targetId);
@@ -911,6 +955,169 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
+  private kinh(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): void {
+    if (player.role !== "player") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const ticketId = message.ticketId;
+    const rowIndex = message.rowIndex;
+    if (
+      typeof ticketId !== "string" ||
+      typeof rowIndex !== "number" ||
+      !Number.isInteger(rowIndex)
+    ) {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+
+    const ticket = this.ticketRow(ticketId);
+    if (!ticket || ticket.owner_id !== player.id || ticket.revoked === 1) {
+      this.sendError(connection, "ticket-not-found");
+      return;
+    }
+
+    const game = this.gameState();
+    if (
+      player.claim_locked_until !== null &&
+      game.drawn.length < player.claim_locked_until
+    ) {
+      this.sendError(connection, "claims-locked");
+      return;
+    }
+
+    const claim = verifyClaim(
+      parseTicketRows(ticket.rows),
+      game.drawn,
+      rowIndex,
+    );
+
+    if (claim.verified) {
+      this.finishWithWin(session, player.id, ticket.id, claim.row, game.drawn);
+    } else {
+      const penalty = toSettings(session).falseClaimPenalty;
+      if (penalty.kind === "sit-out") {
+        this.ctx.storage.sql.exec(
+          "INSERT OR REPLACE INTO claim_locks (player_id, until_draw) " +
+            "VALUES (?, ?)",
+          player.id,
+          game.drawn.length + penalty.draws,
+        );
+      } else {
+        this.ctx.storage.sql.exec(
+          "DELETE FROM claim_locks WHERE player_id = ?",
+          player.id,
+        );
+      }
+    }
+
+    this.broadcastState();
+  }
+
+  private endGame(connection: Connection, player: PlayerRow): void {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing" && session.status !== "paused") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const game = this.gameState();
+    const finishedAt = Date.now();
+    const stats = gameStats(this.ticketsInPlay(), game.drawn);
+
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec(
+        "UPDATE session SET status = 'finished' WHERE id = ?",
+        session.id,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE game SET finished_at = ? WHERE id = 1",
+        finishedAt,
+      );
+      this.ctx.storage.sql.exec(
+        "INSERT OR REPLACE INTO game_results " +
+          "(id, outcome, winner_player_id, winning_ticket_id, " +
+          "winning_row, stats, finished_at) " +
+          "VALUES (1, 'draw', NULL, NULL, NULL, ?, ?)",
+        JSON.stringify(stats),
+        finishedAt,
+      );
+    });
+
+    this.broadcastState();
+  }
+
+  private finishWithWin(
+    session: SessionRow,
+    playerId: string,
+    ticketId: string,
+    row: number[],
+    drawn: readonly number[],
+  ): void {
+    const finishedAt = Date.now();
+    const stats = gameStats(this.ticketsInPlay(), drawn);
+
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec(
+        "UPDATE session SET status = 'finished' WHERE id = ?",
+        session.id,
+      );
+      this.ctx.storage.sql.exec(
+        "UPDATE game SET finished_at = ? WHERE id = 1",
+        finishedAt,
+      );
+      this.ctx.storage.sql.exec(
+        "INSERT OR REPLACE INTO game_results " +
+          "(id, outcome, winner_player_id, winning_ticket_id, " +
+          "winning_row, stats, finished_at) " +
+          "VALUES (1, 'win', ?, ?, ?, ?, ?)",
+        playerId,
+        ticketId,
+        JSON.stringify(row),
+        JSON.stringify(stats),
+        finishedAt,
+      );
+      this.ctx.storage.sql.exec(
+        "DELETE FROM claim_locks WHERE player_id = ?",
+        playerId,
+      );
+    });
+  }
+
+  private ticketsInPlay(): { rows: number[][] }[] {
+    return this.ctx.storage.sql
+      .exec<TicketRow>(
+        "SELECT * FROM tickets " +
+          "WHERE owner_id IS NOT NULL AND revoked = 0 ORDER BY rowid",
+      )
+      .toArray()
+      .map((row) => ({ rows: parseTicketRows(row.rows) }));
+  }
+
   private appendDraw(game: Game, number: number): void {
     this.ctx.storage.sql.exec(
       "INSERT OR REPLACE INTO game " +
@@ -971,7 +1178,7 @@ export class SessionServer extends Server<Env> {
         tickets: this.playerTickets(player.id, game.drawn),
         drawn: game.drawn,
         currentNumber: game.currentNumber,
-        result: null,
+        result: ownResult(game.result, player.id),
       } satisfies PlayerState;
     }
 
@@ -1000,9 +1207,7 @@ export class SessionServer extends Server<Env> {
 
   private publicState(session: SessionRow, status: SessionStatus): PublicState {
     const game = this.gameState();
-    const tickets = this.ticketRows()
-      .filter((row) => row.owner_id !== null && row.revoked === 0)
-      .map((row) => ({ rows: parseTicketRows(row.rows) }));
+    const result = game.result;
 
     return {
       pin: session.pin,
@@ -1010,8 +1215,14 @@ export class SessionServer extends Server<Env> {
       joinedCount: this.playerRows().length,
       drawn: game.drawn,
       currentNumber: game.currentNumber,
-      stats: gameStats(tickets, game.drawn),
-      result: null,
+      stats: gameStats(this.ticketsInPlay(), game.drawn),
+      result: result
+        ? {
+            outcome: result.outcome,
+            winningRow: result.winningRow,
+            stats: result.stats,
+          }
+        : null,
     };
   }
 
@@ -1076,8 +1287,26 @@ export class SessionServer extends Server<Env> {
       startedAt: row?.started_at ?? null,
       finishedAt: row?.finished_at ?? null,
       openClaim: null,
-      result: null,
+      result: this.gameResult(),
       rematchVotes: 0,
+    };
+  }
+
+  private gameResult(): GameResult | null {
+    const row = this.ctx.storage.sql
+      .exec<GameResultRow>("SELECT * FROM game_results WHERE id = 1")
+      .toArray()[0];
+    if (!row) return null;
+
+    return {
+      outcome: row.outcome as GameResult["outcome"],
+      winnerPlayerId: row.winner_player_id,
+      winningTicketId: row.winning_ticket_id,
+      winningRow: row.winning_row
+        ? (JSON.parse(row.winning_row) as number[])
+        : null,
+      stats: JSON.parse(row.stats) as GameStats,
+      finishedAt: row.finished_at,
     };
   }
 
@@ -1260,9 +1489,20 @@ function toPlayer(row: PlayerRow): Player {
     role: row.role as Role,
     connected: row.connected === 1,
     ticketCount: row.ticket_count,
-    claimLockedUntilDrawCount: null,
+    claimLockedUntilDrawCount: row.claim_locked_until,
     joinedAt: row.joined_at,
   };
+}
+
+function ownResult(
+  result: GameResult | null,
+  playerId: string,
+): OwnResult | null {
+  if (!result) return null;
+  if (result.outcome === "win" && result.winnerPlayerId === playerId) {
+    return { won: true, winningRow: result.winningRow };
+  }
+  return { won: false, winningRow: null };
 }
 
 function toTicket(row: TicketRow): Ticket {

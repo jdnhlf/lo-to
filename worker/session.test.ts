@@ -136,6 +136,12 @@ async function physicalDraw(client: TestClient, number: number) {
   return deskStateOf((await state).state);
 }
 
+async function kinh(client: TestClient, ticketId: string, rowIndex: number) {
+  const state = client.next("state");
+  client.send({ type: "kinh", ticketId, rowIndex });
+  return playerStateOf((await state).state);
+}
+
 function numbersNotOnTicket(rows: number[][], rangeTop = 90): number[] {
   const onTicket = new Set(rows.flat());
   return Array.from({ length: rangeTop }, (_, index) => index + 1).filter(
@@ -1228,6 +1234,424 @@ describe("game loop", () => {
           .toArray()[0]?.count ?? 0,
     );
     expect(marks).toBe(0);
+  });
+});
+
+async function twoPlayerGame() {
+  const { session, host } = await startSession();
+  const generated = await generateTickets(host, 2);
+  const [maiTicket, tuanTicket] = generated.session.tickets;
+
+  const { client: mai, joined: maiJoined } = await joinPlayer(session, "Mai");
+  await host.next("state");
+  await claimTicket(mai, { ticketId: maiTicket.id });
+  await host.next("state");
+
+  const { client: tuan, joined: tuanJoined } = await joinPlayer(
+    session,
+    "Tuan",
+  );
+  await host.next("state");
+  await mai.next("state");
+  await claimTicket(tuan, { ticketId: tuanTicket.id });
+  await host.next("state");
+  await mai.next("state");
+
+  await startGame(host);
+  await mai.next("state");
+  await tuan.next("state");
+
+  return {
+    session,
+    host,
+    mai,
+    tuan,
+    maiJoined,
+    tuanJoined,
+    maiTicket,
+    tuanTicket,
+  };
+}
+
+describe("Kinh and results", () => {
+  it("ends the game with a win and private results", async () => {
+    const { session, host, mai, tuan, maiJoined, maiTicket, tuanTicket } =
+      await twoPlayerGame();
+    const maiId = playerStateOf(maiJoined.state).me.id;
+
+    const row = maiTicket.rows[0];
+    for (const number of row) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    const hostResult = host.next("state");
+    const maiResult = mai.next("state");
+    const tuanResult = tuan.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+
+    const hostState = hostStateOf((await hostResult).state);
+    expect(hostState.session.status).toBe("finished");
+    expect(hostState.session.game.finishedAt).toEqual(expect.any(Number));
+    expect(hostState.session.game.result).toEqual({
+      outcome: "win",
+      winnerPlayerId: maiId,
+      winningTicketId: maiTicket.id,
+      winningRow: row,
+      stats: {
+        drawsTaken: 5,
+        ticketsInPlay: 2,
+        ticketsOneAway: expect.any(Number),
+        ticketsWithCompletedRow: expect.any(Number),
+      },
+      finishedAt: expect.any(Number),
+    });
+
+    const maiState = playerStateOf((await maiResult).state);
+    expect(maiState.result).toEqual({ won: true, winningRow: row });
+    expect(maiState.me.claimLockedUntilDrawCount).toBeNull();
+
+    const tuanState = playerStateOf((await tuanResult).state);
+    expect(tuanState.result).toEqual({ won: false, winningRow: null });
+
+    const spectator = await connect(session.sessionId, { pin: session.pin });
+    spectator.send({ type: "join", pin: session.pin, nickname: "Watcher" });
+    const seen = (await spectator.next("joined")).state;
+    if (seen.role !== "spectator") {
+      throw new Error(`Expected spectator, got ${seen.role}`);
+    }
+    expect(seen.public.result).toEqual({
+      outcome: "win",
+      winningRow: row,
+      stats: hostState.session.game.result?.stats,
+    });
+    expect(Object.keys(seen.public.result ?? {}).sort()).toEqual([
+      "outcome",
+      "stats",
+      "winningRow",
+    ]);
+    expect(tuanTicket.id).not.toBe(maiTicket.id);
+  });
+
+  it("sits a false claimant out for the configured draws, then accepts a complete row", async () => {
+    const { host, mai, tuan, maiTicket } = await twoPlayerGame();
+
+    const row = maiTicket.rows[0];
+    for (const number of row.slice(0, 2)) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    const rejected = await kinh(mai, maiTicket.id, 0);
+    expect(rejected.me.claimLockedUntilDrawCount).toBe(5);
+    const afterReject = hostStateOf((await host.next("state")).state);
+    expect(afterReject.session.status).toBe("playing");
+    expect(afterReject.session.game.result).toBeNull();
+    expect(
+      playerStateOf((await tuan.next("state")).state).me
+        .claimLockedUntilDrawCount,
+    ).toBeNull();
+
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "claims-locked",
+    });
+
+    for (const number of row.slice(2, 4)) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "claims-locked",
+    });
+
+    await physicalDraw(host, row[4]);
+    await mai.next("state");
+    await tuan.next("state");
+
+    const hostResult = host.next("state");
+    const maiResult = mai.next("state");
+    const tuanResult = tuan.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+
+    const hostState = hostStateOf((await hostResult).state);
+    expect(hostState.session.status).toBe("finished");
+    expect(hostState.session.game.result).toMatchObject({
+      outcome: "win",
+      winningRow: row,
+    });
+    const maiState = playerStateOf((await maiResult).state);
+    expect(maiState.result).toEqual({ won: true, winningRow: row });
+    expect(maiState.me.claimLockedUntilDrawCount).toBeNull();
+    expect(playerStateOf((await tuanResult).state).result).toEqual({
+      won: false,
+      winningRow: null,
+    });
+  });
+
+  it("leaves no lock when the false-claim penalty is off", async () => {
+    const { session, host, mai, tuan, maiTicket } = await twoPlayerGame();
+
+    await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) => {
+        state.storage.sql.exec(
+          "UPDATE session SET false_claim_penalty_kind = 'none'",
+        );
+      },
+    );
+
+    const first = await kinh(mai, maiTicket.id, 0);
+    expect(first.me.claimLockedUntilDrawCount).toBeNull();
+    await host.next("state");
+    await tuan.next("state");
+
+    const second = await kinh(mai, maiTicket.id, 0);
+    expect(second.me.claimLockedUntilDrawCount).toBeNull();
+    const hostState = hostStateOf((await host.next("state")).state);
+    expect(hostState.session.status).toBe("playing");
+    expect(hostState.session.game.result).toBeNull();
+
+    const locks = await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ count: number }>("SELECT COUNT(*) AS count FROM claim_locks")
+          .toArray()[0]?.count ?? 0,
+    );
+    expect(locks).toBe(0);
+  });
+
+  it("refuses Kinh for a spectator, a foreign ticket, a bad row index, a paused game and a finished game", async () => {
+    const { session, host, mai, tuan, maiTicket, tuanTicket } =
+      await twoPlayerGame();
+
+    const late = await connect(session.sessionId, { pin: session.pin });
+    late.send({ type: "join", pin: session.pin, nickname: "Late" });
+    expect((await late.next("joined")).state.role).toBe("spectator");
+    await host.next("state");
+    await mai.next("state");
+    await tuan.next("state");
+
+    late.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await expect(late.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    mai.send({ type: "kinh", ticketId: tuanTicket.id, rowIndex: 0 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "ticket-not-found",
+    });
+
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 1.5 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "invalid-message",
+    });
+
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: "0" });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "invalid-message",
+    });
+
+    mai.send({ type: "kinh", rowIndex: 0 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "invalid-message",
+    });
+
+    host.send({ type: "pause" });
+    expect(hostStateOf((await host.next("state")).state).session.status).toBe(
+      "paused",
+    );
+    await mai.next("state");
+    await tuan.next("state");
+    await late.next("state");
+
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    host.send({ type: "resume-game" });
+    expect(hostStateOf((await host.next("state")).state).session.status).toBe(
+      "playing",
+    );
+    await mai.next("state");
+    await tuan.next("state");
+    await late.next("state");
+
+    host.send({ type: "end-game" });
+    expect(hostStateOf((await host.next("state")).state).session.status).toBe(
+      "finished",
+    );
+    await mai.next("state");
+    await tuan.next("state");
+    await late.next("state");
+
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("ends the game as a draw for the host only and refuses a second end", async () => {
+    const { host, mai, tuan, maiTicket } = await twoPlayerGame();
+
+    for (const number of maiTicket.rows[0].slice(0, 2)) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    mai.send({ type: "end-game" });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    const hostResult = host.next("state");
+    const maiResult = mai.next("state");
+    host.send({ type: "end-game" });
+
+    const hostState = hostStateOf((await hostResult).state);
+    expect(hostState.session.status).toBe("finished");
+    expect(hostState.session.game.result).toEqual({
+      outcome: "draw",
+      winnerPlayerId: null,
+      winningTicketId: null,
+      winningRow: null,
+      stats: {
+        drawsTaken: 2,
+        ticketsInPlay: 2,
+        ticketsOneAway: expect.any(Number),
+        ticketsWithCompletedRow: expect.any(Number),
+      },
+      finishedAt: expect.any(Number),
+    });
+    expect(playerStateOf((await maiResult).state).result).toEqual({
+      won: false,
+      winningRow: null,
+    });
+    await tuan.next("state");
+
+    host.send({ type: "end-game" });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("records a draw with zero stats when ended before any draws", async () => {
+    const { host } = await startSession();
+    await startGame(host);
+
+    const statePromise = host.next("state");
+    host.send({ type: "end-game" });
+    const state = hostStateOf((await statePromise).state);
+
+    expect(state.session.status).toBe("finished");
+    expect(state.session.game.result?.stats).toEqual({
+      drawsTaken: 0,
+      ticketsInPlay: 0,
+      ticketsOneAway: 0,
+      ticketsWithCompletedRow: 0,
+    });
+  });
+
+  it("keeps a result and a sit-out lock across a reconnect", async () => {
+    const { session, host, mai, tuan, maiJoined, maiTicket } =
+      await twoPlayerGame();
+
+    await kinh(mai, maiTicket.id, 0);
+    await host.next("state");
+    await tuan.next("state");
+
+    host.send({ type: "end-game" });
+    expect(hostStateOf((await host.next("state")).state).session.status).toBe(
+      "finished",
+    );
+    await mai.next("state");
+    await tuan.next("state");
+
+    mai.close();
+    await host.next("state");
+    await tuan.next("state");
+
+    const maiBack = await connect(session.sessionId, {
+      token: maiJoined.token,
+    });
+    const maiResumed = playerStateOf((await maiBack.next("resumed")).state);
+    expect(maiResumed.me.claimLockedUntilDrawCount).toBe(3);
+    expect(maiResumed.result).toEqual({ won: false, winningRow: null });
+    await host.next("state");
+    await tuan.next("state");
+
+    const hostBack = await connect(session.sessionId, {
+      token: session.hostToken,
+    });
+    const hostResumed = hostStateOf((await hostBack.next("resumed")).state);
+    expect(hostResumed.session.status).toBe("finished");
+    expect(hostResumed.session.game.result).toMatchObject({
+      outcome: "draw",
+      winnerPlayerId: null,
+      winningTicketId: null,
+      winningRow: null,
+    });
+  });
+
+  it("keeps nicknames, player ids and ticket codes out of the public payload", async () => {
+    const {
+      session,
+      host,
+      mai,
+      tuan,
+      maiJoined,
+      tuanJoined,
+      maiTicket,
+      tuanTicket,
+    } = await twoPlayerGame();
+
+    const winnerId = playerStateOf(maiJoined.state).me.id;
+    const tuanId = playerStateOf(tuanJoined.state).me.id;
+
+    const row = maiTicket.rows[0];
+    for (const number of row) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    const hostResult = host.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    const result = hostStateOf((await hostResult).state).session.game.result;
+
+    const spectator = await connect(session.sessionId, { pin: session.pin });
+    spectator.send({ type: "join", pin: session.pin, nickname: "Watcher" });
+    const seen = (await spectator.next("joined")).state;
+    if (seen.role !== "spectator") {
+      throw new Error(`Expected spectator, got ${seen.role}`);
+    }
+
+    const payload = JSON.stringify(seen.public);
+    for (const secret of [
+      "Host",
+      "Mai",
+      "Tuan",
+      "Watcher",
+      winnerId,
+      tuanId,
+      maiTicket.code,
+      tuanTicket.code,
+    ]) {
+      expect(payload).not.toContain(secret);
+    }
+    expect(seen.public.result).toEqual({
+      outcome: "win",
+      winningRow: row,
+      stats: result?.stats,
+    });
   });
 });
 
