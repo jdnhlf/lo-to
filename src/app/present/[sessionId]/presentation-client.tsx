@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
+import { ReactionOverlay } from "@/components/reaction-overlay";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
@@ -13,7 +14,7 @@ export function PresentationClient() {
   const sessionId = params.sessionId ?? "";
   const { t } = useLanguage();
   const origin = useOrigin();
-  const { state, connected } = usePresentationSocket(sessionId);
+  const { state, connected, reactions } = usePresentationSocket(sessionId);
   const joinLink = state && origin ? `${origin}/join?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
 
@@ -22,6 +23,7 @@ export function PresentationClient() {
       data-testid="presentation"
       className="flex min-h-dvh w-full flex-1 flex-col gap-10 bg-zinc-950 px-10 py-10 text-zinc-50"
     >
+      <ReactionOverlay reactions={reactions} showNicknames={false} />
       {!state ? (
         <p className="m-auto text-3xl text-zinc-400">
           {t(connected ? "loading" : "connecting")}
