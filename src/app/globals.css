@@ -1,27 +1,76 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #fdf6e7;
+  --foreground: #241a12;
+  --accent-red: #9b1b1b;
+  --accent-gold: #d9a83c;
+  --accent-gold-ink: #241a12;
+  --ticket-paper: #fffaf0;
+  --ticket-border: #c9a24a;
+  --ticket-ink: #241a12;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-accent-red: var(--accent-red);
+  --color-accent-gold: var(--accent-gold);
+  --color-accent-gold-ink: var(--accent-gold-ink);
+  --color-ticket-paper: var(--ticket-paper);
+  --color-ticket-ink: var(--ticket-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --background: #17110d;
+    --foreground: #f3e8d8;
+    --accent-red: #f08b7a;
+    --accent-gold: #e2b44e;
+    --accent-gold-ink: #1b1207;
+    --ticket-paper: #221911;
+    --ticket-border: #8a6a2f;
+    --ticket-ink: #f3e8d8;
   }
+}
+
+html[data-large-text="true"] {
+  font-size: 20px;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
+}
+
+.ticket-paper {
+  background-color: var(--ticket-paper);
+  color: var(--ticket-ink);
+  border: 2px dashed var(--ticket-border);
+}
+
+@keyframes number-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.number-pop {
+  animation: number-pop 320ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .number-pop {
+    animation: none;
+  }
 }
 
 @media print {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DisplayToggle } from "./display-toggle";
 import { useLanguage } from "./language-provider";
 import { LanguageToggle } from "./language-toggle";
 
@@ -9,11 +10,14 @@ export function HomeContent({ name }: { name: string }) {
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-6 py-16">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
           {name}
         </p>
-        <LanguageToggle />
+        <div className="flex items-center gap-2">
+          <DisplayToggle />
+          <LanguageToggle />
+        </div>
       </div>
       <h1 className="text-4xl font-semibold tracking-tight">
         {t("homeTagline")}

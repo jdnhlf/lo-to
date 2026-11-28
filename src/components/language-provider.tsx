@@ -17,14 +17,18 @@ import {
   type TranslationParams,
 } from "@/lib/i18n";
 
-const STORAGE_KEY = "loto:language";
+const LANGUAGE_STORAGE_KEY = "loto:language";
+const LARGE_TEXT_STORAGE_KEY = "loto:largeText";
 const listeners = new Set<() => void>();
 
-let memory: Language = "en";
+let languageMemory: Language = "en";
+let largeTextMemory = false;
 
 type LanguageContextValue = {
   language: Language;
   setLanguage: (language: Language) => void;
+  largeText: boolean;
+  setLargeText: (enabled: boolean) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
 };
 
@@ -33,18 +37,37 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const language = useSyncExternalStore(
     subscribe,
-    getSnapshot,
-    getServerSnapshot,
+    getLanguageSnapshot,
+    getLanguageServerSnapshot,
+  );
+  const largeText = useSyncExternalStore(
+    subscribe,
+    getLargeTextSnapshot,
+    getLargeTextServerSnapshot,
   );
 
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
 
+  useEffect(() => {
+    document.documentElement.dataset.largeText = largeText ? "true" : "false";
+  }, [largeText]);
+
   const setLanguage = useCallback((next: Language) => {
-    memory = next;
+    languageMemory = next;
     try {
-      window.localStorage.setItem(STORAGE_KEY, next);
+      window.localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
+    } catch {
+      // Storage can be blocked; the choice still applies to this tab.
+    }
+    for (const listener of listeners) listener();
+  }, []);
+
+  const setLargeText = useCallback((enabled: boolean) => {
+    largeTextMemory = enabled;
+    try {
+      window.localStorage.setItem(LARGE_TEXT_STORAGE_KEY, String(enabled));
     } catch {
       // Storage can be blocked; the choice still applies to this tab.
     }
@@ -58,8 +81,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ language, setLanguage, t }),
-    [language, setLanguage, t],
+    () => ({ language, setLanguage, largeText, setLargeText, t }),
+    [language, setLanguage, largeText, setLargeText, t],
   );
 
   return (
@@ -87,15 +110,28 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
-function getSnapshot(): Language {
+function getLanguageSnapshot(): Language {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY);
-    return isLanguage(stored) ? stored : memory;
+    const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
+    return isLanguage(stored) ? stored : languageMemory;
   } catch {
-    return memory;
+    return languageMemory;
   }
 }
 
-function getServerSnapshot(): Language {
+function getLanguageServerSnapshot(): Language {
   return "en";
+}
+
+function getLargeTextSnapshot(): boolean {
+  try {
+    const stored = window.localStorage.getItem(LARGE_TEXT_STORAGE_KEY);
+    return stored === null ? largeTextMemory : stored === "true";
+  } catch {
+    return largeTextMemory;
+  }
+}
+
+function getLargeTextServerSnapshot(): boolean {
+  return false;
 }

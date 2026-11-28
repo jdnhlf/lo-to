@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
+import { DisplayToggle } from "@/components/display-toggle";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -157,11 +158,14 @@ export function HostClient() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-3xl font-semibold tracking-tight">
           {t(hostState ? "hostLobbyTitle" : "hostTitle")}
         </h1>
-        <LanguageToggle />
+        <div className="flex items-center gap-2">
+          <DisplayToggle />
+          <LanguageToggle />
+        </div>
       </div>
 
       {errorKey ? (

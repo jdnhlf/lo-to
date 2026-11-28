@@ -73,8 +73,9 @@ export function HostGame({
           {t("gameCurrentNumber")}
         </p>
         <p
+          key={game.currentNumber ?? "none"}
           data-testid="current-number"
-          className="font-mono text-7xl font-semibold tracking-tight"
+          className="number-pop text-accent-red font-mono text-7xl font-semibold tracking-tight"
         >
           {game.currentNumber ?? "-"}
         </p>

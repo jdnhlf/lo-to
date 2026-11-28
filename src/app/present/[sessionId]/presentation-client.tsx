@@ -100,8 +100,9 @@ function Live({ state }: { state: PublicState }) {
             {t("gameCurrentNumber")}
           </p>
           <p
+            key={state.currentNumber ?? "none"}
             data-testid="current-number"
-            className="font-mono text-[13rem] leading-none font-semibold"
+            className="number-pop font-mono text-[13rem] leading-none font-semibold"
           >
             {state.currentNumber ?? "-"}
           </p>
