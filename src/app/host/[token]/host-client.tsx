@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { DisplayToggle } from "@/components/display-toggle";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
@@ -12,6 +12,7 @@ import { ReactionOverlay } from "@/components/reaction-overlay";
 import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
+import { archiveFinishedGame } from "@/lib/host-archive";
 import type { TranslationKey } from "@/lib/i18n";
 import { errorTranslationKey } from "@/lib/session-errors";
 import { writeHostSession, type HostSession } from "@/lib/session-storage";
@@ -21,6 +22,7 @@ import {
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredHostSession } from "@/lib/use-stored-session";
+import type { SessionState } from "../../../../shared/protocol";
 
 export function HostClient() {
   const params = useParams<{ token: string }>();
@@ -52,6 +54,29 @@ export function HostClient() {
   const state = socket.state;
   const hostState =
     state && (state.role === "host" || state.role === "cohost") ? state : null;
+
+  const finishedSession = useRef<SessionState | null>(null);
+
+  const finishedAt =
+    hostState && hostState.session.status === "finished"
+      ? (hostState.session.game.result?.finishedAt ?? null)
+      : null;
+  const finishKey =
+    hostState && finishedAt !== null
+      ? `${hostState.session.id}:${finishedAt}`
+      : null;
+
+  useEffect(() => {
+    finishedSession.current = hostState?.session ?? null;
+  }, [hostState]);
+
+  useEffect(() => {
+    const session = finishedSession.current;
+    if (!session || session.status !== "finished" || !session.game.result) {
+      return;
+    }
+    archiveFinishedGame(session);
+  }, [finishKey]);
 
   const socketError = socket.error
     ? errorTranslationKey(socket.error.code)
