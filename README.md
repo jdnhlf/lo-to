@@ -5,7 +5,8 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 ## What is here
 
 - `src/app` is the Next.js app router front end, deployed to Vercel.
-- `worker/index.ts` is the Cloudflare Worker. It routes admin and session creation to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session. Session rooms still echo messages so the wiring can be tested.
+- `worker/index.ts` is the Cloudflare Worker. It routes admin, session creation and PIN lookup to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
+- `worker/session.ts` is the session room. It initialises the session from the host token, handles join, resume, lobby roles, presence, co-host promotion and player removal in Durable Object SQLite.
 - `worker/registry.ts` holds host credentials and PINs in Durable Object SQLite. `worker/auth.ts` generates credentials and signs HMAC-SHA256 tokens.
 - `wrangler.jsonc` binds the `SessionServer` and `RegistryServer` Durable Objects, declares their SQLite migrations and turns on observability.
 - `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.
@@ -18,7 +19,7 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 3. Run `pnpm dev` and open http://localhost:3000.
 4. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
 
-A session room is at `ws://localhost:8787/parties/session-server/<room>`. Node and pnpm versions are pinned by `.node-version` and the `packageManager` field.
+A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. Connect with `?token=<token>` to resume a host, co-host or player seat, or with `?pin=<pin>` for a new player, which must then send a `join` message. A host connection creates the session on first contact. Node and pnpm versions are pinned by `.node-version` and the `packageManager` field.
 
 ## Host credentials
 
@@ -31,6 +32,8 @@ Creating a session requires an owner-issued, single-use credential. The Worker s
 - `{"action":"revoke","id":"<id>"}` revokes an unused credential. A used or already revoked credential returns 409.
 
 `POST /sessions` with `{"credential":"<token>"}` spends the credential atomically and returns `{ sessionId, pin, hostToken, hostPlayerId }`. An unknown credential returns 404, a used one 409 and a revoked one 410. The route allows cross-origin calls from the Vercel app and answers `OPTIONS` with 204.
+
+`GET /sessions?pin=<pin>` returns `{ sessionId }` while the PIN is active, so a typed PIN becomes a session room address. Any other PIN returns 404. The lookup carries the same CORS headers as creation.
 
 ## Secrets
 

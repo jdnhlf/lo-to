@@ -1,15 +1,8 @@
-import { routePartykitRequest, Server, type Connection } from "partyserver";
+import { routePartykitRequest } from "partyserver";
 import { REGISTRY_INSTANCE_NAME, RegistryServer } from "./registry";
+import { SessionServer } from "./session";
 
-export { RegistryServer };
-
-export class SessionServer extends Server<Env> {
-  static options = { hibernate: true };
-
-  onMessage(connection: Connection, message: string) {
-    connection.send(message);
-  }
-}
+export { RegistryServer, SessionServer };
 
 const REGISTRY_PATHS = new Set(["/admin/credentials", "/sessions"]);
 
