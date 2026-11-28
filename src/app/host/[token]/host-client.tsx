@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { DisplayToggle } from "@/components/display-toggle";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -192,7 +191,6 @@ export function HostClient() {
           {t(hostState ? "hostLobbyTitle" : "hostTitle")}
         </h1>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>

@@ -10,7 +10,6 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { DisplayToggle } from "@/components/display-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useLanguage } from "@/components/language-provider";
 import { TicketGrid } from "@/components/ticket-grid";
@@ -243,7 +242,6 @@ export function ClaimClient() {
           {t("claimTitle")}
         </h1>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>

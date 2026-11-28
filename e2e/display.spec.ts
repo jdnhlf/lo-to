@@ -1,35 +1,27 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
-test("toggles large text and keeps it after reload", async ({ page }) => {
+function rootFontSize(page: Page) {
+  return page.evaluate(
+    () => getComputedStyle(document.documentElement).fontSize,
+  );
+}
+
+test("uses large text by default with no toggle", async ({ page }) => {
   await page.goto("/");
 
-  const toggle = page.getByRole("button", { name: "Large text" });
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-  await toggle.click();
-  await expect(page.locator("html")).toHaveAttribute("data-large-text", "true");
-  await expect
-    .poll(() =>
-      page.evaluate(() => getComputedStyle(document.documentElement).fontSize),
-    )
-    .toBe("20px");
+  await expect(page.getByRole("button", { name: "Large text" })).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-large-text");
+  expect(await rootFontSize(page)).toBe("20px");
 
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-large-text", "true");
-  expect(
-    await page.evaluate(
-      () => getComputedStyle(document.documentElement).fontSize,
-    ),
-  ).toBe("20px");
-  await expect(
-    page.getByRole("button", { name: "Large text" }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Large text" })).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-large-text");
+  expect(await rootFontSize(page)).toBe("20px");
 });
 
 test("switches the join page to Vietnamese", async ({ page }) => {
   await page.goto("/join");
 
-  await expect(page.getByRole("button", { name: "Large text" })).toBeVisible();
   await page.getByRole("button", { name: "VI", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
 });
