@@ -5,8 +5,8 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 ## What is here
 
 - `src/app` is the Next.js app router front end, deployed to Vercel: join by PIN or link, lobby and tickets, the live game and Kinh, results and rematch, host controls, and the presentation screen.
-- Session creation uses an owner-issued, single-use credential. `worker/registry.ts` stores credential hashes and PINs in Durable Object SQLite, allocates unique six-digit PINs, releases them on close, and rate-limits PIN lookups and session creation by client IP. `worker/auth.ts` generates credentials and signs HMAC-SHA256 tokens.
-- `worker/index.ts` routes `/admin/credentials`, `/sessions` and `/internal/release-pin` to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
+- Session creation uses an owner-issued, single-use credential. `worker/registry.ts` stores credential hashes and PINs in Durable Object SQLite, allocates unique six-digit PINs, releases them on close, and rate-limits PIN lookups and session creation by client IP. It also stores admin passkeys and verifies their registration and login. `worker/auth.ts` generates credentials, signs HMAC-SHA256 tokens, and signs passkey challenges and admin sessions.
+- `worker/index.ts` routes `/admin/credentials`, the four `/admin/passkey` routes, `/sessions` and `/internal/release-pin` to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
 - `worker/session.ts` is the session room. It initialises from the host token and keeps join, resume, lobby roles, presence, co-host promotion, the ticket desk, claims, marks, draws, settings, Kinh, results and rematch in Durable Object SQLite, so a reconnect restores the seat and the game.
 - `src/app/host/[token]` creates or resumes a session from the owner credential and switches between the general, participants, tickets and settings tabs. It archives each finished game in host `localStorage`. The desk lists only unclaimed tickets and says when they are all claimed, while its counters cover every generated ticket. The host draws manually, either from the server or by entering a number called out loud, and both controls are always available. Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
 - `src/app/join` joins by PIN and resumes a stored player token. `src/app/t/[token]` joins, previews the ticket in that link and waits for a Claim tap. Players mark numbers from the ticket overview or from the enlarged ticket detail, which opens when they tap a ticket header. They see their own progress and call Kinh during play, then see the result and vote to play again. The lobby lists each player's own tickets under My tickets. The entry form also has an in-app scanner that decodes ticket and join QR codes with the device camera, and only accepts same-origin ticket and join links.
@@ -33,7 +33,7 @@ An unknown tab name renders the general tab.
 ## Local setup
 
 1. Run `pnpm install`.
-2. Copy `.dev.vars.example` to `.dev.vars` and set `ADMIN_TOKEN` and `TOKEN_SECRET`.
+2. Copy `.dev.vars.example` to `.dev.vars` and set `ADMIN_TOKEN` and `TOKEN_SECRET`. The example sets `ADMIN_ORIGIN=http://localhost:3000`.
 3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_GAME_URL=http://localhost:8787`.
 4. Run `pnpm dev` and open http://localhost:3000.
 5. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
@@ -46,11 +46,24 @@ A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. C
 
 Creating a session requires an owner-issued, single-use credential. The Worker stores only the SHA-256 hash of each token, plus its status and issued, used and revoked times.
 
-`POST /admin/credentials` requires `Authorization: Bearer <ADMIN_TOKEN>` and a JSON body with an `action`:
+`POST /admin/credentials` requires `Authorization: Bearer <ADMIN_TOKEN>` or an admin session token from a passkey login, and a JSON body with an `action`:
 
 - `{"action":"issue"}` returns the token once, with its id and timestamps.
 - `{"action":"list"}` returns every credential without tokens.
 - `{"action":"revoke","id":"<id>"}` revokes an unused credential. A used or already revoked credential returns 409.
+
+`POST /internal/release-pin` stays on `ADMIN_TOKEN` only. The `pnpm credentials` CLI also uses `ADMIN_TOKEN` and needs no passkey.
+
+### Passkeys
+
+Passkeys protect the admin credentials screen, which runs the WebAuthn ceremony on the public web origin in `ADMIN_ORIGIN`. The relying-party id is the hostname of `ADMIN_ORIGIN`, so a missing or invalid value makes every admin passkey route return 500 `server-misconfigured`. `ADMIN_TOKEN` still bootstraps the first passkey and recovers access if the passkey is lost.
+
+- `POST /admin/passkey/register/options` requires `ADMIN_TOKEN` or a valid admin session. An optional `{ "label": "Laptop" }` names the passkey, up to 40 characters. It returns `{ options, challengeToken }` with the existing credentials excluded, `residentKey` and `userVerification` set to `preferred`, and ES256 and RS256 allowed.
+- `POST /admin/passkey/register/verify` takes `{ response, challengeToken, label }` under the same auth, verifies the registration against `ADMIN_ORIGIN` and the relying-party id, stores the credential, and returns `{ token }` for a 30 minute admin session.
+- `POST /admin/passkey/login/options` is unauthenticated. It returns `{ options, challengeToken }` with the stored credentials as the allow-list, or 409 `{ "error": "no-passkeys" }` when none are registered.
+- `POST /admin/passkey/login/verify` takes `{ response, challengeToken }`, verifies the assertion, updates the counter and last-used time, and returns `{ token }`.
+
+Challenge tokens are HMAC-signed and expire after 5 minutes. Admin sessions are HMAC-signed and expire after 30 minutes, both with `TOKEN_SECRET`. Login options and login verification allow 30 requests a minute per client IP and return 429 with `Retry-After` past that. The admin routes answer `OPTIONS` with 204 and send `Access-Control-Allow-Origin` only when the request origin equals `ADMIN_ORIGIN`. The full WebAuthn ceremony runs on the admin screen and is covered there by a Playwright virtual authenticator.
 
 `POST /sessions` with `{"credential":"<token>"}` spends the credential atomically and returns `{ sessionId, pin, hostToken, hostPlayerId }`. An unknown credential returns 404, a used one 409 and a revoked one 410. The route allows cross-origin calls from the Vercel app and answers `OPTIONS` with 204. More than 60 requests a minute from one client IP return 429 with `Retry-After`.
 
@@ -58,24 +71,27 @@ Creating a session requires an owner-issued, single-use credential. The Worker s
 
 ## Security
 
-- Admin routes require `Authorization: Bearer <ADMIN_TOKEN>`.
+- Admin credential routes require `Authorization: Bearer <ADMIN_TOKEN>` or a valid 30 minute admin session from a passkey. `/internal/release-pin` requires `ADMIN_TOKEN`.
+- Passkey challenges and admin sessions are HMAC-SHA256 signed with `TOKEN_SECRET` and checked in constant time.
 - Host, co-host, player and ticket tokens are HMAC-SHA256 signed and bound to the session id.
 - A presentation connection receives only the public payload and cannot mutate the session.
-- PIN lookups and session creation are rate-limited per client IP.
+- PIN lookups, session creation, passkey login options and passkey login verification are rate-limited per client IP.
 - `ADMIN_TOKEN` and `TOKEN_SECRET` stay in Worker bindings and are never sent to the browser.
 
 ## Secrets
 
-`ADMIN_TOKEN` guards the admin endpoint. `TOKEN_SECRET` signs host, co-host, player and ticket tokens. Both are runtime secrets and never live in `wrangler.jsonc`.
+`ADMIN_TOKEN` guards the admin endpoint and bootstraps passkey registration. `TOKEN_SECRET` signs host, co-host, player and ticket tokens, plus passkey challenges and admin sessions. Both are runtime secrets and never live in `wrangler.jsonc`.
 
-For local development, `.dev.vars` supplies them to `wrangler dev`. For the deployed Worker, set each one with:
+`ADMIN_ORIGIN` is a Worker var declared in `wrangler.jsonc` and defaults to `https://jdnhlf-lo-to.vercel.app`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`.
+
+For local development, `.dev.vars` supplies the secrets to `wrangler dev`. For the deployed Worker, set each secret with:
 
 ```sh
 pnpm worker:secret ADMIN_TOKEN
 pnpm worker:secret TOKEN_SECRET
 ```
 
-The CLI reads `LO_TO_WORKER_URL` (default `http://localhost:8787`), `ADMIN_TOKEN` and `LO_TO_APP_URL` (default `http://localhost:3000`):
+The CLI reads `LO_TO_WORKER_URL` (default `http://localhost:8787`), `ADMIN_TOKEN` and `LO_TO_APP_URL` (default `http://localhost:3000`). It authenticates with `ADMIN_TOKEN`, so passkeys are not needed:
 
 ```sh
 pnpm credentials issue
