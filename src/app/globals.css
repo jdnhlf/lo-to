@@ -62,7 +62,7 @@
   }
 }
 
-html[data-large-text="true"] {
+html {
   font-size: 20px;
 }
 

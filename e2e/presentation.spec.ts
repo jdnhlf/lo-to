@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -16,14 +16,15 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
 }) => {
   const pin = await createHost(page, request);
 
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  expect(href).toBeTruthy();
+
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
   const ticketCode = await page.getByTestId("ticket-code").textContent();
   expect(ticketCode).toBeTruthy();
-
-  const href = await page.getByTestId("presentation-link").getAttribute("href");
-  expect(href).toBeTruthy();
 
   const presentationContext = await browser.newContext();
   const presentation = await presentationContext.newPage();
@@ -49,6 +50,7 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
       "1 joined",
     );
 
+    await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,

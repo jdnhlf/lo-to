@@ -5,7 +5,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
-import { claimFromLink, createHost } from "./host-session";
+import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -22,6 +22,7 @@ async function claimedTicket(
 ) {
   const pin = await createHost(host, request);
 
+  await openHostTab(host, "tickets");
   await host.getByLabel("How many tickets").fill("1");
   await host.getByRole("button", { name: "Generate" }).click();
   await expect(host.getByTestId("ticket-row")).toHaveCount(1);
@@ -40,6 +41,7 @@ async function claimedTicket(
   const numbers = await claimed.getByTestId("ticket-number").allTextContents();
   expect(numbers).toHaveLength(20);
 
+  await openHostTab(host, "general");
   await host.getByRole("button", { name: "Start game" }).click();
   await expect(host.getByRole("button", { name: "Start game" })).toHaveCount(0);
 

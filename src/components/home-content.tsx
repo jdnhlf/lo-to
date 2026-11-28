@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { DisplayToggle } from "./display-toggle";
 import { useLanguage } from "./language-provider";
 import { LanguageToggle } from "./language-toggle";
 
@@ -15,7 +14,6 @@ export function HomeContent({ name }: { name: string }) {
           {name}
         </p>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>

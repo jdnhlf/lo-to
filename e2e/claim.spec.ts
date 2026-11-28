@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 test("claims the ticket in a link and lists it in the lobby", async ({
   page,
@@ -7,6 +7,7 @@ test("claims the ticket in a link and lists it in the lobby", async ({
   browser,
 }) => {
   const pin = await createHost(page, request);
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("2");
   await page.getByRole("button", { name: "Generate" }).click();
 
@@ -61,6 +62,7 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
   browser,
 }) => {
   await createHost(page, request);
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("2");
   await page.getByRole("button", { name: "Generate" }).click();
 

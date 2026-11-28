@@ -5,7 +5,7 @@ import {
   type BrowserContext,
   type Page,
 } from "@playwright/test";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 async function joinPlayer(page: Page, pin: string, nickname: string) {
   await page.goto(`/join?pin=${pin}`);
@@ -29,6 +29,8 @@ test("creates a session from an owner credential and shows the host lobby", asyn
 
   expect(pin).toMatch(/^\d{6}$/);
   await expect(page.getByTestId("pin-display")).toHaveText(pin);
+
+  await openHostTab(page, "participants");
   await expect(page.getByTestId("lobby")).toContainText("Host");
   await expect(page.getByTestId("lobby")).toContainText("Connected");
 });
@@ -39,6 +41,8 @@ test("shows two players from separate contexts on the host page", async ({
   browser,
 }) => {
   const pin = await createHost(page, request);
+
+  await openHostTab(page, "participants");
 
   const first = await newPlayerPage(browser);
   const second = await newPlayerPage(browser);
@@ -123,6 +127,7 @@ test("keeps a player's nickname and seat after reload", async ({
       player.page.getByTestId("player-row").filter({ hasText: "Mai" }).first(),
     ).toHaveAttribute("data-player-id", playerId ?? "");
 
+    await openHostTab(page, "participants");
     await expect(page.getByTestId("player-row")).toHaveCount(2);
   } finally {
     await player.context.close();
