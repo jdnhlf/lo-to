@@ -75,6 +75,8 @@ jobs:
   e2e:
     name: End-to-end tests
     runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_GAME_URL: http://127.0.0.1:8787
     steps:
       - uses: actions/checkout@v7
 
@@ -213,6 +215,7 @@ jobs:
           : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
 
           export NEXT_PUBLIC_APP_NAME="${GITHUB_REPOSITORY#*/}"
+          export NEXT_PUBLIC_GAME_URL="https://jdnhlf-lo-to.jd-2ed.workers.dev"
           vercel build --prod --token "$VERCEL_TOKEN"
 
       - name: Deploy

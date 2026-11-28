@@ -8,6 +8,9 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 - `worker/index.ts` is the Cloudflare Worker. It routes admin, session creation and PIN lookup to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
 - `worker/session.ts` is the session room. It initialises the session from the host token, handles join, resume, lobby roles, presence, co-host promotion and player removal in Durable Object SQLite.
 - `worker/registry.ts` holds host credentials and PINs in Durable Object SQLite. `worker/auth.ts` generates credentials and signs HMAC-SHA256 tokens.
+- `src/app/join` joins by PIN and resumes a stored player token. `src/app/host/[token]` creates or resumes a session from the owner credential and shows the host lobby.
+- `src/lib/i18n.ts` holds the English and Vietnamese dictionaries. `src/components/language-provider.tsx` stores the device language under `loto:language`.
+- `src/lib/use-session-socket.ts` connects to a session room and exposes the latest role state, errors and close code. It does not reconnect automatically.
 - `wrangler.jsonc` binds the `SessionServer` and `RegistryServer` Durable Objects, declares their SQLite migrations and turns on observability.
 - `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.
 - `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
@@ -16,8 +19,11 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 
 1. Run `pnpm install`.
 2. Copy `.dev.vars.example` to `.dev.vars` and set `ADMIN_TOKEN` and `TOKEN_SECRET`.
-3. Run `pnpm dev` and open http://localhost:3000.
-4. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
+3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_GAME_URL=http://localhost:8787`.
+4. Run `pnpm dev` and open http://localhost:3000.
+5. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
+
+Production builds set `NEXT_PUBLIC_GAME_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev` in the Vercel build step.
 
 A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. Connect with `?token=<token>` to resume a host, co-host or player seat, or with `?pin=<pin>` for a new player, which must then send a `join` message. A host connection creates the session on first contact. Node and pnpm versions are pinned by `.node-version` and the `packageManager` field.
 
@@ -71,6 +77,7 @@ LO_TO_WORKER_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev ADMIN_TOKEN=... pnpm cr
 - `pnpm worker:typecheck`
 - `pnpm build`, then `pnpm test:e2e`
 - `pnpm worker:dev`
+- `pnpm worker:e2e`
 - `pnpm worker:deploy`
 - `pnpm worker:secret <name>`
 - `pnpm credentials <issue|list|revoke <id>>`

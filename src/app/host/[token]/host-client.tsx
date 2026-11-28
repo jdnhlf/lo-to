@@ -1,0 +1,286 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import {
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
+import { LanguageToggle } from "@/components/language-toggle";
+import { LobbyList } from "@/components/lobby-list";
+import { useLanguage } from "@/components/language-provider";
+import { gameHttpUrl } from "@/lib/game-url";
+import type { TranslationKey } from "@/lib/i18n";
+import { errorTranslationKey } from "@/lib/session-errors";
+import { writeHostSession, type HostSession } from "@/lib/session-storage";
+import {
+  useSessionSocket,
+  type SessionConnection,
+} from "@/lib/use-session-socket";
+import { useStoredHostSession } from "@/lib/use-stored-session";
+
+const subscribeToOrigin = () => () => {};
+
+export function HostClient() {
+  const params = useParams<{ token: string }>();
+  const credential = params.token ?? "";
+  const { t } = useLanguage();
+  const origin = useOrigin();
+  const storedSession = useStoredHostSession(credential);
+
+  const [localConnection, setLocalConnection] =
+    useState<SessionConnection | null>(null);
+  const [name, setName] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState<TranslationKey | null>(null);
+  const [terminal, setTerminal] = useState<TranslationKey | null>(null);
+  const attempts = useRef(0);
+
+  const resumeConnection = useMemo<SessionConnection | null>(() => {
+    if (!storedSession) return null;
+    return {
+      sessionId: storedSession.sessionId,
+      query: `token=${encodeURIComponent(storedSession.hostToken)}`,
+      attempt: 0,
+    };
+  }, [storedSession]);
+
+  const connection = localConnection ?? resumeConnection;
+  const socket = useSessionSocket(connection);
+
+  const state = socket.state;
+  const hostState =
+    state && (state.role === "host" || state.role === "cohost") ? state : null;
+
+  const socketError = socket.error
+    ? errorTranslationKey(socket.error.code)
+    : null;
+  const closeError =
+    socket.closeCode === 4001
+      ? "hostSessionExpired"
+      : socket.closeCode === 4002
+        ? "errorSessionNotReady"
+        : socket.closeCode !== null
+          ? "errorNetwork"
+          : null;
+  const errorKey =
+    terminal ??
+    formError ??
+    socketError ??
+    closeError ??
+    (state && !hostState ? "hostStateError" : null);
+
+  async function handleCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const nickname = name.trim();
+    setFormError(null);
+    setTerminal(null);
+
+    if (!nickname || nickname.length > 20) {
+      setFormError("errorNicknameInvalid");
+      return;
+    }
+    if (!credential) {
+      setTerminal("hostCredentialInvalid");
+      return;
+    }
+
+    setSubmitting(true);
+
+    try {
+      const response = await fetch(`${gameHttpUrl()}/sessions`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ credential }),
+      });
+
+      if (response.status === 409) {
+        setTerminal("hostCredentialUsed");
+        return;
+      }
+      if (response.status === 410) {
+        setTerminal("hostCredentialRevoked");
+        return;
+      }
+      if (response.status === 404) {
+        setTerminal("hostCredentialInvalid");
+        return;
+      }
+      if (!response.ok) {
+        setFormError("errorNetwork");
+        return;
+      }
+
+      const body = (await response.json()) as {
+        sessionId?: unknown;
+        pin?: unknown;
+        hostToken?: unknown;
+        hostPlayerId?: unknown;
+      };
+      if (
+        typeof body.sessionId !== "string" ||
+        typeof body.pin !== "string" ||
+        typeof body.hostToken !== "string" ||
+        typeof body.hostPlayerId !== "string"
+      ) {
+        setFormError("errorNetwork");
+        return;
+      }
+
+      const stored: HostSession = {
+        credential,
+        sessionId: body.sessionId,
+        pin: body.pin,
+        hostToken: body.hostToken,
+        hostPlayerId: body.hostPlayerId,
+        nickname,
+      };
+      writeHostSession(stored);
+
+      attempts.current += 1;
+      setLocalConnection({
+        sessionId: stored.sessionId,
+        query:
+          `token=${encodeURIComponent(stored.hostToken)}` +
+          `&nickname=${encodeURIComponent(nickname)}`,
+        attempt: attempts.current,
+      });
+    } catch {
+      setFormError("errorNetwork");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const pin = hostState?.session.pin ?? storedSession?.pin ?? null;
+  const joinLink = pin ? `${origin}/join?pin=${pin}` : "";
+
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-semibold tracking-tight">
+          {t(hostState ? "hostLobbyTitle" : "hostTitle")}
+        </h1>
+        <LanguageToggle />
+      </div>
+
+      {errorKey ? (
+        <p
+          data-testid="error-message"
+          role="alert"
+          className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+        >
+          {t(errorKey)}
+        </p>
+      ) : null}
+
+      {terminal ? (
+        <Link href="/join" className="text-sm underline">
+          {t("hostJoinLinkText")}
+        </Link>
+      ) : hostState && pin ? (
+        <section className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+                {t("hostPinLabel")}
+              </p>
+              <p
+                data-testid="pin-display"
+                className="font-mono text-4xl tracking-widest"
+              >
+                {pin}
+              </p>
+            </div>
+            <div className="min-w-0 text-sm">
+              <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+                {t("hostJoinLinkLabel")}
+              </p>
+              <a href={joinLink} className="break-all underline">
+                {joinLink}
+              </a>
+            </div>
+          </div>
+
+          <h2 className="text-lg font-medium">{t("hostLobbyTitle")}</h2>
+          <LobbyList
+            players={hostState.session.players}
+            emptyLabel={t("hostWaiting")}
+            renderActions={(player) =>
+              player.role === "host" ? null : (
+                <>
+                  {player.role !== "cohost" ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        socket.send({
+                          type: "appoint-cohost",
+                          playerId: player.id,
+                        })
+                      }
+                      className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium dark:border-zinc-700"
+                    >
+                      {t("hostMakeCohost")}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      socket.send({
+                        type: "remove-player",
+                        playerId: player.id,
+                      })
+                    }
+                    className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-700 dark:border-red-800 dark:text-red-300"
+                  >
+                    {t("hostRemove")}
+                  </button>
+                </>
+              )
+            }
+          />
+        </section>
+      ) : connection && !errorKey ? (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {t("connecting")}
+        </p>
+      ) : (
+        <form onSubmit={handleCreate} className="flex flex-col gap-4">
+          <label htmlFor="host-name" className="flex flex-col gap-1 text-sm">
+            <span className="font-medium">{t("hostNameLabel")}</span>
+            <input
+              id="host-name"
+              name="nickname"
+              autoComplete="nickname"
+              maxLength={20}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t("hostNamePlaceholder")}
+              className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={submitting}
+            className="rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t(submitting ? "hostCreating" : "hostCreateButton")}
+          </button>
+        </form>
+      )}
+    </main>
+  );
+}
+
+function useOrigin(): string {
+  return useSyncExternalStore(
+    subscribeToOrigin,
+    () => window.location.origin,
+    () => "",
+  );
+}
