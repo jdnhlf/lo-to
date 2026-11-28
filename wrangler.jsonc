@@ -1,0 +1,23 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jdnhlf-lo-to",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-28",
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "SessionServer",
+        "class_name": "SessionServer",
+      },
+    ],
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["SessionServer"],
+    },
+  ],
+  "observability": {
+    "enabled": true,
+  },
+}

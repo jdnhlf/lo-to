@@ -1,47 +1,12 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-function storedCount(page: Page) {
-  return page.locator('[aria-live="polite"]');
-}
+test("home renders the game", async ({ page }) => {
+  const response = await page.goto("/");
 
-async function addOne(page: Page, times: number) {
-  const button = page.getByRole("button", { name: "Add one" });
-  for (let index = 0; index < times; index += 1) {
-    await button.click();
-  }
-}
-
-test("loads the counter from storage and increments it", async ({ page }) => {
-  await page.goto("/");
-
-  const count = storedCount(page);
-  await expect(count).toHaveText(/^\d+$/);
-  await addOne(page, 2);
-  await expect(count).toHaveText("2");
-});
-
-test("keeps the count after reload", async ({ page }) => {
-  await page.goto("/");
-  await expect(storedCount(page)).toHaveText(/^\d+$/);
-
-  await addOne(page, 2);
-  const count = storedCount(page);
-  await expect(count).toHaveText("2");
-  await expect(page.getByRole("status")).toHaveText("Saved");
-
-  await page.reload();
-  await expect(count).toHaveText("2");
-});
-
-test("downloads the counter as JSON", async ({ page }) => {
-  await page.goto("/");
-  await expect(storedCount(page)).toHaveText(/^\d+$/);
-
-  const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export JSON" }).click();
-  const download = await downloadPromise;
-
-  expect(download.suggestedFilename()).toMatch(/\.json$/);
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Vietnamese fairground bingo, played live with friends",
+  );
 });
 
 test("serves an installable manifest", async ({ request }) => {

@@ -1,4 +1,4 @@
-const FALLBACK = "template-web-local";
+const FALLBACK = "lo-to";
 
 export function appName() {
   const explicit = process.env.NEXT_PUBLIC_APP_NAME?.trim();

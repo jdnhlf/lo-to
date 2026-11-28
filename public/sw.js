@@ -1,4 +1,4 @@
-const CACHE_PREFIX = "template-web-local-shell";
+const CACHE_PREFIX = "lo-to-shell";
 const CACHE_NAME = `${CACHE_PREFIX}-v1`;
 const SHELL = "/";
 const PRECACHE = [
