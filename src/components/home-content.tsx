@@ -38,6 +38,14 @@ export function HomeContent({ name }: { name: string }) {
         </div>
         <p className="text-foreground/65 text-sm">{t("homeHostNote")}</p>
       </section>
+      <footer className="flex justify-end">
+        <Link
+          href="/admin"
+          className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
+        >
+          Admin
+        </Link>
+      </footer>
     </main>
   );
 }
