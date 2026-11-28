@@ -33,3 +33,17 @@ export async function createHost(
 
   return (await pin.textContent()) ?? "";
 }
+
+export async function setDrawMode(
+  page: Page,
+  mode: "game" | "physical",
+): Promise<void> {
+  await page.getByTestId("settings-draw-mode").selectOption(mode);
+  await page.getByTestId("settings-save").click();
+
+  if (mode === "physical") {
+    await expect(page.getByLabel("Physical number")).toBeVisible();
+  } else {
+    await expect(page.getByRole("button", { name: "Draw" })).toBeVisible();
+  }
+}

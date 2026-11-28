@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useRef, useState, type FormEvent } from "react";
 import { HostGame } from "@/components/host-game";
+import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { TicketDesk } from "@/components/ticket-desk";
@@ -256,6 +257,9 @@ export function HostClient() {
               status={hostState.session.status}
               game={hostState.session.game}
               rangeTop={hostState.session.settings.rangeTop}
+              drawMode={hostState.session.settings.drawMode}
+              autoDraw={hostState.session.settings.autoDraw}
+              pace={hostState.session.settings.pace}
               send={socket.send}
             />
           )}
@@ -264,6 +268,11 @@ export function HostClient() {
             desk={hostState.desk}
             send={socket.send}
             readOnly={hostState.session.status !== "lobby"}
+          />
+          <HostSettings
+            settings={hostState.session.settings}
+            status={hostState.session.status}
+            send={socket.send}
           />
         </section>
       ) : connection && !errorKey ? (
