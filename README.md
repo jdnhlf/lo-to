@@ -6,7 +6,7 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 
 - `src/app` is the Next.js app router front end, deployed to Vercel.
 - `worker/index.ts` is the Cloudflare Worker. It routes admin, session creation and PIN lookup to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
-- `worker/session.ts` is the session room. It initialises the session from the host token, handles join, resume, lobby roles, presence, co-host promotion and player removal in Durable Object SQLite, and holds the ticket table, desk counts and claims.
+- `worker/session.ts` is the session room. It initialises the session from the host token, handles join, resume, lobby roles, presence, co-host promotion and player removal in Durable Object SQLite, and holds the ticket table, desk counts and claims. A refused claim answers `claim-rejected` with a reason, the owner's nickname and the unclaimed tickets, and each player's state carries their own tickets.
 - `worker/registry.ts` holds host credentials and PINs in Durable Object SQLite. `worker/auth.ts` generates credentials and signs HMAC-SHA256 tokens.
 - `src/app/join` joins by PIN and resumes a stored player token. `src/app/host/[token]` creates or resumes a session from the owner credential, shows the host lobby and the ticket desk with the batch generator, live counts, ticket QR view and revoke.
 - `src/lib/i18n.ts` holds the English and Vietnamese dictionaries. `src/components/language-provider.tsx` stores the device language under `loto:language`.

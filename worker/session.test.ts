@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import type { RoleState, ServerMessage } from "../shared/protocol";
+import { ticketStatus } from "../shared/game/rules";
 import { verifyTicketToken, verifyToken } from "./auth";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
@@ -106,6 +107,15 @@ async function claimTicket(
   const state = client.next("state");
   client.send({ type: "claim-ticket", ...message });
   return playerStateOf((await state).state);
+}
+
+async function claimRejected(
+  client: TestClient,
+  message: { ticketId?: string; token?: string; code?: string },
+) {
+  const rejected = client.next("claim-rejected");
+  client.send({ type: "claim-ticket", ...message });
+  return rejected;
 }
 
 describe("SessionServer connection", () => {
@@ -523,9 +533,11 @@ describe("ticket desk", () => {
     });
 
     const { client } = await joinPlayer(session, "Mai");
-    client.send({ type: "claim-ticket", ticketId: ticket.id });
-    await expect(client.next("error")).resolves.toMatchObject({
-      code: "ticket-revoked",
+    await expect(
+      claimRejected(client, { ticketId: ticket.id }),
+    ).resolves.toMatchObject({
+      reason: "revoked",
+      ownerNickname: null,
     });
   });
 
@@ -561,9 +573,11 @@ describe("ticket desk", () => {
     ).toBe(1);
 
     const { client: tuan } = await joinPlayer(session, "Tuan");
-    tuan.send({ type: "claim-ticket", ticketId: ticket.id });
-    await expect(tuan.next("error")).resolves.toMatchObject({
-      code: "ticket-claimed",
+    await expect(
+      claimRejected(tuan, { ticketId: ticket.id }),
+    ).resolves.toMatchObject({
+      reason: "claimed",
+      ownerNickname: "Mai",
     });
   });
 
@@ -690,6 +704,130 @@ describe("ticket desk", () => {
     expect(state.desk.generated).toBe(
       state.desk.claimed + state.desk.unclaimed + state.desk.revoked,
     );
+  });
+});
+
+describe("claiming", () => {
+  it("shows a claimed ticket in the claimant's state only", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+    const ticket = generated.session.tickets[0];
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    const claimed = await claimTicket(mai, { ticketId: ticket.id });
+    expect(claimed.tickets).toEqual([
+      {
+        id: ticket.id,
+        code: ticket.code,
+        rows: ticket.rows,
+        marks: [],
+        status: ticketStatus(ticket.rows, []),
+      },
+    ]);
+    expect(claimed.tickets[0].status.completedRows).toEqual([]);
+    expect(claimed.tickets[0].status.oneAwayRows).toEqual([]);
+
+    const { joined: tuan } = await joinPlayer(session, "Tuan");
+    expect(playerStateOf(tuan.state).tickets).toEqual([]);
+  });
+
+  it("names the owner and lists the still-unclaimed tickets on a second claim", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+    const ticket = generated.session.tickets[0];
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(mai, { ticketId: ticket.id });
+    await host.next("state");
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+
+    await expect(claimRejected(tuan, { ticketId: ticket.id })).resolves.toEqual(
+      {
+        type: "claim-rejected",
+        reason: "claimed",
+        ownerNickname: "Mai",
+        unclaimed: generated.session.tickets.slice(1).map((entry) => ({
+          id: entry.id,
+          code: entry.code,
+          rows: entry.rows,
+        })),
+      },
+    );
+  });
+
+  it("answers a claim with no resolvable ticket as not-found", async () => {
+    const { session, host } = await startSession();
+    await generateTickets(host, 1);
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    await expect(claimRejected(client, {})).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "not-found",
+      ownerNickname: null,
+      unclaimed: [],
+    });
+    await expect(
+      claimRejected(client, { ticketId: "missing-ticket" }),
+    ).resolves.toMatchObject({ reason: "not-found" });
+  });
+
+  it("explains the per-player limit", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+
+    await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) => {
+        state.storage.sql.exec("UPDATE session SET max_tickets_per_player = 1");
+      },
+    );
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(client, { ticketId: generated.session.tickets[0].id });
+    await host.next("state");
+
+    await expect(
+      claimRejected(client, { ticketId: generated.session.tickets[1].id }),
+    ).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "limit",
+      ownerNickname: null,
+      unclaimed: [],
+    });
+  });
+
+  it("closes claiming once the session is playing", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) => {
+        state.storage.sql.exec("UPDATE session SET status = 'playing'");
+      },
+    );
+
+    await expect(
+      claimRejected(client, {
+        ticketId: generated.session.tickets[0].id,
+      }),
+    ).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "closed",
+      ownerNickname: null,
+      unclaimed: [],
+    });
   });
 });
 
