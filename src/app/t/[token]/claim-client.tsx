@@ -10,9 +10,9 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { DisplayToggle } from "@/components/display-toggle";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useLanguage } from "@/components/language-provider";
+import { ReconnectNotice } from "@/components/reconnect-notice";
 import { TicketGrid } from "@/components/ticket-grid";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
@@ -125,6 +125,10 @@ export function ClaimClient() {
   }, [ownTicket]);
 
   useEffect(() => {
+    if (socket.reconnecting) queueMicrotask(() => setClaiming(false));
+  }, [socket.reconnecting]);
+
+  useEffect(() => {
     if (!player || !socket.token) return;
 
     const stored = readPlayerSession(player.pin);
@@ -209,6 +213,7 @@ export function ClaimClient() {
   }
 
   function handleClaim() {
+    if (socket.reconnecting) return;
     setClaiming(true);
     send({ type: "claim-ticket", token });
   }
@@ -243,10 +248,11 @@ export function ClaimClient() {
           {t("claimTitle")}
         </h1>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>
+
+      <ReconnectNotice reconnecting={socket.reconnecting} />
 
       {errorKey ? (
         <p
@@ -299,7 +305,7 @@ export function ClaimClient() {
             type="button"
             data-testid="claim-button"
             onClick={handleClaim}
-            disabled={claimPending}
+            disabled={claimPending || socket.reconnecting}
             className="min-h-14 rounded-lg bg-zinc-900 px-5 py-4 text-lg font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
           >
             {t("claimButton")}

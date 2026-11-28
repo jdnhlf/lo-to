@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { DisplayToggle } from "@/components/display-toggle";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { ReactionOverlay } from "@/components/reaction-overlay";
+import { ReconnectNotice } from "@/components/reconnect-notice";
 import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
@@ -216,10 +216,11 @@ export function HostClient() {
           {t(hostState ? "hostLobbyTitle" : "hostTitle")}
         </h1>
         <div className="flex items-center gap-2">
-          <DisplayToggle />
           <LanguageToggle />
         </div>
       </div>
+
+      <ReconnectNotice reconnecting={socket.reconnecting} />
 
       {errorKey ? (
         <p
