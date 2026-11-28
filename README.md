@@ -5,18 +5,53 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 ## What is here
 
 - `src/app` is the Next.js app router front end, deployed to Vercel.
-- `worker/index.ts` is the Cloudflare Worker. One PartyServer Durable Object per session; for now it echoes WebSocket messages so the wiring can be tested.
-- `wrangler.jsonc` binds the `SessionServer` Durable Object, declares its SQLite migration and turns on observability.
+- `worker/index.ts` is the Cloudflare Worker. It routes admin and session creation to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session. Session rooms still echo messages so the wiring can be tested.
+- `worker/registry.ts` holds host credentials and PINs in Durable Object SQLite. `worker/auth.ts` generates credentials and signs HMAC-SHA256 tokens.
+- `wrangler.jsonc` binds the `SessionServer` and `RegistryServer` Durable Objects, declares their SQLite migrations and turns on observability.
 - `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.
 - `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
 
 ## Local setup
 
 1. Run `pnpm install`.
-2. Run `pnpm dev` and open http://localhost:3000.
-3. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
+2. Copy `.dev.vars.example` to `.dev.vars` and set `ADMIN_TOKEN` and `TOKEN_SECRET`.
+3. Run `pnpm dev` and open http://localhost:3000.
+4. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
 
 A session room is at `ws://localhost:8787/parties/session-server/<room>`. Node and pnpm versions are pinned by `.node-version` and the `packageManager` field.
+
+## Host credentials
+
+Creating a session requires an owner-issued, single-use credential. The Worker stores only the SHA-256 hash of each token, plus its status and issued, used and revoked times.
+
+`POST /admin/credentials` requires `Authorization: Bearer <ADMIN_TOKEN>` and a JSON body with an `action`:
+
+- `{"action":"issue"}` returns the token once, with its id and timestamps.
+- `{"action":"list"}` returns every credential without tokens.
+- `{"action":"revoke","id":"<id>"}` revokes an unused credential. A used or already revoked credential returns 409.
+
+`POST /sessions` with `{"credential":"<token>"}` spends the credential atomically and returns `{ sessionId, pin, hostToken, hostPlayerId }`. An unknown credential returns 404, a used one 409 and a revoked one 410. The route allows cross-origin calls from the Vercel app and answers `OPTIONS` with 204.
+
+## Secrets
+
+`ADMIN_TOKEN` guards the admin endpoint. `TOKEN_SECRET` signs host, co-host and player tokens. Both are runtime secrets and never live in `wrangler.jsonc`.
+
+For local development, `.dev.vars` supplies them to `wrangler dev`. For the deployed Worker, set each one with:
+
+```sh
+pnpm worker:secret ADMIN_TOKEN
+pnpm worker:secret TOKEN_SECRET
+```
+
+The CLI reads `LO_TO_WORKER_URL` (default `http://localhost:8787`), `ADMIN_TOKEN` and `LO_TO_APP_URL` (default `http://localhost:3000`):
+
+```sh
+pnpm credentials issue
+pnpm credentials list
+pnpm credentials revoke <id>
+```
+
+`issue` prints the token and the host link at `LO_TO_APP_URL/host/<token>`.
 
 ## Commands
 
@@ -28,6 +63,8 @@ A session room is at `ws://localhost:8787/parties/session-server/<room>`. Node a
 - `pnpm build`, then `pnpm test:e2e`
 - `pnpm worker:dev`
 - `pnpm worker:deploy`
+- `pnpm worker:secret <name>`
+- `pnpm credentials <issue|list|revoke <id>>`
 
 ## Deploy
 

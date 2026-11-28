@@ -9,12 +9,20 @@
         "name": "SessionServer",
         "class_name": "SessionServer",
       },
+      {
+        "name": "RegistryServer",
+        "class_name": "RegistryServer",
+      },
     ],
   },
   "migrations": [
     {
       "tag": "v1",
       "new_sqlite_classes": ["SessionServer"],
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": ["RegistryServer"],
     },
   ],
   "observability": {
