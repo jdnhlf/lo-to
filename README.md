@@ -91,7 +91,7 @@ Challenge tokens are HMAC-signed and expire after 5 minutes. Admin sessions are 
 
 `ADMIN_TOKEN` guards the admin endpoint and bootstraps passkey registration. `TOKEN_SECRET` signs host, co-host, player and ticket tokens, plus passkey challenges and admin sessions. Both are runtime secrets and never live in `wrangler.jsonc`.
 
-`ADMIN_ORIGIN` is a Worker var declared in `wrangler.jsonc` and defaults to `https://jdnhlf-lo-to.vercel.app`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`.
+`ADMIN_ORIGIN` is a Worker var declared in `wrangler.jsonc` and defaults to `https://jdnhlf-lo-to.vercel.app`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`. Use a hostname rather than an IP address, because browsers reject an IP address as a WebAuthn relying-party id.
 
 For local development, `.dev.vars` supplies the secrets to `wrangler dev`. For the deployed Worker, set each secret with:
 
