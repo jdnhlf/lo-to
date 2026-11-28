@@ -16,9 +16,11 @@ import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
 import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
+import { QrScanner } from "@/components/qr-scanner";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
+import { readScanTarget } from "@/lib/scan-target";
 import { errorTranslationKey } from "@/lib/session-errors";
 import {
   clearPlayerSession,
@@ -54,6 +56,7 @@ export function JoinClient() {
   const [joining, setJoining] = useState(false);
   const [submitError, setSubmitError] = useState<TranslationKey | null>(null);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
+  const [scanning, setScanning] = useState(false);
 
   const lastNickname = useRef("");
   const lastPin = useRef<string | null>(null);
@@ -181,6 +184,18 @@ export function JoinClient() {
     });
     router.push(`/host/${credential}`);
   }, [router, socket.hostToken]);
+
+  function handleScan(value: string) {
+    const target = readScanTarget(value, window.location.origin);
+    if (!target) return;
+
+    setScanning(false);
+    if (target.kind === "ticket") {
+      router.push(target.path);
+      return;
+    }
+    router.push(`/join?pin=${target.pin}`);
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -317,6 +332,15 @@ export function JoinClient() {
         </p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <button
+            type="button"
+            data-testid="scan-qr-button"
+            onClick={() => setScanning(true)}
+            className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+          >
+            {t("scanButton")}
+          </button>
+
           <label htmlFor="join-pin" className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{t("pinLabel")}</span>
             <input
@@ -360,6 +384,10 @@ export function JoinClient() {
           </button>
         </form>
       )}
+
+      {scanning ? (
+        <QrScanner onResult={handleScan} onClose={() => setScanning(false)} />
+      ) : null}
     </main>
   );
 }
