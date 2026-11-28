@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { claimFromLink, createHost } from "./host-session";
+import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -16,6 +16,10 @@ test("a reaction floats on every screen and presence follows the player", async 
 }) => {
   const pin = await createHost(page, request);
 
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  expect(href).toBeTruthy();
+
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
@@ -23,9 +27,6 @@ test("a reaction floats on every screen and presence follows the player", async 
     .getByTestId("ticket-row")
     .getAttribute("data-ticket-token");
   expect(ticketToken).toBeTruthy();
-
-  const href = await page.getByTestId("presentation-link").getAttribute("href");
-  expect(href).toBeTruthy();
 
   const playerContext = await browser.newContext();
   const presentationContext = await browser.newContext();
@@ -39,6 +40,7 @@ test("a reaction floats on every screen and presence follows the player", async 
     await presentation.goto(href ?? "");
     await expect(presentation.getByTestId("presentation")).toBeVisible();
 
+    await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,
@@ -90,6 +92,7 @@ test("a reaction floats on every screen and presence follows the player", async 
     await playerContext.close();
     playerClosed = true;
 
+    await openHostTab(page, "participants");
     const row = page.getByTestId("player-row").filter({ hasText: "Mai" });
     await expect(row).toContainText("Away");
   } finally {

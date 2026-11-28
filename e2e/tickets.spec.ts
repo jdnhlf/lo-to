@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 test("generates, lists, revokes and prints tickets", async ({
   page,
@@ -12,6 +12,7 @@ test("generates, lists, revokes and prints tickets", async ({
   });
 
   await createHost(page, request);
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("3");
   await page.getByRole("button", { name: "Generate" }).click();
 

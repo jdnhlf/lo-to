@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 test("draws from the server, records a physical draw, draws again, pauses and resumes", async ({
   page,
@@ -7,17 +7,22 @@ test("draws from the server, records a physical draw, draws again, pauses and re
 }) => {
   await createHost(page, request);
 
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
 
+  await openHostTab(page, "general");
   await page.getByRole("button", { name: "Start game" }).click();
 
   await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(0);
+
+  await openHostTab(page, "tickets");
   await expect(page.getByLabel("How many tickets")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
 
+  await openHostTab(page, "general");
   await expect(page.getByTestId("current-number")).toHaveText("-");
   await expect(page.getByTestId("drawn-count")).toHaveText("0 drawn");
 

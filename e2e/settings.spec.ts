@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 test("saves every host setting and keeps them after a reload", async ({
   page,
@@ -7,6 +7,7 @@ test("saves every host setting and keeps them after a reload", async ({
 }) => {
   await createHost(page, request);
 
+  await openHostTab(page, "settings");
   await page.getByTestId("settings-name").fill("Saturday night");
   await page.getByTestId("settings-range").fill("60");
   await page.getByTestId("settings-max-tickets").fill("4");
@@ -24,10 +25,14 @@ test("saves every host setting and keeps them after a reload", async ({
   await expect(page.getByTestId("settings-penalty-draws")).toHaveValue("5");
   await expect(page.getByTestId("settings-cohost-play")).toBeChecked();
 
+  await openHostTab(page, "general");
   await page.getByRole("button", { name: "Start game" }).click();
   await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(0);
 
+  await openHostTab(page, "settings");
   await expect(page.getByTestId("settings-draw-mode")).toHaveCount(0);
+
+  await openHostTab(page, "general");
   await expect(
     page.getByRole("button", { name: "Draw", exact: true }),
   ).toBeVisible();

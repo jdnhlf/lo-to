@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { claimFromLink, createHost } from "./host-session";
+import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 test("reconnects the player and host after the network drops", async ({
   page,
@@ -9,6 +9,7 @@ test("reconnects the player and host after the network drops", async ({
   const pin = await createHost(page, request);
   const hostContext = page.context();
 
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
 
@@ -23,6 +24,7 @@ test("reconnects the player and host after the network drops", async ({
   try {
     await claimFromLink(player, ticketToken ?? "", "Mai");
 
+    await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await page.getByRole("button", { name: "Draw" }).click();
     await expect(page.getByTestId("drawn-chip")).toHaveCount(1);

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { claimFromLink, createHost } from "./host-session";
+import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 type ArchiveEntry = {
   id: string;
@@ -36,6 +36,7 @@ test("finished games stay in the host archive across reload, rematch and session
   const sessionId = presentationLink?.split("/present/")[1] ?? "";
   expect(sessionId).toBeTruthy();
 
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
@@ -50,6 +51,7 @@ test("finished games stay in the host archive across reload, rematch and session
   try {
     await claimFromLink(player, ticketToken ?? "", "Mai");
 
+    await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,

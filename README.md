@@ -8,7 +8,7 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 - Session creation uses an owner-issued, single-use credential. `worker/registry.ts` stores credential hashes and PINs in Durable Object SQLite, allocates unique six-digit PINs, releases them on close, and rate-limits PIN lookups and session creation by client IP. `worker/auth.ts` generates credentials and signs HMAC-SHA256 tokens.
 - `worker/index.ts` routes `/admin/credentials`, `/sessions` and `/internal/release-pin` to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
 - `worker/session.ts` is the session room. It initialises from the host token and keeps join, resume, lobby roles, presence, co-host promotion, the ticket desk, claims, marks, draws, settings, Kinh, results and rematch in Durable Object SQLite, so a reconnect restores the seat and the game.
-- `src/app/host/[token]` creates or resumes a session from the owner credential, shows the lobby, the ticket desk with QR codes, the game controls, settings, Kinh results and rematch, and archives each finished game in host `localStorage`. The desk lists only unclaimed tickets and says when they are all claimed, while its counters cover every generated ticket. The host draws manually, either from the server or by entering a number called out loud, and both controls are always available. Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
+- `src/app/host/[token]` creates or resumes a session from the owner credential and switches between the general, participants, tickets and settings tabs. It archives each finished game in host `localStorage`. The desk lists only unclaimed tickets and says when they are all claimed, while its counters cover every generated ticket. The host draws manually, either from the server or by entering a number called out loud, and both controls are always available. Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
 - `src/app/join` joins by PIN and resumes a stored player token. `src/app/t/[token]` joins, previews the ticket in that link and waits for a Claim tap. Players mark numbers from the ticket overview or from the enlarged ticket detail, which opens when they tap a ticket header. They see their own progress and call Kinh during play, then see the result and vote to play again. The lobby lists each player's own tickets under My tickets. The entry form also has an in-app scanner that decodes ticket and join QR codes with the device camera, and only accepts same-origin ticket and join links.
 - `src/app/present/[sessionId]` is the read-only presentation screen. It takes only the public payload of PIN, status, joined count, drawn numbers, anonymous stats and the public result, and has no controls. The count is players plus co-hosts when the session lets co-hosts play.
 - `src/components/reaction-bar.tsx` and `src/components/reaction-overlay.tsx` add four one-tap reactions that float over the ticket without capturing taps. The Worker relays each reaction with the sender's nickname to player and host screens, and only the reaction itself to the presentation screen.
@@ -18,6 +18,17 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 - `wrangler.jsonc` binds the `SessionServer` and `RegistryServer` Durable Objects, declares their SQLite migrations and turns on observability.
 - `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.
 - `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
+
+## Host tabs
+
+The host screen keeps one session connection while four tabs switch beneath the header. The path token is the host credential, never the session id.
+
+- `/host/<credential>` and `/host/<credential>/general` show the PIN, join link, join QR and presentation link, then the start control or the live game with its result and rematch.
+- `/host/<credential>/participants` lists players with their roles, co-host promotion and removal.
+- `/host/<credential>/tickets` is the ticket desk with counts, generation, revocation and QR printing.
+- `/host/<credential>/settings` holds the session settings.
+
+An unknown tab name renders the general tab.
 
 ## Local setup
 

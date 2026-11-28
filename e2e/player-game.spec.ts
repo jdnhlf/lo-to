@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { claimFromLink, createHost } from "./host-session";
+import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(page: Page, number: string) {
   await page.getByLabel("Physical number").fill(number);
@@ -25,6 +25,7 @@ test("marks from the overview and the enlarged ticket detail", async ({
   browser,
 }) => {
   const pin = await createHost(page, request);
+  await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
   await page.getByRole("button", { name: "Generate" }).click();
 
@@ -48,6 +49,7 @@ test("marks from the overview and the enlarged ticket detail", async ({
     expect(numbers).toHaveLength(20);
     const firstRow = numbers.slice(0, 5);
 
+    await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,

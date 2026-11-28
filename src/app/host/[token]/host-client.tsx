@@ -17,6 +17,7 @@ import type { TranslationKey } from "@/lib/i18n";
 import { errorTranslationKey } from "@/lib/session-errors";
 import { writeHostSession, type HostSession } from "@/lib/session-storage";
 import { useOrigin } from "@/lib/use-origin";
+import { useQrDataUrl } from "@/lib/use-qr-data-url";
 import {
   useSessionSocket,
   type SessionConnection,
@@ -24,9 +25,31 @@ import {
 import { useStoredHostSession } from "@/lib/use-stored-session";
 import type { SessionState } from "../../../../shared/protocol";
 
+const HOST_TABS = ["general", "participants", "tickets", "settings"] as const;
+
+type HostTab = (typeof HOST_TABS)[number];
+
+const TAB_LABELS: Record<HostTab, TranslationKey> = {
+  general: "hostTabGeneral",
+  participants: "hostTabParticipants",
+  tickets: "hostTabTickets",
+  settings: "hostTabSettings",
+};
+
+function normaliseTab(value: string | undefined): HostTab {
+  return HOST_TABS.find((tab) => tab === value) ?? "general";
+}
+
+function tabHref(credential: string, tab: HostTab): string {
+  return tab === "general"
+    ? `/host/${credential}`
+    : `/host/${credential}/${tab}`;
+}
+
 export function HostClient() {
-  const params = useParams<{ token: string }>();
+  const params = useParams<{ token: string; tab?: string }>();
   const credential = params.token ?? "";
+  const tab = normaliseTab(params.tab);
   const { t } = useLanguage();
   const origin = useOrigin();
   const storedSession = useStoredHostSession(credential);
@@ -183,6 +206,7 @@ export function HostClient() {
 
   const pin = hostState?.session.pin ?? storedSession?.pin ?? null;
   const joinLink = pin ? `${origin}/join?pin=${pin}` : "";
+  const qrUrl = useQrDataUrl(tab === "general" ? joinLink : "");
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
@@ -213,114 +237,174 @@ export function HostClient() {
           {t("hostJoinLinkText")}
         </Link>
       ) : hostState && pin ? (
-        <section className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
-                {t("hostPinLabel")}
-              </p>
-              <p
-                data-testid="pin-display"
-                className="font-mono text-4xl tracking-widest"
-              >
-                {pin}
-              </p>
-            </div>
-            <div className="min-w-0 text-sm">
-              <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
-                {t("hostJoinLinkLabel")}
-              </p>
-              <a href={joinLink} className="break-all underline">
-                {joinLink}
-              </a>
-            </div>
-            <div className="text-sm">
-              <a
-                data-testid="presentation-link"
-                href={`${origin}/present/${hostState.session.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="underline"
-              >
-                {t("hostPresentationLink")}
-              </a>
-            </div>
-          </div>
+        <>
+          <nav
+            aria-label={t("hostTabsLabel")}
+            className="border-b border-zinc-200 dark:border-zinc-800"
+          >
+            <ul className="-mb-px flex gap-1 overflow-x-auto">
+              {HOST_TABS.map((item) => {
+                const active = item === tab;
+                return (
+                  <li key={item} className="shrink-0">
+                    <Link
+                      href={tabHref(credential, item)}
+                      data-testid={`host-tab-${item}`}
+                      aria-current={active ? "page" : undefined}
+                      className={
+                        active
+                          ? "flex min-h-11 items-center border-b-2 border-zinc-900 px-4 text-sm font-semibold whitespace-nowrap text-zinc-900 dark:border-zinc-100 dark:text-zinc-100"
+                          : "flex min-h-11 items-center border-b-2 border-transparent px-4 text-sm font-medium whitespace-nowrap text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                      }
+                    >
+                      {t(TAB_LABELS[item])}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
 
-          <h2 className="text-lg font-medium">{t("hostLobbyTitle")}</h2>
-          <LobbyList
-            players={hostState.session.players}
-            emptyLabel={t("hostWaiting")}
-            renderActions={(player) =>
-              player.role === "host" ? null : (
-                <>
-                  {player.role !== "cohost" ? (
+          {tab === "general" ? (
+            <section
+              data-testid="host-panel-general"
+              className="flex flex-col gap-4"
+            >
+              <div className="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                  <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+                    {t("hostPinLabel")}
+                  </p>
+                  <p
+                    data-testid="pin-display"
+                    className="font-mono text-4xl tracking-widest"
+                  >
+                    {pin}
+                  </p>
+                </div>
+                <div className="min-w-0 text-sm">
+                  <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
+                    {t("hostJoinLinkLabel")}
+                  </p>
+                  <a href={joinLink} className="break-all underline">
+                    {joinLink}
+                  </a>
+                </div>
+                <div className="text-sm">
+                  <a
+                    data-testid="presentation-link"
+                    href={`${origin}/present/${hostState.session.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="underline"
+                  >
+                    {t("hostPresentationLink")}
+                  </a>
+                </div>
+                {qrUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    data-testid="host-join-qr"
+                    src={qrUrl}
+                    alt={t("presentQrAlt")}
+                    className="h-32 w-32 rounded-lg bg-white p-2"
+                  />
+                ) : null}
+              </div>
+
+              {hostState.session.status === "lobby" ? (
+                hostState.role === "host" ? (
+                  <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+                    <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                      {t("hostStartHint")}
+                    </p>
                     <button
                       type="button"
-                      onClick={() =>
-                        socket.send({
-                          type: "appoint-cohost",
-                          playerId: player.id,
-                        })
-                      }
-                      className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium dark:border-zinc-700"
+                      onClick={() => socket.send({ type: "start-game" })}
+                      className="min-h-12 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
                     >
-                      {t("hostMakeCohost")}
+                      {t("hostStartButton")}
                     </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      socket.send({
-                        type: "remove-player",
-                        playerId: player.id,
-                      })
-                    }
-                    className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-700 dark:border-red-800 dark:text-red-300"
-                  >
-                    {t("hostRemove")}
-                  </button>
-                </>
-              )
-            }
-          />
-          {hostState.session.status === "lobby" ? (
-            hostState.role === "host" ? (
-              <section className="flex flex-col gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
-                <p className="text-sm text-zinc-600 dark:text-zinc-300">
-                  {t("hostStartHint")}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => socket.send({ type: "start-game" })}
-                  className="min-h-12 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                >
-                  {t("hostStartButton")}
-                </button>
-              </section>
-            ) : null
+                  </section>
+                ) : null
+              ) : (
+                <HostGame
+                  role={hostState.role}
+                  status={hostState.session.status}
+                  game={hostState.session.game}
+                  rangeTop={hostState.session.settings.rangeTop}
+                  send={socket.send}
+                />
+              )}
+            </section>
+          ) : tab === "participants" ? (
+            <section
+              data-testid="host-panel-participants"
+              className="flex flex-col gap-4"
+            >
+              <LobbyList
+                players={hostState.session.players}
+                emptyLabel={t("hostWaiting")}
+                renderActions={(player) =>
+                  player.role === "host" ? null : (
+                    <>
+                      {player.role !== "cohost" ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            socket.send({
+                              type: "appoint-cohost",
+                              playerId: player.id,
+                            })
+                          }
+                          className="rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium dark:border-zinc-700"
+                        >
+                          {t("hostMakeCohost")}
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          socket.send({
+                            type: "remove-player",
+                            playerId: player.id,
+                          })
+                        }
+                        className="rounded-lg border border-red-300 px-3 py-1 text-xs font-medium text-red-700 dark:border-red-800 dark:text-red-300"
+                      >
+                        {t("hostRemove")}
+                      </button>
+                    </>
+                  )
+                }
+              />
+            </section>
+          ) : tab === "tickets" ? (
+            <section
+              data-testid="host-panel-tickets"
+              className="flex flex-col gap-4"
+            >
+              <TicketDesk
+                session={hostState.session}
+                desk={hostState.desk}
+                send={socket.send}
+                readOnly={hostState.session.status !== "lobby"}
+              />
+            </section>
           ) : (
-            <HostGame
-              role={hostState.role}
-              status={hostState.session.status}
-              game={hostState.session.game}
-              rangeTop={hostState.session.settings.rangeTop}
-              send={socket.send}
-            />
+            <section
+              data-testid="host-panel-settings"
+              className="flex flex-col gap-4"
+            >
+              <HostSettings
+                settings={hostState.session.settings}
+                status={hostState.session.status}
+                canSave={hostState.role === "host"}
+                send={socket.send}
+              />
+            </section>
           )}
-          <TicketDesk
-            session={hostState.session}
-            desk={hostState.desk}
-            send={socket.send}
-            readOnly={hostState.session.status !== "lobby"}
-          />
-          <HostSettings
-            settings={hostState.session.settings}
-            status={hostState.session.status}
-            canSave={hostState.role === "host"}
-            send={socket.send}
-          />
-        </section>
+        </>
       ) : connection && !errorKey ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {t("connecting")}
