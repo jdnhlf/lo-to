@@ -315,6 +315,7 @@ export type ErrorCode =
   | "ticket-limit"
   | "out-of-range"
   | "already-drawn"
+  | "pool-empty"
   | "claims-locked"
   | "unknown";
 

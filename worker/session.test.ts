@@ -118,6 +118,31 @@ async function claimRejected(
   return rejected;
 }
 
+async function startGame(client: TestClient) {
+  const state = client.next("state");
+  client.send({ type: "start-game" });
+  return deskStateOf((await state).state);
+}
+
+async function drawNumber(client: TestClient) {
+  const state = client.next("state");
+  client.send({ type: "draw" });
+  return deskStateOf((await state).state);
+}
+
+async function physicalDraw(client: TestClient, number: number) {
+  const state = client.next("state");
+  client.send({ type: "physical-draw", number });
+  return deskStateOf((await state).state);
+}
+
+function numbersNotOnTicket(rows: number[][], rangeTop = 90): number[] {
+  const onTicket = new Set(rows.flat());
+  return Array.from({ length: rangeTop }, (_, index) => index + 1).filter(
+    (number) => !onTicket.has(number),
+  );
+}
+
 describe("SessionServer connection", () => {
   it("initialises the session and host player on first host connect", async () => {
     const { session, resumed } = await startSession("Chu Nha");
@@ -828,6 +853,381 @@ describe("claiming", () => {
       ownerNickname: null,
       unclaimed: [],
     });
+  });
+});
+
+describe("game loop", () => {
+  it("starts from the lobby, host only, and closes claiming and generation", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(mai, { ticketId: generated.session.tickets[0].id });
+    await host.next("state");
+
+    const started = await startGame(host);
+    expect(started.session.status).toBe("playing");
+    expect(started.session.game.startedAt).toEqual(expect.any(Number));
+    expect(started.session.game.finishedAt).toBeNull();
+    expect(started.session.game.drawn).toEqual([]);
+    expect(started.session.game.currentNumber).toBeNull();
+
+    const playing = playerStateOf((await mai.next("state")).state);
+    expect(playing.status).toBe("playing");
+
+    await expect(
+      claimRejected(mai, { ticketId: generated.session.tickets[1].id }),
+    ).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "closed",
+      ownerNickname: null,
+      unclaimed: [],
+    });
+
+    host.send({ type: "generate-tickets", count: 1 });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "claiming-closed",
+    });
+
+    host.send({
+      type: "revoke-ticket",
+      ticketId: generated.session.tickets[1].id,
+    });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "claiming-closed",
+    });
+
+    host.send({ type: "start-game" });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("refuses start-game from a player", async () => {
+    const { session, host } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    client.send({ type: "start-game" });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    const state = await generateTickets(host, 1);
+    expect(state.session.status).toBe("lobby");
+  });
+
+  it("draws fresh numbers into the shared state", async () => {
+    const { session, host } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await startGame(host);
+    await client.next("state");
+
+    const seen = new Set<number>();
+    for (let index = 0; index < 20; index += 1) {
+      const hostState = await drawNumber(host);
+      const playerState = playerStateOf((await client.next("state")).state);
+      const number = hostState.session.game.currentNumber;
+      if (number === null) throw new Error("No current number after a draw");
+
+      expect(number).toBeGreaterThanOrEqual(1);
+      expect(number).toBeLessThanOrEqual(90);
+      expect(seen.has(number)).toBe(false);
+      seen.add(number);
+
+      expect(hostState.session.game.drawn).toHaveLength(index + 1);
+      expect(hostState.session.game.drawn.at(-1)).toBe(number);
+      expect(playerState.drawn).toEqual(hostState.session.game.drawn);
+      expect(playerState.currentNumber).toBe(number);
+    }
+  });
+
+  it("answers pool-empty once the range is exhausted", async () => {
+    const { session, host } = await startSession();
+    await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) => {
+        state.storage.sql.exec("UPDATE session SET range_top = 20");
+      },
+    );
+    await startGame(host);
+
+    for (let index = 0; index < 20; index += 1) {
+      const state = await drawNumber(host);
+      expect(state.session.game.drawn).toHaveLength(index + 1);
+    }
+
+    host.send({ type: "draw" });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "pool-empty",
+    });
+  });
+
+  it("records a physical draw and validates range and repeats", async () => {
+    const { host } = await startSession();
+    await startGame(host);
+
+    const state = await physicalDraw(host, 34);
+    expect(state.session.game.drawn).toEqual([34]);
+    expect(state.session.game.currentNumber).toBe(34);
+
+    for (const number of [0, 91]) {
+      host.send({ type: "physical-draw", number });
+      await expect(host.next("error")).resolves.toMatchObject({
+        code: "out-of-range",
+      });
+    }
+
+    host.send({ type: "physical-draw", number: 34 });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "already-drawn",
+    });
+
+    const next = await physicalDraw(host, 1);
+    expect(next.session.game.drawn).toEqual([34, 1]);
+  });
+
+  it("pauses and resumes drawing for the host only", async () => {
+    const { session, host } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await startGame(host);
+    await client.next("state");
+
+    const paused = host.next("state");
+    host.send({ type: "pause" });
+    expect(hostStateOf((await paused).state).session.status).toBe("paused");
+    expect(playerStateOf((await client.next("state")).state).status).toBe(
+      "paused",
+    );
+
+    host.send({ type: "draw" });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    host.send({ type: "pause" });
+    await expect(host.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    const resumed = host.next("state");
+    host.send({ type: "resume-game" });
+    expect(hostStateOf((await resumed).state).session.status).toBe("playing");
+    await client.next("state");
+
+    const drawn = await drawNumber(host);
+    expect(drawn.session.game.drawn).toHaveLength(1);
+    await client.next("state");
+
+    client.send({ type: "pause" });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    client.send({ type: "resume-game" });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("marks a ticket number for its owner, allows an uncalled number and survives a reconnect", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+    const [maiTicket, tuanTicket] = generated.session.tickets;
+
+    const { client: mai, joined: maiJoined } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(mai, { ticketId: maiTicket.id });
+    await host.next("state");
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    await mai.next("state");
+    await claimTicket(tuan, { ticketId: tuanTicket.id });
+    await host.next("state");
+    await mai.next("state");
+
+    await startGame(host);
+    await mai.next("state");
+    await tuan.next("state");
+
+    const row = maiTicket.rows[0];
+    let hostState = await physicalDraw(host, row[0]);
+    await mai.next("state");
+    await tuan.next("state");
+    for (const number of row.slice(1, 4)) {
+      hostState = await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+    expect(hostState.session.game.drawn).toHaveLength(4);
+
+    const drawnNumber = row[0];
+    const uncalled = maiTicket.rows
+      .flat()
+      .find((number) => !hostState.session.game.drawn.includes(number));
+    if (uncalled === undefined) throw new Error("No uncalled number on ticket");
+
+    const marked = mai.next("state");
+    mai.send({ type: "mark", ticketId: maiTicket.id, number: drawnNumber });
+    await host.next("state");
+    const tuanState = playerStateOf((await tuan.next("state")).state);
+    const markedTicket = playerStateOf((await marked).state).tickets.find(
+      (entry) => entry.id === maiTicket.id,
+    );
+    expect(markedTicket?.marks).toEqual([drawnNumber]);
+    expect(markedTicket?.status.oneAwayRows).toEqual([0]);
+    expect(
+      tuanState.tickets.find((entry) => entry.id === tuanTicket.id)?.marks,
+    ).toEqual([]);
+
+    const uncalledState = mai.next("state");
+    mai.send({ type: "mark", ticketId: maiTicket.id, number: uncalled });
+    await host.next("state");
+    await tuan.next("state");
+    const expectedMarks = [drawnNumber, uncalled].sort(
+      (left, right) => left - right,
+    );
+    expect(
+      playerStateOf((await uncalledState).state).tickets.find(
+        (entry) => entry.id === maiTicket.id,
+      )?.marks,
+    ).toEqual(expectedMarks);
+
+    mai.close();
+    await host.next("state");
+
+    const resumedClient = await connect(session.sessionId, {
+      token: maiJoined.token,
+    });
+    const resumed = playerStateOf((await resumedClient.next("resumed")).state);
+    const resumedTicket = resumed.tickets.find(
+      (entry) => entry.id === maiTicket.id,
+    );
+    expect(resumedTicket?.marks).toEqual(expectedMarks);
+    expect(resumedTicket?.status.oneAwayRows).toEqual([0]);
+  });
+
+  it("unmarks a number", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const ticket = generated.session.tickets[0];
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(client, { ticketId: ticket.id });
+    await host.next("state");
+    await startGame(host);
+    await client.next("state");
+
+    const number = ticket.rows[0][0];
+    const marked = client.next("state");
+    client.send({ type: "mark", ticketId: ticket.id, number });
+    await host.next("state");
+    expect(playerStateOf((await marked).state).tickets[0].marks).toEqual([
+      number,
+    ]);
+
+    const unmarked = client.next("state");
+    client.send({ type: "unmark", ticketId: ticket.id, number });
+    await host.next("state");
+    expect(playerStateOf((await unmarked).state).tickets[0].marks).toEqual([]);
+  });
+
+  it("refuses marks on a foreign ticket, a missing number, a spectator and a non-integer", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+    const [maiTicket, tuanTicket] = generated.session.tickets;
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimTicket(mai, { ticketId: maiTicket.id });
+    await host.next("state");
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    await mai.next("state");
+    await claimTicket(tuan, { ticketId: tuanTicket.id });
+    await host.next("state");
+    await mai.next("state");
+
+    await startGame(host);
+    await mai.next("state");
+    await tuan.next("state");
+
+    mai.send({
+      type: "mark",
+      ticketId: tuanTicket.id,
+      number: tuanTicket.rows[0][0],
+    });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "ticket-not-found",
+    });
+
+    const missing = numbersNotOnTicket(maiTicket.rows)[0];
+    mai.send({ type: "mark", ticketId: maiTicket.id, number: missing });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "invalid-message",
+    });
+
+    mai.send({ type: "mark", ticketId: maiTicket.id, number: 1.5 });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "invalid-message",
+    });
+
+    const late = await connect(session.sessionId, { pin: session.pin });
+    late.send({ type: "join", pin: session.pin, nickname: "Late" });
+    const lateState = (await late.next("joined")).state;
+    expect(lateState.role).toBe("spectator");
+
+    late.send({
+      type: "mark",
+      ticketId: maiTicket.id,
+      number: maiTicket.rows[0][0],
+    });
+    await expect(late.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("drops a removed player's marks with their tickets", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const ticket = generated.session.tickets[0];
+
+    const { client, joined } = await joinPlayer(session, "Mai");
+    const playerId = playerStateOf(joined.state).me.id;
+    await host.next("state");
+    await claimTicket(client, { ticketId: ticket.id });
+    await host.next("state");
+    await startGame(host);
+    await client.next("state");
+
+    const marked = client.next("state");
+    client.send({
+      type: "mark",
+      ticketId: ticket.id,
+      number: ticket.rows[0][0],
+    });
+    await host.next("state");
+    await marked;
+
+    const removal = host.next("state");
+    host.send({ type: "remove-player", playerId });
+    await removal;
+    await expect(client.waitForClose()).resolves.toBe(4003);
+
+    const marks = await runInDurableObject(
+      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
+      (_instance, state) =>
+        state.storage.sql
+          .exec<{ count: number }>("SELECT COUNT(*) AS count FROM marks")
+          .toArray()[0]?.count ?? 0,
+    );
+    expect(marks).toBe(0);
   });
 });
 
