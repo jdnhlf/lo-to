@@ -12,7 +12,7 @@
     "test:worker": "vitest run --config vitest.worker.config.mts",
     "credentials": "node scripts/credentials.mjs",
     "worker:dev": "wrangler dev",
-    "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var TOKEN_SECRET:test-secret",
+    "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var ADMIN_ORIGIN:http://127.0.0.1:3000 --var TOKEN_SECRET:test-secret",
     "worker:deploy": "wrangler deploy",
     "worker:secret": "wrangler secret put",
     "worker:typecheck": "tsc -p worker/tsconfig.json",
@@ -20,6 +20,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@simplewebauthn/server": "^14.1.0",
     "jsqr": "^1.4.0",
     "next": "16.4.6",
     "partyserver": "^0.5.10",

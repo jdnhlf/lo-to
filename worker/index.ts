@@ -6,6 +6,10 @@ export { RegistryServer, SessionServer };
 
 const REGISTRY_PATHS = new Set([
   "/admin/credentials",
+  "/admin/passkey/register/options",
+  "/admin/passkey/register/verify",
+  "/admin/passkey/login/options",
+  "/admin/passkey/login/verify",
   "/sessions",
   "/internal/release-pin",
 ]);

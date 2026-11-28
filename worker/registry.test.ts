@@ -1,11 +1,23 @@
 import { env, exports } from "cloudflare:workers";
 import { runInDurableObject } from "cloudflare:test";
 import { beforeEach, describe, expect, it } from "vitest";
-import { verifyToken } from "./auth";
+import {
+  base64Url,
+  signAdminSession,
+  signPasskeyChallenge,
+  verifyToken,
+} from "./auth";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
 const ADMIN_URL = "https://example.com/admin/credentials";
 const SESSIONS_URL = "https://example.com/sessions";
+const REGISTER_OPTIONS_URL =
+  "https://example.com/admin/passkey/register/options";
+const REGISTER_VERIFY_URL = "https://example.com/admin/passkey/register/verify";
+const LOGIN_OPTIONS_URL = "https://example.com/admin/passkey/login/options";
+const LOGIN_VERIFY_URL = "https://example.com/admin/passkey/login/verify";
+const ADMIN_ORIGIN = "http://127.0.0.1:3000";
+const TOKEN_SECRET = "test-token-secret";
 
 type Credential = {
   id: string;
@@ -53,6 +65,25 @@ function admin(
     headers,
     body: JSON.stringify(body),
   });
+}
+
+function passkey(
+  url: string,
+  body: unknown,
+  headers: Record<string, string> = ADMIN_HEADERS,
+): Promise<Response> {
+  return exports.default.fetch(url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+  });
+}
+
+function sessionHeaders(token: string): Record<string, string> {
+  return {
+    authorization: `Bearer ${token}`,
+    "content-type": "application/json",
+  };
 }
 
 async function issueCredential(): Promise<IssueBody> {
@@ -134,6 +165,7 @@ beforeEach(async () => {
     state.storage.sql.exec("DELETE FROM credentials");
     state.storage.sql.exec("DELETE FROM pins");
     state.storage.sql.exec("DELETE FROM rate_limits");
+    state.storage.sql.exec("DELETE FROM admin_passkeys");
   });
 });
 
@@ -415,6 +447,311 @@ describe("rate limits", () => {
     await seedRateLimit(`create:${OTHER_IP}`, currentWindow(), 60);
     const lookup = await lookupPin(session.pin, OTHER_IP);
     expect(lookup.status).toBe(200);
+  });
+});
+
+describe("passkey registration options", () => {
+  type RegistrationOptionsBody = {
+    options: {
+      challenge: string;
+      rp: { id: string; name: string };
+      user: { id: string; name: string; displayName: string };
+      pubKeyCredParams: Array<{ alg: number; type: string }>;
+      authenticatorSelection?: {
+        residentKey?: string;
+        userVerification?: string;
+      };
+    };
+    challengeToken: string;
+  };
+
+  it("rejects a request with no admin token or session", async () => {
+    const response = await passkey(
+      REGISTER_OPTIONS_URL,
+      {},
+      { "content-type": "application/json" },
+    );
+
+    expect(response.status).toBe(401);
+  });
+
+  it("returns the relying party, admin user and ES256 with ADMIN_TOKEN", async () => {
+    const response = await passkey(REGISTER_OPTIONS_URL, {});
+    const body = (await response.json()) as RegistrationOptionsBody;
+
+    expect(response.status).toBe(200);
+    expect(body.options.rp).toEqual({ id: "127.0.0.1", name: "Lo To" });
+    expect(body.options.challenge).toEqual(expect.any(String));
+    expect(body.options.challenge.length).toBeGreaterThan(0);
+    expect(body.options.user).toMatchObject({
+      id: base64Url(new TextEncoder().encode("lo-to-admin")),
+      name: "admin",
+      displayName: "Lo To admin",
+    });
+    expect(body.options.pubKeyCredParams).toContainEqual({
+      alg: -7,
+      type: "public-key",
+    });
+    expect(body.options.authenticatorSelection).toMatchObject({
+      residentKey: "preferred",
+      userVerification: "preferred",
+    });
+    expect(body.challengeToken).toEqual(expect.any(String));
+  });
+
+  it("accepts a valid admin session in place of the token", async () => {
+    const token = await signAdminSession(TOKEN_SECRET);
+
+    const response = await passkey(
+      REGISTER_OPTIONS_URL,
+      {},
+      sessionHeaders(token),
+    );
+    const body = (await response.json()) as RegistrationOptionsBody;
+
+    expect(response.status).toBe(200);
+    expect(body.options.rp.id).toBe("127.0.0.1");
+  });
+
+  it("rejects a label longer than forty characters", async () => {
+    const response = await passkey(REGISTER_OPTIONS_URL, {
+      label: "x".repeat(41),
+    });
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({ error: "invalid-label" });
+  });
+});
+
+describe("passkey login options", () => {
+  it("returns 409 when no passkey is registered", async () => {
+    const response = await passkey(
+      LOGIN_OPTIONS_URL,
+      {},
+      { "content-type": "application/json" },
+    );
+
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({ error: "no-passkeys" });
+  });
+});
+
+describe("passkey verification challenges", () => {
+  const dummyResponse = {
+    id: "credential-id",
+    rawId: "credential-id",
+    type: "public-key",
+    response: {},
+    clientExtensionResults: {},
+  };
+
+  it("refuses a tampered registration challenge token", async () => {
+    const token = await signPasskeyChallenge(
+      { purpose: "register", challenge: "challenge" },
+      TOKEN_SECRET,
+    );
+    const tampered = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+
+    const response = await passkey(REGISTER_VERIFY_URL, {
+      response: dummyResponse,
+      challengeToken: tampered,
+      label: "Laptop",
+    });
+
+    expect(response.status).toBe(401);
+    await expect(response.json()).resolves.toEqual({
+      error: "invalid-challenge",
+    });
+  });
+
+  it("refuses an expired registration challenge token", async () => {
+    const token = await signPasskeyChallenge(
+      { purpose: "register", challenge: "challenge" },
+      TOKEN_SECRET,
+      Date.now() - 6 * 60_000,
+    );
+
+    const response = await passkey(REGISTER_VERIFY_URL, {
+      response: dummyResponse,
+      challengeToken: token,
+      label: "Laptop",
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses a login challenge token used for registration", async () => {
+    const token = await signPasskeyChallenge(
+      { purpose: "login", challenge: "challenge" },
+      TOKEN_SECRET,
+    );
+
+    const response = await passkey(REGISTER_VERIFY_URL, {
+      response: dummyResponse,
+      challengeToken: token,
+      label: "Laptop",
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses a tampered login challenge token", async () => {
+    const token = await signPasskeyChallenge(
+      { purpose: "login", challenge: "challenge" },
+      TOKEN_SECRET,
+    );
+    const tampered = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+
+    const response = await passkey(LOGIN_VERIFY_URL, {
+      response: dummyResponse,
+      challengeToken: tampered,
+    });
+
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("admin session on credentials", () => {
+  it("issues and lists a credential with a valid session", async () => {
+    const token = await signAdminSession(TOKEN_SECRET);
+    const headers = sessionHeaders(token);
+
+    const issuedResponse = await admin({ action: "issue" }, headers);
+    const issued = (await issuedResponse.json()) as IssueBody;
+
+    expect(issuedResponse.status).toBe(201);
+
+    const listResponse = await admin({ action: "list" }, headers);
+    const list = (await listResponse.json()) as ListBody;
+
+    expect(listResponse.status).toBe(200);
+    expect(list.credentials.map((credential) => credential.id)).toEqual([
+      issued.credential.id,
+    ]);
+  });
+
+  it("rejects an expired session", async () => {
+    const token = await signAdminSession(
+      TOKEN_SECRET,
+      Date.now() - 31 * 60_000,
+    );
+
+    const response = await admin({ action: "list" }, sessionHeaders(token));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("rejects a tampered session", async () => {
+    const token = await signAdminSession(TOKEN_SECRET);
+    const tampered = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
+
+    const response = await admin({ action: "list" }, sessionHeaders(tampered));
+
+    expect(response.status).toBe(401);
+  });
+
+  it("keeps PIN release on ADMIN_TOKEN only", async () => {
+    const token = await signAdminSession(TOKEN_SECRET);
+
+    const response = await releasePin(
+      { pin: "000000", sessionId: "any-session" },
+      sessionHeaders(token),
+    );
+
+    expect(response.status).toBe(401);
+  });
+});
+
+describe("admin CORS", () => {
+  for (const url of [
+    REGISTER_OPTIONS_URL,
+    REGISTER_VERIFY_URL,
+    LOGIN_OPTIONS_URL,
+    LOGIN_VERIFY_URL,
+    ADMIN_URL,
+  ]) {
+    it(`allows ${new URL(url).pathname} from ADMIN_ORIGIN`, async () => {
+      const response = await exports.default.fetch(url, {
+        method: "OPTIONS",
+        headers: {
+          origin: ADMIN_ORIGIN,
+          "access-control-request-method": "POST",
+        },
+      });
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBe(
+        ADMIN_ORIGIN,
+      );
+      expect(response.headers.get("Vary")).toBe("Origin");
+      expect(response.headers.get("Access-Control-Allow-Methods")).toBe(
+        "GET, POST, OPTIONS",
+      );
+      expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
+        "Authorization, Content-Type",
+      );
+    });
+
+    it(`omits the allow origin for ${new URL(url).pathname} from another origin`, async () => {
+      const response = await exports.default.fetch(url, {
+        method: "OPTIONS",
+        headers: { origin: "https://evil.example" },
+      });
+
+      expect(response.status).toBe(204);
+      expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
+      expect(response.headers.get("Vary")).toBe("Origin");
+    });
+  }
+});
+
+describe("passkey rate limits", () => {
+  const PASSKEY_IP = "198.51.100.9";
+
+  it("rejects login options from an IP at the limit", async () => {
+    await seedRateLimit(
+      `passkey-login-options:${PASSKEY_IP}`,
+      currentWindow(),
+      30,
+    );
+
+    const response = await passkey(
+      LOGIN_OPTIONS_URL,
+      {},
+      { "content-type": "application/json", "cf-connecting-ip": PASSKEY_IP },
+    );
+
+    expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toEqual({ error: "rate-limited" });
+  });
+
+  it("rejects login verification from an IP at the limit", async () => {
+    await seedRateLimit(
+      `passkey-login-verify:${PASSKEY_IP}`,
+      currentWindow(),
+      30,
+    );
+
+    const response = await passkey(
+      LOGIN_VERIFY_URL,
+      { response: { id: "credential-id" }, challengeToken: "token" },
+      { "content-type": "application/json", "cf-connecting-ip": PASSKEY_IP },
+    );
+
+    expect(response.status).toBe(429);
+    await expect(response.json()).resolves.toEqual({ error: "rate-limited" });
+  });
+
+  it("keeps the login limit separate from the PIN limit", async () => {
+    await seedRateLimit(`pin:${PASSKEY_IP}`, currentWindow(), 300);
+
+    const response = await passkey(
+      LOGIN_OPTIONS_URL,
+      {},
+      { "content-type": "application/json", "cf-connecting-ip": PASSKEY_IP },
+    );
+
+    expect(response.status).toBe(409);
   });
 });
 
