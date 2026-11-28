@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost } from "./host-session";
+import { claimFromLink, createHost } from "./host-session";
 
 test("pauses on host loss and resumes from the stored host link", async ({
   page,
@@ -22,12 +22,7 @@ test("pauses on host loss and resumes from the stored host link", async ({
   const player = await context.newPage();
 
   try {
-    await player.goto(`/t/${ticketToken}`);
-    await player.getByLabel("Nickname").fill("Mai");
-    await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("claim-ticket")).toContainText(
-      "This ticket is yours",
-    );
+    await claimFromLink(player, ticketToken ?? "", "Mai");
 
     await page.getByRole("button", { name: "Start game" }).click();
     await page.getByRole("button", { name: "Draw" }).click();

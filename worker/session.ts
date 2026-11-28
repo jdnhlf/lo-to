@@ -339,6 +339,11 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
+    if (received.type === "preview-ticket") {
+      await this.previewTicket(connection, player, received);
+      return;
+    }
+
     if (received.type === "accept-host") {
       await this.acceptHost(connection, player);
       return;
@@ -1094,6 +1099,79 @@ export class SessionServer extends Server<Env> {
       ticketId,
     );
     this.broadcastState();
+  }
+
+  private async previewTicket(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): Promise<void> {
+    if (player.role !== "player") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    const ticket = await this.resolveTicket(message);
+    const closed = session.status !== "lobby" && session.status !== "claiming";
+
+    if (closed || ticket === "invalid" || ticket === "missing") {
+      this.send(connection, {
+        type: "ticket-preview",
+        ticket: null,
+        status: closed ? "closed" : "not-found",
+        ownerNickname: null,
+        unclaimed: [],
+      });
+      return;
+    }
+
+    if (ticket.revoked === 1) {
+      this.send(connection, {
+        type: "ticket-preview",
+        ticket: null,
+        status: "revoked",
+        ownerNickname: null,
+        unclaimed: this.unclaimedTickets(),
+      });
+      return;
+    }
+
+    if (ticket.owner_id === player.id) {
+      this.send(connection, {
+        type: "ticket-preview",
+        ticket: toTicketOption(ticket),
+        status: "owned",
+        ownerNickname: player.nickname,
+        unclaimed: [],
+      });
+      return;
+    }
+
+    if (ticket.owner_id !== null) {
+      const owner = this.playerRow(ticket.owner_id);
+      this.send(connection, {
+        type: "ticket-preview",
+        ticket: null,
+        status: "claimed",
+        ownerNickname: owner?.nickname ?? null,
+        unclaimed: this.unclaimedTickets(),
+      });
+      return;
+    }
+
+    this.send(connection, {
+      type: "ticket-preview",
+      ticket: toTicketOption(ticket),
+      status: "available",
+      ownerNickname: null,
+      unclaimed: [],
+    });
   }
 
   private async claimTicket(
@@ -1948,7 +2026,11 @@ export class SessionServer extends Server<Env> {
     return {
       pin: session.pin,
       status,
-      joinedCount: this.playerRows().length,
+      joinedCount: this.playerRows().filter(
+        (row) =>
+          row.role === "player" ||
+          (row.role === "cohost" && session.cohosts_can_play === 1),
+      ).length,
       drawn: game.drawn,
       currentNumber: game.currentNumber,
       stats: gameStats(this.ticketsInPlay(), game.drawn),

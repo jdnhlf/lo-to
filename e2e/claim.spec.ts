@@ -28,6 +28,13 @@ test("claims the ticket in a link and lists it in the lobby", async ({
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
 
+    const preview = player.getByTestId("ticket-preview");
+    await expect(preview).toContainText("Claim this ticket?");
+    await expect(preview.getByTestId("ticket-code")).toHaveText(ticketCode);
+    await expect(player.getByTestId("claim-ticket")).toHaveCount(0);
+
+    await player.getByTestId("claim-button").click();
+
     const card = player.getByTestId("claim-ticket");
     await expect(card).toContainText("This ticket is yours");
     await expect(card).toContainText(ticketCode);
@@ -76,7 +83,13 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
     await owner.goto(`/t/${ticketToken}`);
     await owner.getByLabel("Nickname").fill("Mai");
     await owner.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(owner.getByTestId("ticket-preview")).toContainText(ticketCode);
+    await owner.getByTestId("claim-button").click();
     await expect(owner.getByTestId("claim-ticket")).toContainText(ticketCode);
+
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText(otherCode);
+    await expect(rows.first()).not.toContainText(ticketCode);
 
     const other = await otherContext.newPage();
     await other.goto(`/t/${ticketToken}`);
@@ -95,6 +108,9 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
     const card = other.getByTestId("claim-ticket");
     await expect(card).toContainText("This ticket is yours");
     await expect(card).toContainText(otherCode);
+
+    await expect(page.getByTestId("ticket-row")).toHaveCount(0);
+    await expect(page.getByTestId("desk-all-claimed")).toBeVisible();
   } finally {
     await ownerContext.close();
     await otherContext.close();

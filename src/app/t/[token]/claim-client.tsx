@@ -32,6 +32,7 @@ import type {
   ClaimRejectedMessage,
   PlayerState,
   TicketOption,
+  TicketPreviewMessage,
 } from "../../../../shared/protocol";
 
 export function ClaimClient() {
@@ -50,9 +51,10 @@ export function ClaimClient() {
   const [notice, setNotice] = useState<TranslationKey | null>(null);
   const [submitError, setSubmitError] = useState<TranslationKey | null>(null);
   const [chosenTicketId, setChosenTicketId] = useState<string | null>(null);
+  const [claiming, setClaiming] = useState(false);
 
   const attempts = useRef(0);
-  const sentClaim = useRef<string | null>(null);
+  const sentPreview = useRef<string | null>(null);
   const claimedRef = useRef(false);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
@@ -107,15 +109,20 @@ export function ClaimClient() {
   const { send } = socket;
   const state = socket.state;
   const player = state?.role === "player" ? state : null;
+  const preview = socket.ticketPreview;
   const targetId = chosenTicketId ?? link?.ticketId ?? null;
   const claimedTicket =
     player && targetId
       ? (player.tickets.find((ticket) => ticket.id === targetId) ?? null)
       : null;
+  const ownTicket =
+    claimedTicket ?? (preview?.status === "owned" ? preview.ticket : null);
+  const claimPending =
+    claiming && !ownTicket && !socket.claimRejection && !socket.error;
 
   useEffect(() => {
-    claimedRef.current = claimedTicket !== null;
-  }, [claimedTicket]);
+    claimedRef.current = ownTicket !== null;
+  }, [ownTicket]);
 
   useEffect(() => {
     if (!player || !socket.token) return;
@@ -138,23 +145,14 @@ export function ClaimClient() {
   }, [player, socket.token]);
 
   useEffect(() => {
-    if (!link || !player || claimedTicket) return;
-    if (socket.claimRejection) return;
+    if (!link || !player || !socket.connected) return;
 
     const key = `${player.sessionId}:${connection?.attempt ?? 0}`;
-    if (sentClaim.current === key) return;
+    if (sentPreview.current === key) return;
 
-    sentClaim.current = key;
-    send({ type: "claim-ticket", token });
-  }, [
-    claimedTicket,
-    connection,
-    link,
-    player,
-    send,
-    socket.claimRejection,
-    token,
-  ]);
+    sentPreview.current = key;
+    send({ type: "preview-ticket", token });
+  }, [connection?.attempt, link, player, send, socket.connected, token]);
 
   async function handleJoin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -210,6 +208,11 @@ export function ClaimClient() {
     send({ type: "claim-ticket", ticketId: option.id });
   }
 
+  function handleClaim() {
+    setClaiming(true);
+    send({ type: "claim-ticket", token });
+  }
+
   if (!link) {
     return (
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -227,12 +230,11 @@ export function ClaimClient() {
   const socketError = socket.error
     ? errorTranslationKey(socket.error.code)
     : null;
-  const errorKey = claimedTicket
-    ? null
-    : (notice ?? submitError ?? socketError);
+  const errorKey = ownTicket ? null : (notice ?? submitError ?? socketError);
   const waiting =
     joining || (connection !== null && state === null && !errorKey);
   const rejection = socket.claimRejection;
+  const previewNotice = preview ? previewMessage(preview, t) : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -256,7 +258,7 @@ export function ClaimClient() {
         </p>
       ) : null}
 
-      {claimedTicket ? (
+      {ownTicket ? (
         <section
           data-testid="claim-ticket"
           className="ticket-paper flex flex-col gap-3 rounded-lg px-4 py-4"
@@ -266,50 +268,53 @@ export function ClaimClient() {
             data-testid="ticket-code"
             className="font-mono text-3xl tracking-widest"
           >
-            {claimedTicket.code}
+            {ownTicket.code}
           </p>
-          <TicketGrid rows={claimedTicket.rows} />
+          <TicketGrid rows={ownTicket.rows} />
           <Link href={`/join?pin=${link.pin}`} className="text-sm underline">
             {t("claimLobbyLink")}
           </Link>
         </section>
       ) : rejection && player ? (
-        <section className="flex flex-col gap-3">
+        <ClaimProblem
+          message={rejectionMessage(rejection, player, t)}
+          unclaimed={rejection.unclaimed}
+          onClaim={handleClaimOption}
+          t={t}
+        />
+      ) : player && preview?.status === "available" && preview.ticket ? (
+        <section
+          data-testid="ticket-preview"
+          className="ticket-paper flex flex-col gap-3 rounded-lg px-4 py-4"
+        >
+          <p className="text-lg font-medium">{t("claimPreviewHeading")}</p>
           <p
-            role="alert"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+            data-testid="ticket-code"
+            className="font-mono text-3xl tracking-widest"
           >
-            {rejectionMessage(rejection, player, t)}
+            {preview.ticket.code}
           </p>
-          {rejection.unclaimed.length > 0 ? (
-            <ul className="flex flex-col gap-2">
-              {rejection.unclaimed.map((option) => (
-                <li
-                  key={option.id}
-                  data-testid="unclaimed-option"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
-                >
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="font-mono text-lg tracking-widest">
-                      {option.code}
-                    </span>
-                    <TicketGrid rows={option.rows} />
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleClaimOption(option)}
-                    className="min-h-10 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
-                  >
-                    {t("claimButton")}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
+          <TicketGrid rows={preview.ticket.rows} />
+          <button
+            type="button"
+            data-testid="claim-button"
+            onClick={handleClaim}
+            disabled={claimPending}
+            className="min-h-14 rounded-lg bg-zinc-900 px-5 py-4 text-lg font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            {t("claimButton")}
+          </button>
         </section>
+      ) : player && preview && previewNotice ? (
+        <ClaimProblem
+          message={previewNotice}
+          unclaimed={preview.unclaimed}
+          onClaim={handleClaimOption}
+          t={t}
+        />
       ) : player ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
-          {t("claiming")}
+          {t("loading")}
         </p>
       ) : state ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
@@ -354,6 +359,67 @@ export function ClaimClient() {
 }
 
 type Translate = ReturnType<typeof useLanguage>["t"];
+
+function previewMessage(
+  preview: TicketPreviewMessage,
+  t: Translate,
+): string | null {
+  if (preview.status === "claimed") {
+    return t("claimClaimedBy", { nickname: preview.ownerNickname ?? "?" });
+  }
+  if (preview.status === "revoked") return t("claimRevoked");
+  if (preview.status === "closed") return t("claimClosed");
+  if (preview.status === "not-found") return t("claimNotFound");
+  return null;
+}
+
+function ClaimProblem({
+  message,
+  unclaimed,
+  onClaim,
+  t,
+}: {
+  message: string;
+  unclaimed: TicketOption[];
+  onClaim: (option: TicketOption) => void;
+  t: Translate;
+}) {
+  return (
+    <section className="flex flex-col gap-3">
+      <p
+        role="alert"
+        className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+      >
+        {message}
+      </p>
+      {unclaimed.length > 0 ? (
+        <ul className="flex flex-col gap-2">
+          {unclaimed.map((option) => (
+            <li
+              key={option.id}
+              data-testid="unclaimed-option"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="font-mono text-lg tracking-widest">
+                  {option.code}
+                </span>
+                <TicketGrid rows={option.rows} />
+              </div>
+              <button
+                type="button"
+                onClick={() => onClaim(option)}
+                className="min-h-10 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+              >
+                {t("claimButton")}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
 
 function rejectionMessage(
   rejection: ClaimRejectedMessage,

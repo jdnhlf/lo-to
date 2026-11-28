@@ -193,6 +193,11 @@ export type ClaimTicketMessage = {
   code?: string;
 };
 
+export type PreviewTicketMessage = {
+  type: "preview-ticket";
+  token: string;
+};
+
 export type UpdateNicknameMessage = {
   type: "update-nickname";
   nickname: string;
@@ -279,6 +284,7 @@ export type ClientMessage =
   | GenerateTicketsMessage
   | RevokeTicketMessage
   | ClaimTicketMessage
+  | PreviewTicketMessage
   | UpdateNicknameMessage
   | StartGameMessage
   | DrawMessage
@@ -354,6 +360,15 @@ export type ClaimRejectedMessage = {
   unclaimed: TicketOption[];
 };
 
+export type TicketPreviewMessage = {
+  type: "ticket-preview";
+  ticket: TicketOption | null;
+  status:
+    "available" | "owned" | "claimed" | "revoked" | "closed" | "not-found";
+  ownerNickname: string | null;
+  unclaimed: TicketOption[];
+};
+
 export type ErrorMessage = {
   type: "error";
   code: ErrorCode;
@@ -376,6 +391,7 @@ export type ServerMessage =
   | DrawnMessage
   | ReactionMessage
   | ClaimRejectedMessage
+  | TicketPreviewMessage
   | HostTokenMessage
   | ErrorMessage;
 

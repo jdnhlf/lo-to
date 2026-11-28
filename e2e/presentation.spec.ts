@@ -36,7 +36,7 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(presentation.getByTestId("present-pin")).toHaveText(pin);
     await expect(presentation.getByTestId("present-qr")).toBeVisible();
     await expect(presentation.getByTestId("present-joined")).toContainText(
-      "1 joined",
+      "0 joined",
     );
 
     const player = await playerContext.newPage();
@@ -46,7 +46,7 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(player.getByTestId("lobby")).toContainText("Mai");
 
     await expect(presentation.getByTestId("present-joined")).toContainText(
-      "2 joined",
+      "1 joined",
     );
 
     await page.getByRole("button", { name: "Start game" }).click();
