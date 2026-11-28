@@ -1,7 +1,7 @@
 import { env, exports } from "cloudflare:workers";
-import { runInDurableObject } from "cloudflare:test";
+import { runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import type { RoleState, ServerMessage } from "../shared/protocol";
+import type { RoleState, ServerMessage, Settings } from "../shared/protocol";
 import { ticketStatus } from "../shared/game/rules";
 import { verifyTicketToken, verifyToken } from "./auth";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
@@ -98,6 +98,76 @@ async function generateTickets(client: TestClient, count: number) {
   const state = client.next("state");
   client.send({ type: "generate-tickets", count });
   return deskStateOf((await state).state);
+}
+
+function sessionStub(session: Session) {
+  return env.SessionServer.get(env.SessionServer.idFromName(session.sessionId));
+}
+
+async function alarmAt(session: Session) {
+  return runInDurableObject(sessionStub(session), (_instance, state) =>
+    state.storage.getAlarm(),
+  );
+}
+
+async function tableCounts(session: Session) {
+  return runInDurableObject(sessionStub(session), (_instance, state) => {
+    const count = (table: string) =>
+      state.storage.sql
+        .exec<{ count: number }>(`SELECT COUNT(*) AS count FROM ${table}`)
+        .toArray()[0]?.count ?? 0;
+    return {
+      tickets: count("tickets"),
+      marks: count("marks"),
+      locks: count("claim_locks"),
+      votes: count("rematch_votes"),
+      games: count("game"),
+      results: count("game_results"),
+    };
+  });
+}
+
+async function updateSettings(client: TestClient, settings: Partial<Settings>) {
+  const state = client.next("state");
+  client.send({ type: "update-settings", settings });
+  return hostStateOf((await state).state);
+}
+
+function settingsRejected(client: TestClient, settings: unknown) {
+  const error = client.next("error");
+  client.send({ type: "update-settings", settings });
+  return error;
+}
+
+async function updateNickname(client: TestClient, nickname: string) {
+  const state = client.next("state");
+  client.send({ type: "update-nickname", nickname });
+  return (await state).state;
+}
+
+function nicknameRejected(client: TestClient, nickname: string) {
+  const error = client.next("error");
+  client.send({ type: "update-nickname", nickname });
+  return error;
+}
+
+function rematchRejected(client: TestClient) {
+  const error = client.next("error");
+  client.send({ type: "rematch" });
+  return error;
+}
+
+async function rematch(client: TestClient) {
+  const state = client.next("state");
+  client.send({ type: "rematch" });
+  return hostStateOf((await state).state);
+}
+
+async function startAutoGame(pace: Settings["pace"] = "slow") {
+  const { session, host } = await startSession();
+  await updateSettings(host, { autoDraw: true, pace });
+  await startGame(host);
+  return { session, host };
 }
 
 async function claimTicket(
@@ -973,6 +1043,7 @@ describe("game loop", () => {
 
   it("records a physical draw and validates range and repeats", async () => {
     const { host } = await startSession();
+    await updateSettings(host, { drawMode: "physical" });
     await startGame(host);
 
     const state = await physicalDraw(host, 34);
@@ -1055,6 +1126,10 @@ describe("game loop", () => {
     await claimTicket(tuan, { ticketId: tuanTicket.id });
     await host.next("state");
     await mai.next("state");
+
+    await updateSettings(host, { drawMode: "physical" });
+    await mai.next("state");
+    await tuan.next("state");
 
     await startGame(host);
     await mai.next("state");
@@ -1256,6 +1331,10 @@ async function twoPlayerGame() {
   await claimTicket(tuan, { ticketId: tuanTicket.id });
   await host.next("state");
   await mai.next("state");
+
+  await updateSettings(host, { drawMode: "physical" });
+  await mai.next("state");
+  await tuan.next("state");
 
   await startGame(host);
   await mai.next("state");
@@ -1658,6 +1737,408 @@ describe("Kinh and results", () => {
       outcome: "win",
       winningRow: row,
       stats: result?.stats,
+    });
+  });
+});
+
+describe("settings", () => {
+  it("updates every setting and keeps them after a reconnect", async () => {
+    const { session, host } = await startSession();
+    const settings: Settings = {
+      rangeTop: 60,
+      drawMode: "physical",
+      autoDraw: true,
+      pace: "fast",
+      maxTicketsPerPlayer: 4,
+      falseClaimPenalty: { kind: "sit-out", draws: 5 },
+      cohostsCanPlay: true,
+      sessionName: "  Tet 2026  ",
+    };
+
+    const state = await updateSettings(host, settings);
+    expect(state.session.settings).toEqual({
+      ...settings,
+      sessionName: "Tet 2026",
+    });
+
+    const back = await connect(session.sessionId, { token: session.hostToken });
+    const resumed = hostStateOf((await back.next("resumed")).state);
+    expect(resumed.session.settings).toEqual({
+      ...settings,
+      sessionName: "Tet 2026",
+    });
+  });
+
+  it("rejects every invalid value and leaves the row unchanged", async () => {
+    const { session, host } = await startSession();
+    const invalid: unknown[] = [
+      { rangeTop: 19 },
+      { rangeTop: 91 },
+      { rangeTop: 45.5 },
+      { rangeTop: "60" },
+      { drawMode: "auto" },
+      { autoDraw: "yes" },
+      { pace: "turbo" },
+      { maxTicketsPerPlayer: 0 },
+      { maxTicketsPerPlayer: 201 },
+      { maxTicketsPerPlayer: 1.5 },
+      { falseClaimPenalty: { kind: "banana" } },
+      { falseClaimPenalty: { kind: "sit-out", draws: 0 } },
+      { falseClaimPenalty: { kind: "sit-out", draws: 21 } },
+      { falseClaimPenalty: { kind: "sit-out" } },
+      { cohostsCanPlay: 1 },
+      { sessionName: 7 },
+      { sessionName: "x".repeat(41) },
+      { flavour: "salty" },
+      {},
+    ];
+
+    for (const settings of invalid) {
+      await expect(settingsRejected(host, settings)).resolves.toMatchObject({
+        code: "invalid-message",
+      });
+    }
+
+    const back = await connect(session.sessionId, { token: session.hostToken });
+    const resumed = hostStateOf((await back.next("resumed")).state);
+    expect(resumed.session.settings).toEqual({
+      rangeTop: 90,
+      drawMode: "game",
+      autoDraw: false,
+      pace: "normal",
+      maxTicketsPerPlayer: null,
+      falseClaimPenalty: { kind: "sit-out", draws: 3 },
+      cohostsCanPlay: false,
+      sessionName: "",
+    });
+  });
+
+  it("refuses settings from a player", async () => {
+    const { session } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+
+    await expect(
+      settingsRejected(client, { pace: "fast" }),
+    ).resolves.toMatchObject({ code: "not-allowed" });
+  });
+
+  it("locks the range top once playing but keeps accepting other settings", async () => {
+    const { host } = await startSession();
+    await startGame(host);
+
+    await expect(
+      settingsRejected(host, { rangeTop: 60 }),
+    ).resolves.toMatchObject({ code: "not-allowed" });
+
+    const state = await updateSettings(host, { pace: "slow" });
+    expect(state.session.settings.rangeTop).toBe(90);
+    expect(state.session.settings.pace).toBe("slow");
+  });
+});
+
+describe("draw modes", () => {
+  it("refuses the wrong draw entry for the selected mode", async () => {
+    const { host } = await startSession();
+    await updateSettings(host, { drawMode: "physical" });
+    await startGame(host);
+
+    const gameDraw = host.next("error");
+    host.send({ type: "draw" });
+    await expect(gameDraw).resolves.toMatchObject({ code: "not-allowed" });
+
+    await updateSettings(host, { drawMode: "game" });
+    const physicalDraw = host.next("error");
+    host.send({ type: "physical-draw", number: 1 });
+    await expect(physicalDraw).resolves.toMatchObject({ code: "not-allowed" });
+  });
+});
+
+describe("auto-draw", () => {
+  it("schedules at the pace and draws one number per alarm", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, { autoDraw: true, pace: "fast" });
+
+    const before = Date.now();
+    await startGame(host);
+    const after = Date.now();
+
+    const alarm = await alarmAt(session);
+    expect(alarm).not.toBeNull();
+    expect(alarm).toBeGreaterThanOrEqual(before + 3000);
+    expect(alarm).toBeLessThanOrEqual(after + 3000 + 1000);
+
+    await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
+      true,
+    );
+
+    const state = hostStateOf((await host.next("state")).state);
+    expect(state.session.game.drawn).toHaveLength(1);
+    expect(state.session.game.currentNumber).toBe(state.session.game.drawn[0]);
+
+    const nextAlarm = await alarmAt(session);
+    expect(nextAlarm).not.toBeNull();
+    expect(nextAlarm).toBeGreaterThan(Date.now());
+  });
+
+  it("clears and restores the alarm on pause, resume and auto-draw changes", async () => {
+    const { session, host } = await startAutoGame();
+    expect(await alarmAt(session)).not.toBeNull();
+
+    const paused = host.next("state");
+    host.send({ type: "pause" });
+    await paused;
+    expect(await alarmAt(session)).toBeNull();
+
+    const resumed = host.next("state");
+    host.send({ type: "resume-game" });
+    await resumed;
+    expect(await alarmAt(session)).not.toBeNull();
+
+    await updateSettings(host, { autoDraw: false });
+    expect(await alarmAt(session)).toBeNull();
+
+    await updateSettings(host, { autoDraw: true });
+    expect(await alarmAt(session)).not.toBeNull();
+
+    const ended = host.next("state");
+    host.send({ type: "end-game" });
+    await ended;
+    expect(await alarmAt(session)).toBeNull();
+  });
+
+  it("leaves no alarm once the pool is exhausted", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, { autoDraw: true, pace: "slow", rangeTop: 20 });
+    let state = await startGame(host);
+
+    for (let draw = 0; draw < 20; draw += 1) {
+      await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
+        true,
+      );
+      state = hostStateOf((await host.next("state")).state);
+    }
+    expect(state.session.game.drawn).toHaveLength(20);
+    expect(await alarmAt(session)).not.toBeNull();
+
+    await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
+      true,
+    );
+    expect(await alarmAt(session)).toBeNull();
+  });
+});
+
+describe("rematch", () => {
+  it("resets to the lobby after a win and keeps players and the PIN", async () => {
+    const { session, host, mai, tuan, maiTicket } = await twoPlayerGame();
+    for (const number of maiTicket.rows[0]) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    const won = host.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    const finished = hostStateOf((await won).state);
+    await mai.next("state");
+    await tuan.next("state");
+    expect(finished.session.status).toBe("finished");
+
+    const seats = finished.session.players.map(({ id, nickname, role }) => ({
+      id,
+      nickname,
+      role,
+    }));
+
+    const state = await rematch(host);
+    expect(state.session.status).toBe("lobby");
+    expect(state.session.pin).toBe(session.pin);
+    expect(
+      state.session.players.map(({ id, nickname, role }) => ({
+        id,
+        nickname,
+        role,
+      })),
+    ).toEqual(seats);
+    expect(
+      state.session.players.every((player) => player.ticketCount === 0),
+    ).toBe(true);
+    expect(state.session.tickets).toEqual([]);
+    expect(state.desk).toEqual({
+      generated: 0,
+      claimed: 0,
+      unclaimed: 0,
+      revoked: 0,
+    });
+    expect(state.session.game).toEqual({
+      drawn: [],
+      currentNumber: null,
+      startedAt: null,
+      finishedAt: null,
+      openClaim: null,
+      result: null,
+      rematchVotes: 0,
+    });
+    await expect(tableCounts(session)).resolves.toEqual({
+      tickets: 0,
+      marks: 0,
+      locks: 0,
+      votes: 0,
+      games: 0,
+      results: 0,
+    });
+
+    const maiState = playerStateOf((await mai.next("state")).state);
+    expect(maiState.status).toBe("lobby");
+    expect(maiState.tickets).toEqual([]);
+
+    await expect(rematchRejected(host)).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+    await expect(rematchRejected(mai)).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+  });
+
+  it("clears marks, locks and votes on a rematch after a draw", async () => {
+    const { session, host, mai, tuan, maiTicket } = await twoPlayerGame();
+    const number = maiTicket.rows[0][0];
+
+    const marked = mai.next("state");
+    mai.send({ type: "mark", ticketId: maiTicket.id, number });
+    expect(playerStateOf((await marked).state).tickets[0].marks).toEqual([
+      number,
+    ]);
+    await host.next("state");
+    await tuan.next("state");
+
+    const locked = mai.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    expect(
+      playerStateOf((await locked).state).me.claimLockedUntilDrawCount,
+    ).toBe(3);
+    await host.next("state");
+    await tuan.next("state");
+
+    const ended = host.next("state");
+    host.send({ type: "end-game" });
+    expect(deskStateOf((await ended).state).session.status).toBe("finished");
+    await mai.next("state");
+    await tuan.next("state");
+
+    const vote = host.next("state");
+    const voteForMai = mai.next("state");
+    const voteForTuan = tuan.next("state");
+    mai.send({ type: "vote-rematch" });
+    expect(hostStateOf((await vote).state).session.game.rematchVotes).toBe(1);
+    await voteForMai;
+    await voteForTuan;
+
+    const state = await rematch(host);
+    expect(state.session.status).toBe("lobby");
+    expect(state.session.game.rematchVotes).toBe(0);
+    await expect(tableCounts(session)).resolves.toEqual({
+      tickets: 0,
+      marks: 0,
+      locks: 0,
+      votes: 0,
+      games: 0,
+      results: 0,
+    });
+  });
+});
+
+describe("rematch votes", () => {
+  it("counts one vote per non-host seat and refuses a duplicate", async () => {
+    const { host, mai, tuan } = await twoPlayerGame();
+
+    const playing = mai.next("error");
+    mai.send({ type: "vote-rematch" });
+    await expect(playing).resolves.toMatchObject({ code: "not-allowed" });
+
+    const ended = host.next("state");
+    host.send({ type: "end-game" });
+    const finished = hostStateOf((await ended).state);
+    expect(finished.session.status).toBe("finished");
+    expect(finished.session.game.rematchVotes).toBe(0);
+    await mai.next("state");
+    await tuan.next("state");
+
+    const hostVote = host.next("error");
+    host.send({ type: "vote-rematch" });
+    await expect(hostVote).resolves.toMatchObject({ code: "not-allowed" });
+
+    const first = host.next("state");
+    const firstForMai = mai.next("state");
+    const firstForTuan = tuan.next("state");
+    mai.send({ type: "vote-rematch" });
+    expect(hostStateOf((await first).state).session.game.rematchVotes).toBe(1);
+    await firstForMai;
+    await firstForTuan;
+
+    const second = host.next("state");
+    const secondForMai = mai.next("state");
+    const secondForTuan = tuan.next("state");
+    tuan.send({ type: "vote-rematch" });
+    expect(hostStateOf((await second).state).session.game.rematchVotes).toBe(2);
+    await secondForMai;
+    await secondForTuan;
+
+    const duplicate = host.next("state");
+    const duplicateForMai = mai.next("state");
+    const duplicateForTuan = tuan.next("state");
+    mai.send({ type: "vote-rematch" });
+    expect(hostStateOf((await duplicate).state).session.game.rematchVotes).toBe(
+      2,
+    );
+    await duplicateForMai;
+    await duplicateForTuan;
+  });
+});
+
+describe("nicknames", () => {
+  it("changes a lobby nickname and frees the old one", async () => {
+    const { session, host } = await startSession();
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    const changed = await updateNickname(mai, "  Mai Anh  ");
+    expect(playerStateOf(changed).me.nickname).toBe("Mai Anh");
+    const hostState = hostStateOf((await host.next("state")).state);
+    expect(hostState.session.players.map((player) => player.nickname)).toEqual([
+      "Host",
+      "Mai Anh",
+    ]);
+
+    const freed = await joinPlayer(session, "Mai");
+    expect(playerStateOf(freed.joined.state).me.nickname).toBe("Mai");
+    await host.next("state");
+
+    await joinPlayer(session, "Tuan");
+    await host.next("state");
+
+    await expect(nicknameRejected(mai, "tUaN")).resolves.toMatchObject({
+      code: "nickname-taken",
+    });
+    await expect(nicknameRejected(mai, "")).resolves.toMatchObject({
+      code: "nickname-invalid",
+    });
+    await expect(nicknameRejected(mai, "   ")).resolves.toMatchObject({
+      code: "nickname-invalid",
+    });
+    await expect(nicknameRejected(mai, "x".repeat(21))).resolves.toMatchObject({
+      code: "nickname-invalid",
+    });
+  });
+
+  it("refuses a nickname change once playing", async () => {
+    const { session, host } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await startGame(host);
+    await client.next("state");
+
+    await expect(nicknameRejected(client, "Mai Anh")).resolves.toMatchObject({
+      code: "not-allowed",
     });
   });
 });

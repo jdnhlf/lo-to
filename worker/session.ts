@@ -114,6 +114,12 @@ const EMPTY_DESK: TicketDesk = {
 const TICKET_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const TICKET_CODE_LENGTH = 6;
 const MAX_TICKET_BATCH = 200;
+const MAX_SESSION_NAME = 40;
+const DRAW_PACE_MS: Record<Settings["pace"], number> = {
+  slow: 8000,
+  normal: 5000,
+  fast: 3000,
+};
 
 const PLAYER_SELECT =
   "SELECT p.*, (SELECT COUNT(*) FROM tickets t " +
@@ -201,6 +207,10 @@ export class SessionServer extends Server<Env> {
         "stats TEXT NOT NULL, " +
         "finished_at INTEGER NOT NULL)",
     );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS rematch_votes (" +
+        "player_id TEXT PRIMARY KEY)",
+    );
   }
 
   async onConnect(
@@ -253,6 +263,16 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
+    if (received.type === "update-nickname") {
+      this.updateNickname(connection, player, received);
+      return;
+    }
+
+    if (received.type === "update-settings") {
+      await this.updateSettings(connection, player, received);
+      return;
+    }
+
     if (received.type === "appoint-cohost") {
       this.appointCohost(connection, player, received);
       return;
@@ -279,7 +299,7 @@ export class SessionServer extends Server<Env> {
     }
 
     if (received.type === "start-game") {
-      this.startGame(connection, player);
+      await this.startGame(connection, player);
       return;
     }
 
@@ -294,12 +314,12 @@ export class SessionServer extends Server<Env> {
     }
 
     if (received.type === "pause") {
-      this.changeGameStatus(connection, player, "playing", "paused");
+      await this.changeGameStatus(connection, player, "playing", "paused");
       return;
     }
 
     if (received.type === "resume-game") {
-      this.changeGameStatus(connection, player, "paused", "playing");
+      await this.changeGameStatus(connection, player, "paused", "playing");
       return;
     }
 
@@ -314,12 +334,22 @@ export class SessionServer extends Server<Env> {
     }
 
     if (received.type === "kinh") {
-      this.kinh(connection, player, received);
+      await this.kinh(connection, player, received);
       return;
     }
 
     if (received.type === "end-game") {
-      this.endGame(connection, player);
+      await this.endGame(connection, player);
+      return;
+    }
+
+    if (received.type === "rematch") {
+      await this.rematch(connection, player);
+      return;
+    }
+
+    if (received.type === "vote-rematch") {
+      this.voteRematch(connection, player);
       return;
     }
 
@@ -499,6 +529,216 @@ export class SessionServer extends Server<Env> {
     this.broadcastState(connection);
   }
 
+  private updateNickname(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): void {
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "lobby") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const nickname =
+      typeof message.nickname === "string" ? message.nickname.trim() : "";
+    if (nickname.length < 1 || nickname.length > 20) {
+      this.sendError(connection, "nickname-invalid");
+      return;
+    }
+
+    const nicknameKey = nickname.toLowerCase();
+    const existing = this.playerRowByNickname(nicknameKey);
+    if (existing && existing.id !== player.id) {
+      this.sendError(connection, "nickname-taken");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE players SET nickname = ?, nickname_key = ? WHERE id = ?",
+      nickname,
+      nicknameKey,
+      player.id,
+    );
+    this.broadcastState();
+  }
+
+  private async updateSettings(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): Promise<void> {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    const input = message.settings;
+    if (typeof input !== "object" || input === null || Array.isArray(input)) {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+
+    const raw = input as Record<string, unknown>;
+    const current = toSettings(session);
+    const next: Settings = { ...current };
+    let recognised = 0;
+
+    if (Object.hasOwn(raw, "rangeTop")) {
+      const value = raw.rangeTop;
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < 20 ||
+        value > 90
+      ) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.rangeTop = value;
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "drawMode")) {
+      const value = raw.drawMode;
+      if (value !== "game" && value !== "physical") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.drawMode = value;
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "autoDraw")) {
+      if (typeof raw.autoDraw !== "boolean") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.autoDraw = raw.autoDraw;
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "pace")) {
+      const value = raw.pace;
+      if (value !== "slow" && value !== "normal" && value !== "fast") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.pace = value;
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "maxTicketsPerPlayer")) {
+      const value = raw.maxTicketsPerPlayer;
+      if (
+        value !== null &&
+        (typeof value !== "number" ||
+          !Number.isInteger(value) ||
+          value < 1 ||
+          value > 200)
+      ) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.maxTicketsPerPlayer = value;
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "falseClaimPenalty")) {
+      const value = raw.falseClaimPenalty;
+      if (typeof value !== "object" || value === null || Array.isArray(value)) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      const penalty = value as Record<string, unknown>;
+      if (penalty.kind === "none") {
+        next.falseClaimPenalty = { kind: "none" };
+      } else if (penalty.kind === "sit-out") {
+        const draws = penalty.draws;
+        if (
+          typeof draws !== "number" ||
+          !Number.isInteger(draws) ||
+          draws < 1 ||
+          draws > 20
+        ) {
+          this.sendError(connection, "invalid-message");
+          return;
+        }
+        next.falseClaimPenalty = { kind: "sit-out", draws };
+      } else {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "cohostsCanPlay")) {
+      if (typeof raw.cohostsCanPlay !== "boolean") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.cohostsCanPlay = raw.cohostsCanPlay;
+      recognised += 1;
+    }
+
+    if (Object.hasOwn(raw, "sessionName")) {
+      const value = raw.sessionName;
+      if (typeof value !== "string") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      const trimmed = value.trim();
+      if (trimmed.length > MAX_SESSION_NAME) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.sessionName = trimmed;
+      recognised += 1;
+    }
+
+    if (recognised === 0) {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+
+    if (next.rangeTop !== current.rangeTop && session.status !== "lobby") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE session SET range_top = ?, draw_mode = ?, auto_draw = ?, " +
+        "pace = ?, max_tickets_per_player = ?, " +
+        "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
+        "cohosts_can_play = ?, session_name = ? WHERE id = ?",
+      next.rangeTop,
+      next.drawMode,
+      next.autoDraw ? 1 : 0,
+      next.pace,
+      next.maxTicketsPerPlayer,
+      next.falseClaimPenalty.kind,
+      next.falseClaimPenalty.kind === "sit-out"
+        ? next.falseClaimPenalty.draws
+        : 0,
+      next.cohostsCanPlay ? 1 : 0,
+      next.sessionName,
+      session.id,
+    );
+
+    await this.syncAlarm();
+    this.broadcastState();
+  }
+
   private appointCohost(
     connection: Connection,
     player: PlayerRow,
@@ -565,6 +805,10 @@ export class SessionServer extends Server<Env> {
     );
     this.ctx.storage.sql.exec(
       "DELETE FROM claim_locks WHERE player_id = ?",
+      targetId,
+    );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM rematch_votes WHERE player_id = ?",
       targetId,
     );
     this.ctx.storage.sql.exec("DELETE FROM players WHERE id = ?", targetId);
@@ -769,7 +1013,10 @@ export class SessionServer extends Server<Env> {
     return "invalid";
   }
 
-  private startGame(connection: Connection, player: PlayerRow): void {
+  private async startGame(
+    connection: Connection,
+    player: PlayerRow,
+  ): Promise<void> {
     if (player.role !== "host") {
       this.sendError(connection, "not-allowed");
       return;
@@ -795,6 +1042,7 @@ export class SessionServer extends Server<Env> {
         "VALUES (1, '[]', NULL, ?, NULL)",
       Date.now(),
     );
+    await this.syncAlarm();
     this.broadcastState();
   }
 
@@ -810,6 +1058,10 @@ export class SessionServer extends Server<Env> {
       return;
     }
     if (session.status !== "playing") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+    if (session.draw_mode === "physical") {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -844,6 +1096,10 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "not-allowed");
       return;
     }
+    if (session.draw_mode === "game") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
 
     const number = message.number;
     if (
@@ -866,12 +1122,12 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private changeGameStatus(
+  private async changeGameStatus(
     connection: Connection,
     player: PlayerRow,
     from: SessionStatus,
     to: SessionStatus,
-  ): void {
+  ): Promise<void> {
     if (player.role !== "host") {
       this.sendError(connection, "not-allowed");
       return;
@@ -892,6 +1148,7 @@ export class SessionServer extends Server<Env> {
       to,
       session.id,
     );
+    await this.syncAlarm();
     this.broadcastState();
   }
 
@@ -955,11 +1212,11 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private kinh(
+  private async kinh(
     connection: Connection,
     player: PlayerRow,
     message: Record<string, unknown>,
-  ): void {
+  ): Promise<void> {
     if (player.role !== "player") {
       this.sendError(connection, "not-allowed");
       return;
@@ -1010,7 +1267,13 @@ export class SessionServer extends Server<Env> {
     );
 
     if (claim.verified) {
-      this.finishWithWin(session, player.id, ticket.id, claim.row, game.drawn);
+      await this.finishWithWin(
+        session,
+        player.id,
+        ticket.id,
+        claim.row,
+        game.drawn,
+      );
     } else {
       const penalty = toSettings(session).falseClaimPenalty;
       if (penalty.kind === "sit-out") {
@@ -1031,7 +1294,10 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private endGame(connection: Connection, player: PlayerRow): void {
+  private async endGame(
+    connection: Connection,
+    player: PlayerRow,
+  ): Promise<void> {
     if (player.role !== "host") {
       this.sendError(connection, "not-allowed");
       return;
@@ -1070,16 +1336,17 @@ export class SessionServer extends Server<Env> {
       );
     });
 
+    await this.syncAlarm();
     this.broadcastState();
   }
 
-  private finishWithWin(
+  private async finishWithWin(
     session: SessionRow,
     playerId: string,
     ticketId: string,
     row: number[],
     drawn: readonly number[],
-  ): void {
+  ): Promise<void> {
     const finishedAt = Date.now();
     const stats = gameStats(this.ticketsInPlay(), drawn);
 
@@ -1108,6 +1375,99 @@ export class SessionServer extends Server<Env> {
         playerId,
       );
     });
+
+    await this.syncAlarm();
+  }
+
+  private async rematch(
+    connection: Connection,
+    player: PlayerRow,
+  ): Promise<void> {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "finished") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec("DELETE FROM tickets");
+      this.ctx.storage.sql.exec("DELETE FROM marks");
+      this.ctx.storage.sql.exec("DELETE FROM claim_locks");
+      this.ctx.storage.sql.exec("DELETE FROM rematch_votes");
+      this.ctx.storage.sql.exec("DELETE FROM game");
+      this.ctx.storage.sql.exec("DELETE FROM game_results");
+      this.ctx.storage.sql.exec(
+        "UPDATE session SET status = 'lobby' WHERE id = ?",
+        session.id,
+      );
+    });
+
+    await this.ctx.storage.deleteAlarm();
+    this.broadcastState();
+  }
+
+  private voteRematch(connection: Connection, player: PlayerRow): void {
+    if (player.role === "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "finished") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "INSERT OR IGNORE INTO rematch_votes (player_id) VALUES (?)",
+      player.id,
+    );
+    this.broadcastState();
+  }
+
+  async onAlarm(): Promise<void> {
+    const session = this.sessionRow();
+    if (!session) return;
+    if (session.status !== "playing" || session.auto_draw !== 1) return;
+
+    const game = this.gameState();
+    const next = drawNext(drawPool(session.range_top, game.drawn));
+    if (!next) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+
+    this.appendDraw(game, next.number);
+    this.broadcastState();
+    await this.ctx.storage.setAlarm(
+      Date.now() + DRAW_PACE_MS[session.pace as Settings["pace"]],
+    );
+  }
+
+  private async syncAlarm(): Promise<void> {
+    const session = this.sessionRow();
+    if (!session) return;
+
+    if (session.status === "playing" && session.auto_draw === 1) {
+      await this.ctx.storage.setAlarm(
+        Date.now() + DRAW_PACE_MS[session.pace as Settings["pace"]],
+      );
+    } else {
+      await this.ctx.storage.deleteAlarm();
+    }
   }
 
   private ticketsInPlay(): { rows: number[][] }[] {
@@ -1290,8 +1650,15 @@ export class SessionServer extends Server<Env> {
       finishedAt: row?.finished_at ?? null,
       openClaim: null,
       result: this.gameResult(),
-      rematchVotes: 0,
+      rematchVotes: this.rematchVoteCount(),
     };
+  }
+
+  private rematchVoteCount(): number {
+    const row = this.ctx.storage.sql
+      .exec<{ count: number }>("SELECT COUNT(*) AS count FROM rematch_votes")
+      .toArray()[0];
+    return row?.count ?? 0;
   }
 
   private gameResult(): GameResult | null {
