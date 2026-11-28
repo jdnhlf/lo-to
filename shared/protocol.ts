@@ -5,10 +5,6 @@ export type Role = "host" | "cohost" | "player" | "spectator";
 export type SessionStatus =
   "lobby" | "claiming" | "playing" | "paused" | "checking" | "finished";
 
-export type DrawMode = "game" | "physical";
-
-export type DrawPace = "slow" | "normal" | "fast";
-
 export type DrawSource = "game" | "physical";
 
 export type FalseClaimPenalty =
@@ -16,9 +12,6 @@ export type FalseClaimPenalty =
 
 export type Settings = {
   rangeTop: number;
-  drawMode: DrawMode;
-  autoDraw: boolean;
-  pace: DrawPace;
   maxTicketsPerPlayer: number | null;
   falseClaimPenalty: FalseClaimPenalty;
   cohostsCanPlay: boolean;

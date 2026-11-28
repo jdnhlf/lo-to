@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
-import { createHost, setDrawMode } from "./host-session";
+import { createHost } from "./host-session";
 
-test("draws in game mode, records a physical draw, draws again, pauses and resumes", async ({
+test("draws from the server, records a physical draw, draws again, pauses and resumes", async ({
   page,
   request,
 }) => {
@@ -29,8 +29,7 @@ test("draws in game mode, records a physical draw, draws again, pauses and resum
   await expect(page.getByTestId("current-number")).toHaveText(first);
   await expect(page.getByTestId("drawn-count")).toHaveText("1 drawn");
 
-  await setDrawMode(page, "physical");
-  await expect(page.getByRole("button", { name: "Draw" })).toHaveCount(0);
+  await expect(page.getByLabel("Physical number")).toBeVisible();
 
   const physicalNumber = first === "34" ? "35" : "34";
   await page.getByLabel("Physical number").fill(physicalNumber);
@@ -50,8 +49,7 @@ test("draws in game mode, records a physical draw, draws again, pauses and resum
   );
   await expect(page.getByTestId("drawn-count")).toHaveText("2 drawn");
 
-  await setDrawMode(page, "game");
-  await expect(page.getByLabel("Physical number")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Draw" })).toBeVisible();
 
   await page.getByRole("button", { name: "Draw" }).click();
 

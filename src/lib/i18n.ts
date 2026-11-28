@@ -158,14 +158,6 @@ const en = {
   settingsNameLabel: "Session name",
   settingsRangeLabel: "Number range",
   settingsRangeHint: "The range can only change in the lobby.",
-  settingsDrawModeLabel: "Draw mode",
-  settingsDrawModeGame: "Game draw",
-  settingsDrawModePhysical: "Physical entry",
-  settingsPaceLabel: "Draw pace",
-  settingsPaceSlow: "Slow",
-  settingsPaceNormal: "Normal",
-  settingsPaceFast: "Fast",
-  settingsAutoDrawLabel: "Auto-draw",
   settingsMaxTicketsLabel: "Max tickets per player",
   settingsMaxTicketsPlaceholder: "Unlimited",
   settingsPenaltyLabel: "False Kinh penalty",
@@ -176,7 +168,6 @@ const en = {
   settingsSave: "Save",
   settingsErrorInvalid:
     "Use whole numbers: range 20 to 90, tickets 1 to 200, sit-out draws 1 to 20.",
-  gameAutoDraw: "Auto-draw is on at {pace} pace.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -339,14 +330,6 @@ const vi: Record<TranslationKey, string> = {
   settingsNameLabel: "Tên phòng",
   settingsRangeLabel: "Phạm vi số",
   settingsRangeHint: "Chỉ đổi được phạm vi khi còn ở phòng chờ.",
-  settingsDrawModeLabel: "Cách rút số",
-  settingsDrawModeGame: "Máy rút số",
-  settingsDrawModePhysical: "Nhập tay",
-  settingsPaceLabel: "Nhịp rút số",
-  settingsPaceSlow: "Chậm",
-  settingsPaceNormal: "Vừa",
-  settingsPaceFast: "Nhanh",
-  settingsAutoDrawLabel: "Tự động rút số",
   settingsMaxTicketsLabel: "Số vé tối đa mỗi người",
   settingsMaxTicketsPlaceholder: "Không giới hạn",
   settingsPenaltyLabel: "Phạt hô Kinh sai",
@@ -357,7 +340,6 @@ const vi: Record<TranslationKey, string> = {
   settingsSave: "Lưu",
   settingsErrorInvalid:
     "Dùng số nguyên: phạm vi 20 đến 90, vé 1 đến 200, lượt nghỉ 1 đến 20.",
-  gameAutoDraw: "Đang tự động rút số, nhịp {pace}.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {
