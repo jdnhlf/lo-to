@@ -110,6 +110,15 @@ const en = {
   claimLobbyLink: "Go to the lobby",
   claimInvalidLink: "This ticket link is not valid.",
   myTicketsTitle: "My tickets",
+  playerOverviewTitle: "My tickets",
+  playerDetailTitle: "Your ticket",
+  playerNoTickets: "You have no tickets.",
+  playerBack: "Back to overview",
+  playerRowComplete: "A row is complete",
+  playerOneAway: "One away on a row",
+  playerNoRow: "No row complete yet",
+  playerPaused: "Game paused",
+  playerUncalledWarning: "Number {number} has not been called.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -224,6 +233,15 @@ const vi: Record<TranslationKey, string> = {
   claimLobbyLink: "Về phòng chờ",
   claimInvalidLink: "Liên kết vé này không hợp lệ.",
   myTicketsTitle: "Vé của tôi",
+  playerOverviewTitle: "Vé của tôi",
+  playerDetailTitle: "Vé của bạn",
+  playerNoTickets: "Bạn chưa có vé nào.",
+  playerBack: "Quay lại danh sách vé",
+  playerRowComplete: "Đã đủ một hàng",
+  playerOneAway: "Còn một số nữa là đủ một hàng",
+  playerNoRow: "Chưa đủ hàng nào",
+  playerPaused: "Ván chơi đang tạm dừng",
+  playerUncalledWarning: "Số {number} chưa được gọi.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {
