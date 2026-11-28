@@ -27,6 +27,7 @@ type Snapshot = {
 
 const REACTION_LIFETIME_MS = 3200;
 const RETRY_DELAY_MS = 2000;
+const TERMINAL_CLOSE_CODES = new Set([4001, 4002, 4003, 4004]);
 
 export function usePresentationSocket(sessionId: string): PresentationSocket {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
@@ -98,13 +99,14 @@ export function usePresentationSocket(sessionId: string): PresentationSocket {
         );
       });
 
-      next.addEventListener("close", () => {
+      next.addEventListener("close", (event) => {
         if (!active) return;
         setSnapshot((previous) =>
           previous && previous.sessionId === sessionId
             ? { ...previous, connected: false }
             : previous,
         );
+        if (TERMINAL_CLOSE_CODES.has(event.code)) return;
         if (retryTimer !== null) return;
         retryTimer = setTimeout(() => {
           retryTimer = null;
