@@ -34,6 +34,8 @@ test("draws from the server, records a physical draw, draws again, pauses and re
   const first = (await chips.first().textContent()) ?? "";
   await expect(page.getByTestId("current-number")).toHaveText(first);
   await expect(page.getByTestId("drawn-count")).toHaveText("1 drawn");
+  await page.getByTestId("reveal-button").click();
+  await expect(page.getByTestId("reveal-button")).toHaveCount(0);
 
   await expect(page.getByLabel("Physical number")).toBeVisible();
 
@@ -56,6 +58,8 @@ test("draws from the server, records a physical draw, draws again, pauses and re
   await expect(page.getByTestId("drawn-count")).toHaveText("2 drawn");
 
   await expect(page.getByRole("button", { name: "Draw" })).toBeVisible();
+  await page.getByTestId("reveal-button").click();
+  await expect(page.getByTestId("reveal-button")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Draw" }).click();
 
@@ -66,6 +70,8 @@ test("draws from the server, records a physical draw, draws again, pauses and re
   expect(third).not.toBe(physicalNumber);
   await expect(page.getByTestId("current-number")).toHaveText(third);
   await expect(page.getByTestId("drawn-count")).toHaveText("3 drawn");
+  await page.getByTestId("reveal-button").click();
+  await expect(page.getByTestId("reveal-button")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Pause" }).click();
   await expect(page.getByRole("button", { name: "Draw" })).toBeDisabled();

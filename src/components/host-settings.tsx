@@ -23,6 +23,7 @@ type Draft = {
   penalty: FalseClaimPenalty["kind"];
   penaltyDraws: string;
   cohostsCanPlay: boolean;
+  manualReveal: boolean;
 };
 
 const MIN_RANGE = 20;
@@ -47,6 +48,7 @@ function draftFrom(settings: Settings): Draft {
         ? String(settings.falseClaimPenalty.draws)
         : String(DEFAULT_PENALTY_DRAWS),
     cohostsCanPlay: settings.cohostsCanPlay,
+    manualReveal: settings.manualReveal,
   };
 }
 
@@ -104,6 +106,7 @@ export function HostSettings({
             ? { kind: "sit-out", draws: penaltyDraws }
             : { kind: "none" },
         cohostsCanPlay: draft.cohostsCanPlay,
+        manualReveal: draft.manualReveal,
       },
     });
   }
@@ -235,6 +238,27 @@ export function HostSettings({
           className="size-4"
         />
         <span className="font-medium">{t("settingsCohostsPlayLabel")}</span>
+      </label>
+
+      <label
+        htmlFor={`${id}-reveal`}
+        className="flex items-start gap-2 text-sm"
+      >
+        <input
+          id={`${id}-reveal`}
+          data-testid="settings-reveal"
+          name="manual-reveal"
+          type="checkbox"
+          checked={draft.manualReveal}
+          onChange={(event) => update({ manualReveal: event.target.checked })}
+          className="mt-1 size-4"
+        />
+        <span className="flex flex-col gap-0.5">
+          <span className="font-medium">{t("settingsRevealLabel")}</span>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t("settingsRevealHint")}
+          </span>
+        </span>
       </label>
 
       {formError ? (

@@ -335,6 +335,7 @@ describe("SessionServer connection", () => {
       maxTicketsPerPlayer: null,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
+      manualReveal: true,
       sessionName: "",
     });
     expect(state.session.players).toEqual([
@@ -575,6 +576,8 @@ describe("presentation screen", () => {
       joinedCount: 0,
       drawn: [],
       currentNumber: null,
+      revealed: true,
+      manualReveal: true,
       stats: {
         drawsTaken: 0,
         ticketsInPlay: 0,
@@ -588,8 +591,10 @@ describe("presentation screen", () => {
         "currentNumber",
         "drawn",
         "joinedCount",
+        "manualReveal",
         "pin",
         "result",
+        "revealed",
         "sessionName",
         "stats",
         "status",
@@ -2365,6 +2370,7 @@ describe("settings", () => {
       maxTicketsPerPlayer: 4,
       falseClaimPenalty: { kind: "sit-out", draws: 5 },
       cohostsCanPlay: true,
+      manualReveal: false,
       sessionName: "  Tet 2026  ",
     };
 
@@ -2397,6 +2403,7 @@ describe("settings", () => {
       { falseClaimPenalty: { kind: "sit-out", draws: 21 } },
       { falseClaimPenalty: { kind: "sit-out" } },
       { cohostsCanPlay: 1 },
+      { manualReveal: 1 },
       { sessionName: 7 },
       { sessionName: "x".repeat(41) },
       { flavour: "salty" },
@@ -2416,6 +2423,7 @@ describe("settings", () => {
       maxTicketsPerPlayer: null,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
+      manualReveal: true,
       sessionName: "",
     });
   });
@@ -2458,6 +2466,76 @@ describe("settings", () => {
     const state = await updateSettings(host, { maxTicketsPerPlayer: 5 });
     expect(state.session.settings.rangeTop).toBe(90);
     expect(state.session.settings.maxTicketsPerPlayer).toBe(5);
+  });
+});
+
+describe("reveal", () => {
+  it("holds the public number until the host reveals it", async () => {
+    const { session, host } = await startSession();
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+    await startGame(host);
+    await presenter.next("public-state");
+
+    const publicDrawn = presenter.next("public-state");
+    const drawn = await drawNumber(host);
+    expect(drawn.session.game.currentNumber).not.toBeNull();
+    expect(drawn.session.game.revealed).toBe(false);
+
+    const held = (await publicDrawn).state;
+    expect(held.revealed).toBe(false);
+    expect(held.manualReveal).toBe(true);
+
+    mai.send({ type: "reveal" });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    const hostRevealed = host.next("state");
+    const publicRevealed = presenter.next("public-state");
+    host.send({ type: "reveal" });
+
+    expect(hostStateOf((await hostRevealed).state).session.game.revealed).toBe(
+      true,
+    );
+    expect((await publicRevealed).state.revealed).toBe(true);
+  });
+
+  it("reveals automatically when the reveal button is off", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, { manualReveal: false });
+    await startGame(host);
+
+    const drawn = await drawNumber(host);
+    expect(drawn.session.game.revealed).toBe(false);
+
+    const revealed = host.next("state");
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE game SET reveal_at = ? WHERE id = 1",
+        Date.now() - 1,
+      );
+    });
+    await expect(runDurableObjectAlarm(sessionStub(session))).resolves.toBe(
+      true,
+    );
+
+    expect(hostStateOf((await revealed).state).session.game.revealed).toBe(
+      true,
+    );
+  });
+
+  it("drops the pending reveal alarm when the game ends", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, { manualReveal: false });
+    await startGame(host);
+    await drawNumber(host);
+
+    const ended = await endGame(host);
+    expect(ended.session.status).toBe("finished");
+    expect(await alarmAt(session)).toBeNull();
   });
 });
 
@@ -2577,6 +2655,7 @@ describe("rematch", () => {
     expect(state.session.game).toEqual({
       drawn: [],
       currentNumber: null,
+      revealed: true,
       startedAt: null,
       finishedAt: null,
       openClaim: null,

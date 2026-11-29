@@ -57,6 +57,7 @@ type SessionRow = {
   false_claim_penalty_kind: string;
   false_claim_penalty_draws: number;
   cohosts_can_play: number;
+  manual_reveal: number;
   session_name: string;
 };
 
@@ -91,6 +92,8 @@ type DeskRow = {
 type GameRow = {
   drawn: string;
   current_number: number | null;
+  revealed: number;
+  reveal_at: number | null;
   started_at: number | null;
   finished_at: number | null;
 };
@@ -126,6 +129,7 @@ const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
 const REACTION_COOLDOWN_MS = 1000;
+const AUTO_REVEAL_MS = 5000;
 
 const PLAYER_SELECT =
   "SELECT p.*, (SELECT COUNT(*) FROM tickets t " +
@@ -163,6 +167,7 @@ export class SessionServer extends Server<Env> {
         "false_claim_penalty_kind TEXT NOT NULL, " +
         "false_claim_penalty_draws INTEGER NOT NULL, " +
         "cohosts_can_play INTEGER NOT NULL, " +
+        "manual_reveal INTEGER NOT NULL DEFAULT 1, " +
         "session_name TEXT NOT NULL)",
     );
     const sessionColumns = this.ctx.storage.sql
@@ -172,6 +177,11 @@ export class SessionServer extends Server<Env> {
       if (sessionColumns.some((entry) => entry.name === column)) {
         this.ctx.storage.sql.exec(`ALTER TABLE session DROP COLUMN ${column}`);
       }
+    }
+    if (!sessionColumns.some((entry) => entry.name === "manual_reveal")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE session ADD COLUMN manual_reveal INTEGER NOT NULL DEFAULT 1",
+      );
     }
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS players (" +
@@ -200,9 +210,24 @@ export class SessionServer extends Server<Env> {
         "id INTEGER PRIMARY KEY CHECK (id = 1), " +
         "drawn TEXT NOT NULL, " +
         "current_number INTEGER, " +
+        "revealed INTEGER NOT NULL DEFAULT 1, " +
+        "reveal_at INTEGER, " +
         "started_at INTEGER, " +
         "finished_at INTEGER)",
     );
+    const gameColumns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(game)")
+      .toArray();
+    if (!gameColumns.some((entry) => entry.name === "revealed")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE game ADD COLUMN revealed INTEGER NOT NULL DEFAULT 1",
+      );
+    }
+    if (!gameColumns.some((entry) => entry.name === "reveal_at")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE game ADD COLUMN reveal_at INTEGER",
+      );
+    }
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS marks (" +
         "ticket_id TEXT NOT NULL, " +
@@ -358,12 +383,17 @@ export class SessionServer extends Server<Env> {
     }
 
     if (received.type === "draw") {
-      this.draw(connection, player);
+      await this.draw(connection, player);
       return;
     }
 
     if (received.type === "physical-draw") {
-      this.physicalDraw(connection, player, received);
+      await this.physicalDraw(connection, player, received);
+      return;
+    }
+
+    if (received.type === "reveal") {
+      await this.reveal(connection, player);
       return;
     }
 
@@ -791,6 +821,15 @@ export class SessionServer extends Server<Env> {
       recognised += 1;
     }
 
+    if (Object.hasOwn(raw, "manualReveal")) {
+      if (typeof raw.manualReveal !== "boolean") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.manualReveal = raw.manualReveal;
+      recognised += 1;
+    }
+
     if (Object.hasOwn(raw, "sessionName")) {
       const value = raw.sessionName;
       if (typeof value !== "string") {
@@ -820,7 +859,8 @@ export class SessionServer extends Server<Env> {
       "UPDATE session SET range_top = ?, " +
         "max_tickets_per_player = ?, " +
         "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
-        "cohosts_can_play = ?, session_name = ? WHERE id = ?",
+        "cohosts_can_play = ?, manual_reveal = ?, session_name = ? " +
+        "WHERE id = ?",
       next.rangeTop,
       next.maxTicketsPerPlayer,
       next.falseClaimPenalty.kind,
@@ -828,9 +868,22 @@ export class SessionServer extends Server<Env> {
         ? next.falseClaimPenalty.draws
         : 0,
       next.cohostsCanPlay ? 1 : 0,
+      next.manualReveal ? 1 : 0,
       next.sessionName,
       session.id,
     );
+
+    if (next.manualReveal) {
+      this.ctx.storage.sql.exec(
+        "UPDATE game SET reveal_at = NULL WHERE id = 1 AND revealed = 0",
+      );
+    } else {
+      this.ctx.storage.sql.exec(
+        "UPDATE game SET reveal_at = COALESCE(reveal_at, ?) " +
+          "WHERE id = 1 AND current_number IS NOT NULL AND revealed = 0",
+        Date.now() + AUTO_REVEAL_MS,
+      );
+    }
 
     await this.scheduleAlarm();
     this.broadcastState();
@@ -1295,7 +1348,7 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private draw(connection: Connection, player: PlayerRow): void {
+  private async draw(connection: Connection, player: PlayerRow): Promise<void> {
     if (player.role !== "host" && player.role !== "cohost") {
       this.sendError(connection, "not-allowed");
       return;
@@ -1318,15 +1371,21 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    this.appendDraw(game, next.number);
+    const manualReveal = toSettings(session).manualReveal;
+    this.appendDraw(
+      game,
+      next.number,
+      manualReveal ? null : Date.now() + AUTO_REVEAL_MS,
+    );
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
-  private physicalDraw(
+  private async physicalDraw(
     connection: Connection,
     player: PlayerRow,
     message: Record<string, unknown>,
-  ): void {
+  ): Promise<void> {
     if (player.role !== "host" && player.role !== "cohost") {
       this.sendError(connection, "not-allowed");
       return;
@@ -1359,7 +1418,49 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    this.appendDraw(game, number);
+    const manualReveal = toSettings(session).manualReveal;
+    this.appendDraw(
+      game,
+      number,
+      manualReveal ? null : Date.now() + AUTO_REVEAL_MS,
+    );
+    await this.scheduleAlarm();
+    this.broadcastState();
+  }
+
+  private async reveal(
+    connection: Connection,
+    player: PlayerRow,
+  ): Promise<void> {
+    if (player.role !== "host" && player.role !== "cohost") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "playing" && session.status !== "paused") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+    if (!toSettings(session).manualReveal) {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const game = this.gameState();
+    if (game.currentNumber === null || game.revealed) {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE game SET revealed = 1, reveal_at = NULL WHERE id = 1",
+    );
+    await this.scheduleAlarm();
     this.broadcastState();
   }
 
@@ -1784,6 +1885,21 @@ export class SessionServer extends Server<Env> {
         return;
       }
     } else {
+      const game = this.ctx.storage.sql
+        .exec<{ reveal_at: number | null }>(
+          "SELECT reveal_at FROM game WHERE id = 1",
+        )
+        .toArray()[0];
+      if (
+        (session.status === "playing" || session.status === "paused") &&
+        game?.reveal_at != null &&
+        now >= game.reveal_at
+      ) {
+        this.ctx.storage.sql.exec(
+          "UPDATE game SET revealed = 1, reveal_at = NULL WHERE id = 1",
+        );
+        this.broadcastState();
+      }
       await this.runTakeover(timers, now);
     }
 
@@ -1891,6 +2007,17 @@ export class SessionServer extends Server<Env> {
       if (timers.empty_since !== null && this.presenceCount() === 0) {
         candidates.push(timers.empty_since + EMPTY_CLOSE_MS);
       }
+      const game = this.ctx.storage.sql
+        .exec<{ reveal_at: number | null }>(
+          "SELECT reveal_at FROM game WHERE id = 1",
+        )
+        .toArray()[0];
+      if (
+        (session.status === "playing" || session.status === "paused") &&
+        game?.reveal_at != null
+      ) {
+        candidates.push(game.reveal_at);
+      }
     }
 
     if (candidates.length === 0) {
@@ -1963,13 +2090,18 @@ export class SessionServer extends Server<Env> {
       .map((row) => ({ rows: parseTicketRows(row.rows) }));
   }
 
-  private appendDraw(game: Game, number: number): void {
+  private appendDraw(
+    game: Game,
+    number: number,
+    revealAt: number | null,
+  ): void {
     this.ctx.storage.sql.exec(
       "INSERT OR REPLACE INTO game " +
-        "(id, drawn, current_number, started_at, finished_at) " +
-        "VALUES (1, ?, ?, ?, ?)",
+        "(id, drawn, current_number, revealed, reveal_at, started_at, " +
+        "finished_at) VALUES (1, ?, ?, 0, ?, ?, ?)",
       JSON.stringify([...game.drawn, number]),
       number,
+      revealAt,
       game.startedAt,
       game.finishedAt,
     );
@@ -2081,6 +2213,8 @@ export class SessionServer extends Server<Env> {
       ).length,
       drawn: game.drawn,
       currentNumber: game.currentNumber,
+      revealed: game.revealed,
+      manualReveal: session.manual_reveal === 1,
       stats: gameStats(this.ticketsInPlay(), game.drawn),
       result: result
         ? {
@@ -2114,9 +2248,10 @@ export class SessionServer extends Server<Env> {
       "INSERT INTO session (" +
         "id, pin, status, range_top, " +
         "max_tickets_per_player, false_claim_penalty_kind, " +
-        "false_claim_penalty_draws, cohosts_can_play, session_name" +
+        "false_claim_penalty_draws, cohosts_can_play, manual_reveal, " +
+        "session_name" +
         ") VALUES (?, ?, 'lobby', 90, NULL, " +
-        "'sit-out', 3, 0, '')",
+        "'sit-out', 3, 0, 1, '')",
       payload.sid,
       payload.pin,
     );
@@ -2157,6 +2292,7 @@ export class SessionServer extends Server<Env> {
     return {
       drawn: row ? (JSON.parse(row.drawn) as number[]) : [],
       currentNumber: row?.current_number ?? null,
+      revealed: row?.revealed !== 0,
       startedAt: row?.started_at ?? null,
       finishedAt: row?.finished_at ?? null,
       openClaim: null,
@@ -2372,6 +2508,7 @@ function toSettings(row: SessionRow): Settings {
         ? { kind: "sit-out", draws: row.false_claim_penalty_draws }
         : { kind: "none" },
     cohostsCanPlay: row.cohosts_can_play === 1,
+    manualReveal: row.manual_reveal === 1,
     sessionName: row.session_name,
   };
 }

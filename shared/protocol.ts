@@ -15,6 +15,7 @@ export type Settings = {
   maxTicketsPerPlayer: number | null;
   falseClaimPenalty: FalseClaimPenalty;
   cohostsCanPlay: boolean;
+  manualReveal: boolean;
   sessionName: string;
 };
 
@@ -88,6 +89,7 @@ export type GameResult = {
 export type Game = {
   drawn: number[];
   currentNumber: number | null;
+  revealed: boolean;
   startedAt: number | null;
   finishedAt: number | null;
   openClaim: Claim | null;
@@ -118,6 +120,8 @@ export type PublicState = {
   joinedCount: number;
   drawn: number[];
   currentNumber: number | null;
+  revealed: boolean;
+  manualReveal: boolean;
   stats: GameStats;
   result: PublicResult | null;
 };
@@ -209,6 +213,10 @@ export type StartGameMessage = {
   type: "start-game";
 };
 
+export type RevealMessage = {
+  type: "reveal";
+};
+
 export type DrawMessage = {
   type: "draw";
 };
@@ -293,6 +301,7 @@ export type ClientMessage =
   | PreviewTicketMessage
   | UpdateNicknameMessage
   | StartGameMessage
+  | RevealMessage
   | DrawMessage
   | PhysicalDrawMessage
   | PauseMessage
