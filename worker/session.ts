@@ -125,6 +125,7 @@ const MAX_SESSION_NAME = 40;
 const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
+const REACTION_COOLDOWN_MS = 1000;
 
 const PLAYER_SELECT =
   "SELECT p.*, (SELECT COUNT(*) FROM tickets t " +
@@ -144,6 +145,8 @@ const DESK_SELECT =
 
 export class SessionServer extends Server<Env> {
   static options = { hibernate: true };
+
+  private readonly lastReactionAt = new Map<string, number>();
 
   onStart(): void {
     this.ensureSchema();
@@ -1734,6 +1737,11 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "not-allowed");
       return;
     }
+
+    const now = Date.now();
+    const last = this.lastReactionAt.get(player.id) ?? 0;
+    if (now - last < REACTION_COOLDOWN_MS) return;
+    this.lastReactionAt.set(player.id, now);
 
     for (const target of this.getConnections()) {
       if (isPresentation(target)) {

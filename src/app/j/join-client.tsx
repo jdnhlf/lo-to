@@ -226,8 +226,8 @@ export function JoinClient() {
       hostPlayerId: message.playerId,
       nickname: message.nickname,
     });
-    router.push(`/h/${credential}`);
-  }, [router, socket.hostToken]);
+    window.location.replace(`/h/${credential}`);
+  }, [socket.hostToken]);
 
   function handleScan(value: string) {
     const target = readScanTarget(value, window.location.origin);

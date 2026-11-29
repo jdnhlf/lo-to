@@ -825,6 +825,25 @@ describe("reactions", () => {
     expect(await gameSnapshot(session)).toEqual(before);
   });
 
+  it("drops reactions sent faster than the cooldown", async () => {
+    const { session, host } = await startSession();
+    const { client } = await joinPlayer(session, "Mai");
+    await startGame(host);
+
+    const first = host.next("reaction");
+    client.send({ type: "react", reaction: "cheer" });
+    await expect(first).resolves.toMatchObject({ reaction: "cheer" });
+
+    client.send({ type: "react", reaction: "clap" });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(host.pending()).not.toContain("reaction");
+
+    await new Promise((resolve) => setTimeout(resolve, 950));
+    const next = host.next("reaction");
+    client.send({ type: "react", reaction: "heart" });
+    await expect(next).resolves.toMatchObject({ reaction: "heart" });
+  });
+
   it("answers an unknown reaction as invalid-message", async () => {
     const { session, host } = await startSession();
     const { client } = await joinPlayer(session, "Mai");
