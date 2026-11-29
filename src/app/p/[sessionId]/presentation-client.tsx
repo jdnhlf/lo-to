@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
@@ -11,9 +10,7 @@ import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
-export function PresentationClient() {
-  const params = useParams<{ sessionId: string }>();
-  const sessionId = params.sessionId ?? "";
+export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
   const origin = useOrigin();
   const { state, connected, reactions } = usePresentationSocket(sessionId);

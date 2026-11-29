@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useEffect,
   useMemo,
@@ -57,10 +57,9 @@ function tabHref(credential: string, tab: HostTab): string {
   return tab === "general" ? `/h/${credential}` : `/h/${credential}/${tab}`;
 }
 
-export function HostClient() {
-  const params = useParams<{ token: string; tab?: string }>();
-  const credential = params.token ?? "";
-  const tab = normaliseTab(params.tab);
+export function HostClient({ credential }: { credential: string }) {
+  const pathname = usePathname();
+  const tab = normaliseTab(pathname.split("/").filter(Boolean)[2]);
   const { t } = useLanguage();
   const origin = useOrigin();
   const router = useRouter();
