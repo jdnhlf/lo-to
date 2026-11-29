@@ -61,6 +61,14 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(presentation.getByTestId("drawn-chip")).toHaveCount(1);
     await expect(presentation.getByTestId("drawn-chip")).toHaveText("7");
 
+    await presentation.getByRole("button", { name: "VI" }).click();
+    await expect(presentation.getByText("Số hiện tại")).toBeVisible();
+    await expect(
+      presentation.getByRole("heading", { name: "Các số đã rút" }),
+    ).toBeVisible();
+    await presentation.getByRole("button", { name: "EN" }).click();
+    await expect(presentation.getByText("Current number")).toBeVisible();
+
     const body = presentation.locator("body");
     await expect(body).not.toContainText("Mai");
     await expect(body).not.toContainText(ticketCode ?? "");

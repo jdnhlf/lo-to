@@ -11,7 +11,7 @@ import { ReconnectNotice } from "@/components/reconnect-notice";
 import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
-import { archiveFinishedGame } from "@/lib/host-archive";
+import { archiveFinishedGame, removeArchivedGame } from "@/lib/host-archive";
 import type { TranslationKey } from "@/lib/i18n";
 import { errorTranslationKey } from "@/lib/session-errors";
 import { writeHostSession, type HostSession } from "@/lib/session-storage";
@@ -22,7 +22,7 @@ import {
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredHostSession } from "@/lib/use-stored-session";
-import type { SessionState } from "../../../../shared/protocol";
+import type { ClientMessage, SessionState } from "../../../../shared/protocol";
 
 const HOST_TABS = ["general", "participants", "tickets", "settings"] as const;
 
@@ -97,6 +97,16 @@ export function HostClient() {
     }
     archiveFinishedGame(session);
   }, [finishKey]);
+
+  function sendGameMessage(message: ClientMessage) {
+    if (message.type === "reject-claim") {
+      const result = hostState?.session.game.result;
+      if (hostState && result) {
+        removeArchivedGame(hostState.session.id, result.finishedAt);
+      }
+    }
+    socket.send(message);
+  }
 
   const socketError = socket.error
     ? errorTranslationKey(socket.error.code)
@@ -329,7 +339,7 @@ export function HostClient() {
                   status={hostState.session.status}
                   game={hostState.session.game}
                   rangeTop={hostState.session.settings.rangeTop}
-                  send={socket.send}
+                  send={sendGameMessage}
                 />
               )}
             </section>

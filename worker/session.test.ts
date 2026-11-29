@@ -1951,6 +1951,46 @@ describe("Kinh and results", () => {
     expect(tuanTicket.id).not.toBe(maiTicket.id);
   });
 
+  it("rejects a valid claim and resumes the game", async () => {
+    const { host, mai, tuan, maiTicket } = await twoPlayerGame();
+
+    const row = maiTicket.rows[0];
+    for (const number of row) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    const hostResult = host.next("state");
+    const maiResult = mai.next("state");
+    const tuanResult = tuan.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+
+    expect(hostStateOf((await hostResult).state).session.status).toBe(
+      "finished",
+    );
+    await maiResult;
+    await tuanResult;
+
+    mai.send({ type: "reject-claim" });
+    await expect(mai.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
+
+    const hostAfter = host.next("state");
+    const maiAfter = mai.next("state");
+    const tuanAfter = tuan.next("state");
+    host.send({ type: "reject-claim" });
+
+    const resumed = hostStateOf((await hostAfter).state).session;
+    expect(resumed.status).toBe("playing");
+    expect(resumed.game.result).toBeNull();
+    expect(resumed.game.finishedAt).toBeNull();
+    expect(resumed.game.drawn).toEqual(row);
+    expect(playerStateOf((await maiAfter).state).result).toBeNull();
+    expect(playerStateOf((await tuanAfter).state).result).toBeNull();
+  });
+
   it("sits a false claimant out for the configured draws, then accepts a complete row", async () => {
     const { host, mai, tuan, maiTicket } = await twoPlayerGame();
 

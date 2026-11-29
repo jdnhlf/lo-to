@@ -247,6 +247,10 @@ export type EndGameMessage = {
   type: "end-game";
 };
 
+export type RejectClaimMessage = {
+  type: "reject-claim";
+};
+
 export type RematchMessage = {
   type: "rematch";
 };
@@ -296,6 +300,7 @@ export type ClientMessage =
   | UnmarkMessage
   | KinhMessage
   | EndGameMessage
+  | RejectClaimMessage
   | RematchMessage
   | VoteRematchMessage
   | UpdateSettingsMessage

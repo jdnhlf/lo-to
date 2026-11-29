@@ -51,6 +51,21 @@ export function archiveFinishedGame(session: SessionState): void {
   }
 }
 
+export function removeArchivedGame(
+  sessionId: string,
+  finishedAt: number,
+): void {
+  if (typeof window === "undefined") return;
+
+  const id = `${sessionId}:${finishedAt}`;
+  const next = readEntries().filter((entry) => entryId(entry) !== id);
+  try {
+    window.localStorage.setItem(ARCHIVE_KEY, JSON.stringify(next));
+  } catch {
+    // Storage can be full or blocked; the game still resumes.
+  }
+}
+
 function readEntries(): unknown[] {
   let raw: string | null = null;
   try {

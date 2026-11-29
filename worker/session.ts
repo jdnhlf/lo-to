@@ -394,6 +394,11 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
+    if (received.type === "reject-claim") {
+      await this.rejectClaim(connection, player);
+      return;
+    }
+
     if (received.type === "rematch") {
       await this.rematch(connection, player);
       return;
@@ -1571,6 +1576,40 @@ export class SessionServer extends Server<Env> {
         JSON.stringify(stats),
         finishedAt,
       );
+    });
+
+    await this.scheduleAlarm();
+    this.broadcastState();
+  }
+
+  private async rejectClaim(
+    connection: Connection,
+    player: PlayerRow,
+  ): Promise<void> {
+    if (player.role !== "host") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    const game = this.gameState();
+    if (session.status !== "finished" || game.result?.outcome !== "win") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    this.ctx.storage.transactionSync(() => {
+      this.ctx.storage.sql.exec(
+        "UPDATE session SET status = 'playing' WHERE id = ?",
+        session.id,
+      );
+      this.ctx.storage.sql.exec("UPDATE game SET finished_at = NULL");
+      this.ctx.storage.sql.exec("DELETE FROM game_results");
+      this.ctx.storage.sql.exec("DELETE FROM rematch_votes");
     });
 
     await this.scheduleAlarm();
