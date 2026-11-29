@@ -119,7 +119,10 @@ function Live({ state }: { state: PublicState }) {
   return (
     <section className="flex flex-1 flex-col gap-8">
       <header className="flex flex-wrap items-start justify-between gap-6">
-        <div className="festive-card flex flex-col gap-1 rounded-[2rem] px-8 py-4">
+        <div
+          data-testid="current-card"
+          className="festive-card flex flex-col items-center gap-1 rounded-[2rem] px-8 py-4 text-center"
+        >
           {state.sessionName ? (
             <p
               data-testid="present-session-name"
@@ -137,7 +140,7 @@ function Live({ state }: { state: PublicState }) {
             <p
               key={state.currentNumber ?? "none"}
               data-testid="current-number"
-              className="festive-number number-pop font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold"
+              className="festive-number number-pop min-w-[2ch] text-center font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums"
             >
               {state.currentNumber ?? "-"}
             </p>
@@ -199,7 +202,6 @@ function Live({ state }: { state: PublicState }) {
 }
 
 function DrawingNumber() {
-  const { t } = useLanguage();
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -210,17 +212,12 @@ function DrawingNumber() {
   const shown = ((tick * 37) % 90) + 1;
 
   return (
-    <div
+    <p
       data-testid="drawing"
-      className="flex flex-col items-center gap-1 text-center"
+      className="festive-number min-w-[2ch] animate-pulse text-center font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums"
     >
-      <p className="festive-number animate-pulse font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums">
-        {shown}
-      </p>
-      <p className="text-accent-red text-sm font-semibold tracking-[0.4em] uppercase">
-        {t("presentDrawing")}
-      </p>
-    </div>
+      {shown}
+    </p>
   );
 }
 

@@ -81,10 +81,16 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(presentation.getByTestId("pending-chip")).toHaveText("?");
     await expect(presentation.getByTestId("drawn-chip")).toHaveCount(0);
 
+    const currentCard = presentation.getByTestId("current-card");
+    await expect(currentCard).toHaveCSS("text-align", "center");
+    const drawingHeight = (await currentCard.boundingBox())?.height ?? 0;
+    expect(drawingHeight).toBeGreaterThan(0);
+
     await page.getByTestId("reveal-button").click();
 
     await expect(presentation.getByTestId("current-number")).toHaveText("7");
     await expect(presentation.getByTestId("drawing")).toHaveCount(0);
+    expect((await currentCard.boundingBox())?.height).toBe(drawingHeight);
     await expect(presentation.getByTestId("present-session-name")).toHaveText(
       "Saturday night",
     );
