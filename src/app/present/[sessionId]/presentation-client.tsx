@@ -21,11 +21,11 @@ export function PresentationClient() {
   return (
     <main
       data-testid="presentation"
-      className="flex min-h-dvh w-full flex-1 flex-col gap-10 bg-zinc-950 px-10 py-10 text-zinc-50"
+      className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
     >
       <ReactionOverlay reactions={reactions} showNicknames={false} />
       {!state ? (
-        <p className="m-auto text-3xl text-zinc-400">
+        <p className="text-muted-foreground m-auto text-3xl">
           {t(connected ? "loading" : "connecting")}
         </p>
       ) : state.status === "lobby" ? (
@@ -51,38 +51,45 @@ function Lobby({
   const { t } = useLanguage();
 
   return (
-    <section className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-      <div className="flex flex-col items-center gap-2">
-        <p className="text-lg font-medium tracking-[0.5em] text-zinc-400 uppercase">
+    <section className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+      <div className="festive-card flex flex-col items-center gap-1 rounded-[2rem] px-8 py-5 sm:px-12">
+        <p className="text-accent-red text-base font-semibold tracking-[0.5em] uppercase">
           {t("pinLabel")}
         </p>
         <p
           data-testid="present-pin"
-          className="font-mono text-[11rem] leading-none font-semibold tracking-[0.15em]"
+          className="festive-title font-mono text-[clamp(5rem,13vw,10rem)] leading-none font-semibold tracking-[0.12em]"
         >
           {state.pin}
         </p>
       </div>
 
-      <div className="flex flex-col items-center gap-10 sm:flex-row sm:items-center">
+      <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-center">
         {qrUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             data-testid="present-qr"
             src={qrUrl}
             alt={t("presentQrAlt")}
-            className="h-64 w-64 rounded-2xl bg-white p-4"
+            className="border-accent-gold h-56 w-56 rounded-2xl border-4 bg-white p-3 shadow-xl"
           />
         ) : null}
-        <div className="flex max-w-xl flex-col gap-4 text-center sm:text-left">
-          <p className="text-3xl font-semibold">{t("presentJoinTitle")}</p>
+        <div className="flex max-w-xl flex-col gap-3 text-center sm:text-left">
+          <p className="text-accent-red text-2xl font-semibold sm:text-3xl">
+            {t("presentJoinTitle")}
+          </p>
           <div className="flex flex-col gap-1">
-            <p className="text-sm font-medium tracking-widest text-zinc-400 uppercase">
+            <p className="text-muted-foreground text-sm font-medium tracking-widest uppercase">
               {t("hostJoinLinkLabel")}
             </p>
-            <p className="text-2xl break-all text-zinc-200">{joinLink}</p>
+            <p className="text-foreground/80 text-xl break-all sm:text-2xl">
+              {joinLink}
+            </p>
           </div>
-          <p data-testid="present-joined" className="text-4xl font-semibold">
+          <p
+            data-testid="present-joined"
+            className="festive-card rounded-2xl px-5 py-2 text-3xl font-semibold"
+          >
             {t("joinedCount", { count: state.joinedCount })}
           </p>
         </div>
@@ -95,16 +102,16 @@ function Live({ state }: { state: PublicState }) {
   const { t } = useLanguage();
 
   return (
-    <section className="flex flex-1 flex-col gap-10">
+    <section className="flex flex-1 flex-col gap-8">
       <header className="flex flex-wrap items-start justify-between gap-6">
-        <div className="flex flex-col gap-2">
-          <p className="text-lg font-medium tracking-[0.4em] text-zinc-400 uppercase">
+        <div className="festive-card flex flex-col gap-1 rounded-[2rem] px-8 py-4">
+          <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
             {t("gameCurrentNumber")}
           </p>
           <p
             key={state.currentNumber ?? "none"}
             data-testid="current-number"
-            className="number-pop font-mono text-[13rem] leading-none font-semibold"
+            className="festive-number number-pop font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold"
           >
             {state.currentNumber ?? "-"}
           </p>
@@ -112,7 +119,7 @@ function Live({ state }: { state: PublicState }) {
         {state.status === "paused" ? (
           <p
             data-testid="present-paused"
-            className="rounded-full border-2 border-amber-300 px-8 py-3 text-3xl font-semibold text-amber-300"
+            className="border-accent-red/40 bg-accent-gold/20 text-accent-red rounded-full border-2 px-8 py-3 text-3xl font-semibold"
           >
             {t("playerPaused")}
           </p>
@@ -121,13 +128,17 @@ function Live({ state }: { state: PublicState }) {
 
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h2 className="text-3xl font-medium">{t("gameBoardTitle")}</h2>
-          <p className="text-2xl text-zinc-400">
+          <h2 className="text-accent-red text-3xl font-medium">
+            {t("gameBoardTitle")}
+          </h2>
+          <p className="text-muted-foreground text-2xl">
             {t("gameDrawnCount", { count: state.drawn.length })}
           </p>
         </div>
         {state.drawn.length === 0 ? (
-          <p className="text-2xl text-zinc-500">{t("gameBoardEmpty")}</p>
+          <p className="text-muted-foreground text-2xl">
+            {t("gameBoardEmpty")}
+          </p>
         ) : (
           <ul className="flex flex-wrap gap-3">
             {state.drawn.map((number, index) => (
@@ -136,8 +147,8 @@ function Live({ state }: { state: PublicState }) {
                 data-testid="drawn-chip"
                 className={
                   index === state.drawn.length - 1
-                    ? "rounded-xl bg-zinc-50 px-5 py-2 font-mono text-4xl text-zinc-900"
-                    : "rounded-xl border border-zinc-700 px-5 py-2 font-mono text-4xl"
+                    ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
+                    : "border-accent-gold/60 bg-card text-foreground rounded-xl border-2 px-5 py-2 font-mono text-4xl"
                 }
               >
                 {number}
@@ -154,21 +165,28 @@ function Live({ state }: { state: PublicState }) {
 
 function Finished({ result }: { result: PublicResult }) {
   const { t } = useLanguage();
+  const won = result.outcome === "win";
 
   return (
-    <section className="flex flex-1 flex-col items-center justify-center gap-10 text-center">
-      <p className="text-5xl font-semibold">
-        {t(result.outcome === "win" ? "hostResultWin" : "hostResultDraw")}
+    <section className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
+      <p className="festive-title text-5xl font-semibold">
+        {t(won ? "presentClaimWin" : "hostResultDraw")}
       </p>
 
+      {won ? (
+        <p className="border-accent-red/30 bg-accent-gold/15 text-accent-red rounded-full border-2 px-8 py-3 text-2xl font-semibold">
+          {t("presentClaimPaused")}
+        </p>
+      ) : null}
+
       {result.winningRow ? (
-        <div className="flex flex-col items-center gap-2">
-          <p className="text-sm font-medium tracking-widest text-zinc-400 uppercase">
+        <div className="festive-card flex flex-col items-center gap-2 rounded-[2rem] px-10 py-6">
+          <p className="text-accent-red text-sm font-medium tracking-widest uppercase">
             {t("hostWinningRow")}
           </p>
           <p
             data-testid="winning-row"
-            className="font-mono text-6xl tracking-widest"
+            className="festive-number font-mono text-6xl tracking-widest"
           >
             {result.winningRow.join(", ")}
           </p>
@@ -197,10 +215,12 @@ function Stats({ stats }: { stats: GameStats }) {
         <div
           key={item.label}
           data-testid="present-stat"
-          className="rounded-2xl border border-zinc-800 bg-zinc-900 px-6 py-5"
+          className="festive-card rounded-2xl px-6 py-5"
         >
-          <dt className="text-lg text-zinc-400">{item.label}</dt>
-          <dd className="font-mono text-6xl font-semibold">{item.value}</dd>
+          <dt className="text-muted-foreground text-lg">{item.label}</dt>
+          <dd className="text-accent-red font-mono text-6xl font-semibold">
+            {item.value}
+          </dd>
         </div>
       ))}
     </dl>

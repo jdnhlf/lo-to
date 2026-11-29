@@ -278,6 +278,11 @@ h1::after {
   }
 }
 
+.festive-number {
+  color: var(--accent-red);
+  text-shadow: 0 0 28px rgba(255, 183, 3, 0.28);
+}
+
 .festive-rule {
   height: 2px;
   border-radius: 999px;

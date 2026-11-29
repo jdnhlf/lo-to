@@ -71,8 +71,16 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     browser,
     request,
   );
+  const presentationHref = await page
+    .getByTestId("presentation-link")
+    .getAttribute("href");
+  const presentationContext = await browser.newContext();
+  const presentation = await presentationContext.newPage();
 
   try {
+    await presentation.goto(presentationHref ?? "");
+    await expect(presentation.getByTestId("presentation")).toBeVisible();
+
     for (const number of firstRow) {
       await drawPhysical(page, number);
     }
@@ -89,6 +97,19 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
       firstRow.join(", "),
     );
 
+    await expect(
+      presentation.getByText("Someone has claimed the win!"),
+    ).toBeVisible();
+    await expect(
+      presentation.getByText(
+        "The game is paused while the table checks the claim.",
+      ),
+    ).toBeVisible();
+    await expect(presentation.getByTestId("winning-row")).toHaveText(
+      firstRow.join(", "),
+    );
+    await expect(presentation.locator("body")).not.toContainText("verified");
+
     const hostResult = page.getByTestId("host-result");
     await expect(hostResult).toBeVisible();
     await expect(hostResult).toContainText("A claim was verified");
@@ -100,6 +121,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     );
     await expect(hostResult).toContainText("Draws taken");
   } finally {
+    await presentationContext.close();
     await context.close();
   }
 });
