@@ -570,6 +570,7 @@ describe("presentation screen", () => {
 
     expect(state).toEqual({
       pin: session.pin,
+      sessionName: "",
       status: "lobby",
       joinedCount: 0,
       drawn: [],
@@ -589,10 +590,28 @@ describe("presentation screen", () => {
         "joinedCount",
         "pin",
         "result",
+        "sessionName",
         "stats",
         "status",
       ].sort(),
     );
+    expect(JSON.stringify(state)).not.toContain("Chu Nha");
+  });
+
+  it("carries the session name without the host nickname", async () => {
+    const { session, host } = await startSession("Chu Nha");
+    const presenter = await connectPresentation(session);
+    await presenter.next("public-state");
+
+    const pushed = presenter.next("public-state");
+    host.send({
+      type: "update-settings",
+      settings: { sessionName: "Saturday night" },
+    });
+    await host.next("state");
+
+    const state = (await pushed).state;
+    expect(state.sessionName).toBe("Saturday night");
     expect(JSON.stringify(state)).not.toContain("Chu Nha");
   });
 

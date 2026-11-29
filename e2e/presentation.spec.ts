@@ -16,6 +16,14 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
 }) => {
   const pin = await createHost(page, request);
 
+  await openHostTab(page, "settings");
+  await page.getByTestId("settings-name").fill("Saturday night");
+  await page.getByTestId("settings-save").click();
+  await openHostTab(page, "general");
+  await expect(page.getByTestId("host-session-title")).toHaveText(
+    "Saturday night",
+  );
+
   const href = await page.getByTestId("presentation-link").getAttribute("href");
   expect(href).toBeTruthy();
 
@@ -35,6 +43,9 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
 
     await expect(presentation.getByTestId("presentation")).toBeVisible();
     await expect(presentation.getByTestId("present-pin")).toHaveText(pin);
+    await expect(presentation.getByTestId("present-session-name")).toHaveText(
+      "Saturday night",
+    );
     await expect(presentation.getByTestId("present-qr")).toBeVisible();
     await expect(presentation.getByTestId("present-joined")).toContainText(
       "0 joined",
@@ -45,6 +56,9 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.getByTestId("lobby")).toContainText("Mai");
+    await expect(player.getByTestId("player-session-title")).toHaveText(
+      "Saturday night",
+    );
 
     await expect(presentation.getByTestId("present-joined")).toContainText(
       "1 joined",
@@ -58,6 +72,9 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await drawPhysical(page, "7");
 
     await expect(presentation.getByTestId("current-number")).toHaveText("7");
+    await expect(presentation.getByTestId("present-session-name")).toHaveText(
+      "Saturday night",
+    );
     await expect(presentation.getByTestId("drawn-chip")).toHaveCount(1);
     await expect(presentation.getByTestId("drawn-chip")).toHaveText("7");
 
@@ -89,6 +106,9 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(
       presentation.getByText("The game ended in a draw"),
     ).toBeVisible();
+    await expect(presentation.getByTestId("present-session-name")).toHaveText(
+      "Saturday night",
+    );
     await expect(presentation.getByTestId("present-stat")).toHaveCount(3);
   } finally {
     await presentationContext.close();

@@ -35,7 +35,7 @@ export function PresentationClient() {
       ) : state.status === "lobby" ? (
         <Lobby state={state} joinLink={joinLink} qrUrl={qrUrl} />
       ) : state.status === "finished" && state.result ? (
-        <Finished result={state.result} />
+        <Finished result={state.result} sessionName={state.sessionName} />
       ) : (
         <Live state={state} />
       )}
@@ -56,6 +56,14 @@ function Lobby({
 
   return (
     <section className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+      {state.sessionName ? (
+        <p
+          data-testid="present-session-name"
+          className="festive-title text-4xl font-semibold"
+        >
+          {state.sessionName}
+        </p>
+      ) : null}
       <div className="festive-card flex flex-col items-center gap-1 rounded-[2rem] px-8 py-5 sm:px-12">
         <p className="text-accent-red text-base font-semibold tracking-[0.5em] uppercase">
           {t("pinLabel")}
@@ -109,6 +117,14 @@ function Live({ state }: { state: PublicState }) {
     <section className="flex flex-1 flex-col gap-8">
       <header className="flex flex-wrap items-start justify-between gap-6">
         <div className="festive-card flex flex-col gap-1 rounded-[2rem] px-8 py-4">
+          {state.sessionName ? (
+            <p
+              data-testid="present-session-name"
+              className="text-accent-red text-lg font-semibold tracking-wide"
+            >
+              {state.sessionName}
+            </p>
+          ) : null}
           <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
             {t("gameCurrentNumber")}
           </p>
@@ -167,12 +183,26 @@ function Live({ state }: { state: PublicState }) {
   );
 }
 
-function Finished({ result }: { result: PublicResult }) {
+function Finished({
+  result,
+  sessionName,
+}: {
+  result: PublicResult;
+  sessionName: string;
+}) {
   const { t } = useLanguage();
   const won = result.outcome === "win";
 
   return (
     <section className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
+      {sessionName ? (
+        <p
+          data-testid="present-session-name"
+          className="text-accent-red text-xl font-semibold tracking-wide"
+        >
+          {sessionName}
+        </p>
+      ) : null}
       <p className="festive-title text-5xl font-semibold">
         {t(won ? "presentClaimWin" : "hostResultDraw")}
       </p>

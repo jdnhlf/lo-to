@@ -113,6 +113,7 @@ export type PublicResult = {
 
 export type PublicState = {
   pin: string;
+  sessionName: string;
   status: SessionStatus;
   joinedCount: number;
   drawn: number[];
