@@ -1,8 +1,11 @@
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { translate } from "@/lib/i18n";
 import { HostClient } from "./host-client";
 
-export default function HostLayout({ children }: { children: ReactNode }) {
+export default function HostLayout({
+  children,
+  params,
+}: LayoutProps<"/h/[token]">) {
   return (
     <>
       <Suspense
@@ -12,7 +15,9 @@ export default function HostLayout({ children }: { children: ReactNode }) {
           </main>
         }
       >
-        <HostClient />
+        {params.then(({ token }) => (
+          <HostClient key={token} credential={token} />
+        ))}
       </Suspense>
       {children}
     </>

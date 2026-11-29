@@ -81,7 +81,7 @@ test("opens and closes the in-app QR scanner from the join form", async ({
   await expect(dialog).toBeHidden();
 });
 
-test("opens a scanned ticket in a fresh page load", async ({
+test("opens a scanned ticket link on the client", async ({
   page,
 }, testInfo) => {
   const baseURL = testInfo.project.use.baseURL ?? "http://127.0.0.1:3000";
@@ -97,12 +97,12 @@ test("opens a scanned ticket in a fresh page load", async ({
   await page.waitForURL(`/t/${token}`, { timeout: 15000 });
 
   await expect(page.getByTestId("error-message")).toHaveCount(0);
-  await expect(page.getByLabel("Nickname")).toBeVisible();
+  await expect(page.locator("#claim-nickname")).toBeVisible();
   expect(
     await page.evaluate(
       () => (window as Window & { scanMarker?: boolean }).scanMarker,
     ),
-  ).toBeUndefined();
+  ).toBe(true);
 });
 
 test("opens the in-app QR scanner from the player lobby", async ({

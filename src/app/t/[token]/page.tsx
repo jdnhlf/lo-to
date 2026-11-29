@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { translate } from "@/lib/i18n";
 import { ClaimClient } from "./claim-client";
 
-export default function ClaimPage() {
+export default function ClaimPage({ params }: PageProps<"/t/[token]">) {
   return (
     <Suspense
       fallback={
@@ -11,7 +11,9 @@ export default function ClaimPage() {
         </main>
       }
     >
-      <ClaimClient />
+      {params.then(({ token }) => (
+        <ClaimClient key={token} token={token} />
+      ))}
     </Suspense>
   );
 }

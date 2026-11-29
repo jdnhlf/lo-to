@@ -235,9 +235,7 @@ export function JoinClient() {
 
     setScanning(false);
     if (target.kind === "ticket") {
-      // Client navigation can land on a cached partial shell with a placeholder
-      // token, so load the ticket link fresh.
-      window.location.assign(target.path);
+      router.push(target.path);
       return;
     }
     router.push(`/j?pin=${target.pin}`);

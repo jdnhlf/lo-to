@@ -2,7 +2,9 @@ import { Suspense } from "react";
 import { translate } from "@/lib/i18n";
 import { PresentationClient } from "./presentation-client";
 
-export default function PresentationPage() {
+export default function PresentationPage({
+  params,
+}: PageProps<"/p/[sessionId]">) {
   return (
     <Suspense
       fallback={
@@ -11,7 +13,9 @@ export default function PresentationPage() {
         </main>
       }
     >
-      <PresentationClient />
+      {params.then(({ sessionId }) => (
+        <PresentationClient key={sessionId} sessionId={sessionId} />
+      ))}
     </Suspense>
   );
 }

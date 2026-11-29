@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -35,9 +34,7 @@ import type {
   TicketPreviewMessage,
 } from "../../../../shared/protocol";
 
-export function ClaimClient() {
-  const params = useParams<{ token: string }>();
-  const token = params.token ?? "";
+export function ClaimClient({ token }: { token: string }) {
   const { t } = useLanguage();
   const link = useMemo(() => readTicketLink(token), [token]);
   const pin = link?.pin ?? null;
