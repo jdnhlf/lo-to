@@ -218,8 +218,12 @@ export function HostClient() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {t(hostState ? "hostLobbyTitle" : "hostTitle")}
+        <h1
+          data-testid="host-session-title"
+          className="text-3xl font-semibold tracking-tight"
+        >
+          {hostState?.session.settings.sessionName ||
+            t(hostState ? "hostLobbyTitle" : "hostTitle")}
         </h1>
         <div className="flex items-center gap-2">
           <LanguageToggle />

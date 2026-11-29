@@ -355,12 +355,21 @@ export function JoinClient() {
       : null;
   const finishedState =
     state?.role === "player" && state.status === "finished" ? state : null;
+  const sessionName =
+    state?.role === "player"
+      ? state.settings.sessionName
+      : state?.role === "spectator"
+        ? state.public.sessionName
+        : "";
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">
-          {t("joinTitle")}
+        <h1
+          data-testid="player-session-title"
+          className="text-3xl font-semibold tracking-tight"
+        >
+          {sessionName || t("joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
           <LanguageToggle />

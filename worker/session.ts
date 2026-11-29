@@ -2064,6 +2064,7 @@ export class SessionServer extends Server<Env> {
 
     return {
       pin: session.pin,
+      sessionName: session.session_name,
       status,
       joinedCount: this.playerRows().filter(
         (row) =>
