@@ -17,6 +17,7 @@ import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
 import { QrScanner } from "@/components/qr-scanner";
 import { ReconnectNotice } from "@/components/reconnect-notice";
+import { TicketGrid } from "@/components/ticket-grid";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
@@ -35,9 +36,11 @@ import {
 } from "@/lib/use-session-socket";
 import { useStoredPlayerSession } from "@/lib/use-stored-session";
 import type {
+  ClaimRejectedMessage,
   ClientMessage,
   LobbyPlayer,
   RoleState,
+  TicketPreviewMessage,
 } from "../../../shared/protocol";
 
 export function JoinClient() {
@@ -57,12 +60,23 @@ export function JoinClient() {
   const [submitError, setSubmitError] = useState<TranslationKey | null>(null);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
   const [scanning, setScanning] = useState(false);
+  const [ticketCode, setTicketCode] = useState("");
+  const [codePreview, setCodePreview] = useState<TicketPreviewMessage | null>(
+    null,
+  );
+  const [codePending, setCodePending] = useState(false);
+  const [codeClaiming, setCodeClaiming] = useState(false);
+  const [codeError, setCodeError] = useState<TranslationKey | null>(null);
+  const codeInputId = useId();
 
   const lastNickname = useRef("");
   const lastPin = useRef<string | null>(null);
   const attempts = useRef(0);
   const savedSeat = useRef<string | null>(null);
   const hostRedirect = useRef<string | null>(null);
+  const codeLookup = useRef(false);
+  const seenPreview = useRef<TicketPreviewMessage | null>(null);
+  const seenRejection = useRef<ClaimRejectedMessage | null>(null);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
     if (!storedSession) return null;
@@ -169,6 +183,36 @@ export function JoinClient() {
   }, [socket.state, socket.token, storedNickname]);
 
   useEffect(() => {
+    const preview = socket.ticketPreview;
+    if (!preview || preview === seenPreview.current) return;
+    seenPreview.current = preview;
+    if (!codeLookup.current) return;
+    setCodePending(false);
+    setCodeClaiming(false);
+    setCodePreview(preview);
+  }, [socket.ticketPreview]);
+
+  useEffect(() => {
+    const rejection = socket.claimRejection;
+    if (!rejection || rejection === seenRejection.current) return;
+    seenRejection.current = rejection;
+    if (!codeLookup.current) return;
+    setCodeClaiming(false);
+    setCodePreview(null);
+    setCodeError(
+      rejection.reason === "claimed"
+        ? "claimRejectedAlreadyClaimed"
+        : rejection.reason === "revoked"
+          ? "claimRevoked"
+          : rejection.reason === "limit"
+            ? "claimRejectedLimit"
+            : rejection.reason === "closed"
+              ? "claimClosed"
+              : "claimNotFound",
+    );
+  }, [socket.claimRejection]);
+
+  useEffect(() => {
     const message = socket.hostToken;
     if (!message || hostRedirect.current === message.token) return;
 
@@ -195,6 +239,41 @@ export function JoinClient() {
       return;
     }
     router.push(`/join?pin=${target.pin}`);
+  }
+
+  function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const code = ticketCode.trim().toUpperCase();
+    if (!/^[A-Z0-9]{6}$/.test(code)) {
+      setCodeError("ticketCodeInvalid");
+      return;
+    }
+
+    codeLookup.current = true;
+    setTicketCode(code);
+    setCodeError(null);
+    setCodePreview(null);
+    setCodeClaiming(false);
+    setCodePending(true);
+    socket.send({ type: "preview-ticket", code });
+  }
+
+  function handleCodeClaim() {
+    const ticket = codePreview?.ticket;
+    if (!ticket) return;
+
+    setCodeError(null);
+    setCodeClaiming(true);
+    socket.send({ type: "claim-ticket", code: ticket.code });
+  }
+
+  function clearTicketCode() {
+    codeLookup.current = false;
+    setTicketCode("");
+    setCodePreview(null);
+    setCodeError(null);
+    setCodePending(false);
+    setCodeClaiming(false);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -263,6 +342,12 @@ export function JoinClient() {
     !joining && connection !== null && state === null && !errorKey;
   const players = state ? lobbyPlayers(state) : null;
   const currentPlayerId = state?.role === "player" ? state.me.id : null;
+  const codeTicket =
+    codePreview?.status === "available" ? codePreview.ticket : null;
+  const codeTicketOwned =
+    codeTicket !== null &&
+    state?.role === "player" &&
+    state.tickets.some((ticket) => ticket.id === codeTicket.id);
   const liveState =
     state?.role === "player" &&
     (state.status === "playing" || state.status === "paused")
@@ -310,14 +395,111 @@ export function JoinClient() {
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
           {state.role === "player" ? (
-            <button
-              type="button"
-              data-testid="scan-qr-button"
-              onClick={() => setScanning(true)}
-              className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
-            >
-              {t("scanButton")}
-            </button>
+            <div className="flex flex-col gap-3">
+              <button
+                type="button"
+                data-testid="scan-qr-button"
+                onClick={() => setScanning(true)}
+                className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+              >
+                {t("scanButton")}
+              </button>
+              <form
+                onSubmit={handleCodeSubmit}
+                data-testid="ticket-code-form"
+                className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+              >
+                <label htmlFor={codeInputId} className="text-sm font-medium">
+                  {t("ticketCodeLabel")}
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    id={codeInputId}
+                    name="ticket-code"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    maxLength={6}
+                    value={ticketCode}
+                    onChange={(event) => {
+                      setTicketCode(
+                        event.target.value
+                          .toUpperCase()
+                          .replace(/[^A-Z0-9]/g, "")
+                          .slice(0, 6),
+                      );
+                      setCodeError(null);
+                    }}
+                    placeholder={t("ticketCodePlaceholder")}
+                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 font-mono text-lg tracking-widest uppercase dark:border-zinc-700 dark:bg-zinc-900"
+                  />
+                  <button
+                    type="submit"
+                    disabled={codePending || socket.reconnecting}
+                    className="festive-cta min-h-11 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60"
+                  >
+                    {t("ticketCodeButton")}
+                  </button>
+                </div>
+                {codePending ? (
+                  <p
+                    role="status"
+                    className="text-sm text-zinc-500 dark:text-zinc-400"
+                  >
+                    {t("ticketCodeSearching")}
+                  </p>
+                ) : null}
+                {codeError ? (
+                  <p
+                    role="alert"
+                    className="text-sm text-red-700 dark:text-red-300"
+                  >
+                    {t(codeError)}
+                  </p>
+                ) : null}
+              </form>
+              {codePreview ? (
+                <section
+                  data-testid="ticket-code-preview"
+                  className="ticket-paper flex flex-col gap-3 rounded-xl p-4"
+                >
+                  {codeTicket && !codeTicketOwned ? (
+                    <>
+                      <p className="text-center font-mono text-3xl tracking-widest">
+                        {codeTicket.code}
+                      </p>
+                      <TicketGrid rows={codeTicket.rows} />
+                      <p className="text-sm font-medium">
+                        {t("claimPreviewHeading")}
+                      </p>
+                      <button
+                        type="button"
+                        data-testid="ticket-code-claim"
+                        onClick={handleCodeClaim}
+                        disabled={codeClaiming || socket.reconnecting}
+                        className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60"
+                      >
+                        {t(codeClaiming ? "claiming" : "claimButton")}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-sm font-medium">
+                      {codeTicketOwned
+                        ? t("claimSuccess")
+                        : (codePreviewMessage(codePreview, t) ??
+                          t("claimNotFound"))}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    onClick={clearTicketCode}
+                    className="self-start text-sm underline"
+                  >
+                    {t("scanClose")}
+                  </button>
+                </section>
+              ) : null}
+            </div>
           ) : null}
           {state.role === "player" && state.status === "lobby" ? (
             <NicknameForm
@@ -464,6 +646,22 @@ function NicknameForm({
       ) : null}
     </form>
   );
+}
+
+type Translate = ReturnType<typeof useLanguage>["t"];
+
+function codePreviewMessage(
+  preview: TicketPreviewMessage,
+  t: Translate,
+): string | null {
+  if (preview.status === "owned") return t("claimSuccess");
+  if (preview.status === "claimed") {
+    return t("claimClaimedBy", { nickname: preview.ownerNickname ?? "?" });
+  }
+  if (preview.status === "revoked") return t("claimRevoked");
+  if (preview.status === "closed") return t("claimClosed");
+  if (preview.status === "not-found") return t("claimNotFound");
+  return null;
 }
 
 function lobbyPlayers(state: RoleState): LobbyPlayer[] | null {

@@ -56,6 +56,48 @@ test("claims the ticket in a link and lists it in the lobby", async ({
   }
 });
 
+test("claims a ticket by typing its code in the lobby", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const pin = await createHost(page, request);
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many tickets").fill("1");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const row = page.getByTestId("ticket-row").first();
+  await expect(row).toBeVisible();
+  const code =
+    (await row.getByTestId("ticket-code").textContent())?.trim() ?? "";
+  expect(code).toMatch(/^[A-Z0-9]{6}$/);
+
+  const context = await browser.newContext();
+  const player = await context.newPage();
+
+  try {
+    await player.goto(`/join?pin=${pin}`);
+    await player.getByLabel("Nickname").fill("Mai");
+    await player.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(player.getByTestId("lobby")).toContainText("Mai");
+
+    await player.getByLabel("Have a ticket code?").fill(code);
+    await player.getByRole("button", { name: "Find ticket" }).click();
+
+    const preview = player.getByTestId("ticket-code-preview");
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText(code);
+    await preview.getByTestId("ticket-code-claim").click();
+
+    const mine = player.getByTestId("my-tickets");
+    await expect(mine).toContainText(code);
+    await expect(preview).toContainText("This ticket is yours");
+    await expect(preview.getByTestId("ticket-code-claim")).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
 test("refuses a claimed ticket and offers an unclaimed one", async ({
   page,
   request,
