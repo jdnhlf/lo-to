@@ -44,10 +44,10 @@ test("claims the ticket in a link and lists it in the lobby", async ({
     await expect(player.getByTestId("claim-ticket")).toContainText(ticketCode);
 
     const lobbyLink = card.getByRole("link", { name: "Go to the lobby" });
-    await expect(lobbyLink).toHaveAttribute("href", `/join?pin=${pin}`);
+    await expect(lobbyLink).toHaveAttribute("href", `/j?pin=${pin}`);
     await lobbyLink.click();
 
-    await expect(player).toHaveURL(`/join?pin=${pin}`);
+    await expect(player).toHaveURL(`/j?pin=${pin}`);
     const mine = player.getByTestId("my-tickets");
     await expect(mine).toContainText("My tickets");
     await expect(mine).toContainText(ticketCode);
@@ -76,7 +76,7 @@ test("claims a ticket by typing its code in the lobby", async ({
   const player = await context.newPage();
 
   try {
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.getByTestId("lobby")).toContainText("Mai");

@@ -169,7 +169,7 @@ export function JoinClient() {
 
     if (savedSeat.current !== seat) {
       savedSeat.current = seat;
-      window.history.replaceState(null, "", `/join?pin=${session.pin}`);
+      window.history.replaceState(null, "", `/j?pin=${session.pin}`);
     }
 
     const stored = readPlayerSession(session.pin);
@@ -226,7 +226,7 @@ export function JoinClient() {
       hostPlayerId: message.playerId,
       nickname: message.nickname,
     });
-    router.push(`/host/${credential}`);
+    router.push(`/h/${credential}`);
   }, [router, socket.hostToken]);
 
   function handleScan(value: string) {
@@ -238,7 +238,7 @@ export function JoinClient() {
       router.push(target.path);
       return;
     }
-    router.push(`/join?pin=${target.pin}`);
+    router.push(`/j?pin=${target.pin}`);
   }
 
   function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {

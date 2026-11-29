@@ -277,7 +277,7 @@ export function ClaimClient() {
             {ownTicket.code}
           </p>
           <TicketGrid rows={ownTicket.rows} />
-          <Link href={`/join?pin=${link.pin}`} className="text-sm underline">
+          <Link href={`/j?pin=${link.pin}`} className="text-sm underline">
             {t("claimLobbyLink")}
           </Link>
         </section>

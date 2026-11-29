@@ -47,7 +47,7 @@ test("a reaction floats on the player and presentation screens and presence foll
     );
     await drawPhysical(page, "7");
 
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     const game = player.getByTestId("player-game");
     await expect(game).toBeVisible();
     await game.getByTestId("player-ticket").click();

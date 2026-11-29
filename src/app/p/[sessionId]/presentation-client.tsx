@@ -15,7 +15,7 @@ export function PresentationClient() {
   const { t } = useLanguage();
   const origin = useOrigin();
   const { state, connected, reactions } = usePresentationSocket(sessionId);
-  const joinLink = state && origin ? `${origin}/join?pin=${state.pin}` : "";
+  const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
 
   return (

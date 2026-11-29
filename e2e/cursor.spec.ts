@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test("buttons show a pointer cursor", async ({ page }) => {
-  await page.goto("/join");
+  await page.goto("/j");
 
   const join = page.getByRole("button", { name: "Join", exact: true });
   await expect(join).toBeVisible();

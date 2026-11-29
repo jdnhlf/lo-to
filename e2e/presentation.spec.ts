@@ -41,7 +41,7 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     );
 
     const player = await playerContext.newPage();
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.getByTestId("lobby")).toContainText("Mai");

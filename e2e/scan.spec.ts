@@ -4,7 +4,7 @@ import { createHost } from "./host-session";
 test("opens and closes the in-app QR scanner from the join form", async ({
   page,
 }) => {
-  await page.goto("/join");
+  await page.goto("/j");
 
   const scanButton = page.getByRole("button", {
     name: "Scan QR",
@@ -33,7 +33,7 @@ test("opens the in-app QR scanner from the player lobby", async ({
   const player = await context.newPage();
 
   try {
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
     await expect(player.getByTestId("lobby")).toContainText("Mai");

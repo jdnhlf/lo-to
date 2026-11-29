@@ -20,7 +20,7 @@ test("uses large text by default with no toggle", async ({ page }) => {
 });
 
 test("switches the join page to Vietnamese", async ({ page }) => {
-  await page.goto("/join");
+  await page.goto("/j");
 
   await page.getByRole("button", { name: "VI", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");

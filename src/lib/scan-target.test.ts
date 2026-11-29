@@ -12,7 +12,7 @@ describe("readScanTarget", () => {
   });
 
   it("reads a same-origin join link", () => {
-    expect(readScanTarget(`${origin}/join?pin=123456`, origin)).toEqual({
+    expect(readScanTarget(`${origin}/j?pin=123456`, origin)).toEqual({
       kind: "join",
       pin: "123456",
     });
@@ -23,7 +23,7 @@ describe("readScanTarget", () => {
       kind: "ticket",
       path: "/t/abc.def",
     });
-    expect(readScanTarget("/join?pin=654321", origin)).toEqual({
+    expect(readScanTarget("/j?pin=654321", origin)).toEqual({
       kind: "join",
       pin: "654321",
     });
@@ -34,16 +34,16 @@ describe("readScanTarget", () => {
       readScanTarget("https://other.example/t/abc.def", origin),
     ).toBeNull();
     expect(
-      readScanTarget("https://other.example/join?pin=123456", origin),
+      readScanTarget("https://other.example/j?pin=123456", origin),
     ).toBeNull();
   });
 
   it("rejects malformed pin values", () => {
-    expect(readScanTarget(`${origin}/join?pin=12345`, origin)).toBeNull();
-    expect(readScanTarget(`${origin}/join?pin=1234567`, origin)).toBeNull();
-    expect(readScanTarget(`${origin}/join?pin=12345a`, origin)).toBeNull();
-    expect(readScanTarget(`${origin}/join?pin=`, origin)).toBeNull();
-    expect(readScanTarget(`${origin}/join`, origin)).toBeNull();
+    expect(readScanTarget(`${origin}/j?pin=12345`, origin)).toBeNull();
+    expect(readScanTarget(`${origin}/j?pin=1234567`, origin)).toBeNull();
+    expect(readScanTarget(`${origin}/j?pin=12345a`, origin)).toBeNull();
+    expect(readScanTarget(`${origin}/j?pin=`, origin)).toBeNull();
+    expect(readScanTarget(`${origin}/j`, origin)).toBeNull();
   });
 
   it("rejects arbitrary text", () => {

@@ -22,7 +22,7 @@ test("registers a passkey and manages host credentials", async ({
 
   // Chrome rejects an IP address as a WebAuthn relying-party id, so the
   // ceremony runs on localhost, which is the Worker's e2e ADMIN_ORIGIN.
-  await page.goto("http://localhost:3000/admin");
+  await page.goto("http://localhost:3000/a");
   await expect(
     page.getByRole("heading", { name: "Admin credentials", level: 1 }),
   ).toBeVisible();
@@ -84,7 +84,7 @@ test("registers a passkey and manages host credentials", async ({
   expect(firstId).not.toBe("");
 
   const origin = new URL(page.url()).origin;
-  const hostLink = `${origin}/host/${token}`;
+  const hostLink = `${origin}/h/${token}`;
   await expect(page.getByRole("link", { name: hostLink })).toBeVisible();
   await expect(page.getByTestId("issued-host-link")).toHaveAttribute(
     "href",
