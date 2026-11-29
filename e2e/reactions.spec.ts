@@ -9,7 +9,7 @@ async function drawPhysical(host: Page, number: string) {
   await expect(host.getByTestId("current-number")).toHaveText(number);
 }
 
-test("a reaction floats on every screen and presence follows the player", async ({
+test("a reaction floats on the player and presentation screens and presence follows the player", async ({
   page,
   request,
   browser,
@@ -58,9 +58,6 @@ test("a reaction floats on every screen and presence follows the player", async 
 
     await player.getByRole("button", { name: "Cheer" }).click();
 
-    const hostBubble = page
-      .getByTestId("reaction-bubble")
-      .filter({ hasText: "Cheer" });
     const playerBubble = game
       .getByTestId("reaction-bubble")
       .filter({ hasText: "Cheer" });
@@ -68,19 +65,14 @@ test("a reaction floats on every screen and presence follows the player", async 
       .getByTestId("reaction-bubble")
       .filter({ hasText: "Cheer" });
 
-    await Promise.all([
-      expect(hostBubble).toHaveCount(1),
-      expect(playerBubble).toHaveCount(1),
-      expect(presentationBubble).toHaveCount(1),
-    ]);
+    await expect(playerBubble).toHaveCount(1);
+    await expect(presentationBubble).toHaveCount(1);
+    await expect(page.getByTestId("reaction-bubble")).toHaveCount(0);
 
-    const [hostText, playerText, presentationText] = await Promise.all([
-      hostBubble.textContent(),
+    const [playerText, presentationText] = await Promise.all([
       playerBubble.textContent(),
       presentationBubble.textContent(),
     ]);
-    expect(hostText).toContain("Cheer");
-    expect(hostText).toContain("Mai");
     expect(playerText).toContain("Cheer");
     expect(presentationText).toContain("Cheer");
     expect(presentationText).not.toContain("Mai");
