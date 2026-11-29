@@ -4,6 +4,7 @@ import { useParams } from "next/navigation";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
+import { LanguageToggle } from "@/components/language-toggle";
 import { ReactionOverlay } from "@/components/reaction-overlay";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
@@ -24,6 +25,9 @@ export function PresentationClient() {
       className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
     >
       <ReactionOverlay reactions={reactions} showNicknames={false} />
+      <div className="absolute top-4 right-4 z-20">
+        <LanguageToggle />
+      </div>
       {!state ? (
         <p className="text-muted-foreground m-auto text-3xl">
           {t(connected ? "loading" : "connecting")}

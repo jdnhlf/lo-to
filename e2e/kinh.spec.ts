@@ -120,6 +120,25 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
       "5",
     );
     await expect(hostResult).toContainText("Draws taken");
+
+    await page.getByTestId("reject-claim-button").click();
+    await expect(page.getByTestId("reject-claim-confirm")).toBeVisible();
+    await page.getByTestId("reject-claim-confirm").click();
+
+    await expect(hostResult).toHaveCount(0);
+    await expect(player.getByTestId("player-result")).toHaveCount(0);
+    await expect(player.getByTestId("player-game")).toBeVisible();
+    await expect(
+      presentation.getByText("Someone has claimed the win!"),
+    ).toHaveCount(0);
+    await expect(
+      presentation.getByRole("heading", { name: "Drawn numbers" }),
+    ).toBeVisible();
+
+    const nextNumber = Array.from({ length: 90 }, (_, index) => index + 1).find(
+      (number) => !firstRow.includes(String(number)),
+    );
+    await drawPhysical(page, String(nextNumber));
   } finally {
     await presentationContext.close();
     await context.close();

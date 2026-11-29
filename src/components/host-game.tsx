@@ -262,6 +262,7 @@ function ResultPanel({
 }) {
   const { t } = useLanguage();
   const [confirming, setConfirming] = useState(false);
+  const [confirmingReject, setConfirmingReject] = useState(false);
   const stats = [
     { label: t("hostStatDraws"), value: result.stats.drawsTaken },
     { label: t("hostStatTicketsInPlay"), value: result.stats.ticketsInPlay },
@@ -310,6 +311,45 @@ function ResultPanel({
           </div>
         ))}
       </dl>
+
+      {canRematch && result.outcome === "win" ? (
+        <div className="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+          {confirmingReject ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm font-medium">
+                {t("hostRejectClaimPrompt")}
+              </p>
+              <button
+                type="button"
+                data-testid="reject-claim-confirm"
+                onClick={() => {
+                  send({ type: "reject-claim" });
+                  setConfirmingReject(false);
+                }}
+                className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium"
+              >
+                {t("hostRejectClaimConfirm")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmingReject(false)}
+                className="min-h-12 rounded-lg border border-zinc-300 px-5 py-2 text-base font-medium dark:border-zinc-700"
+              >
+                {t("hostEndGameCancel")}
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              data-testid="reject-claim-button"
+              onClick={() => setConfirmingReject(true)}
+              className="min-h-12 rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+            >
+              {t("hostRejectClaim")}
+            </button>
+          )}
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
         <p
