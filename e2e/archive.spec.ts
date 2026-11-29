@@ -89,7 +89,7 @@ test("finished games stay in the host archive across reload, rematch and session
       true,
     );
 
-    const credential = page.url().split("/h/")[1] ?? "";
+    const credential = page.url().split("/h/")[1]?.split("/")[0] ?? "";
     expect(credential).toBeTruthy();
     await page.evaluate(
       (key) => window.localStorage.removeItem(key),

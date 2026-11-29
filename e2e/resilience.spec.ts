@@ -45,6 +45,7 @@ test("pauses on host loss and resumes from the stored host link", async ({
 
     await host.goto(hostUrl);
     await expect(host.getByTestId("pin-display")).toHaveText(pin);
+    await openHostTab(host, "play");
     await host.getByRole("button", { name: "Resume" }).click();
 
     await expect(player.getByTestId("paused-notice")).toHaveCount(0);
