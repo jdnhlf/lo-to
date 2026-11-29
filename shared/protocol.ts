@@ -195,7 +195,8 @@ export type ClaimTicketMessage = {
 
 export type PreviewTicketMessage = {
   type: "preview-ticket";
-  token: string;
+  token?: string;
+  code?: string;
 };
 
 export type UpdateNicknameMessage = {
