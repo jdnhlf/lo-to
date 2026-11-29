@@ -28,6 +28,8 @@ test("reconnects the player and host after the network drops", async ({
     await page.getByRole("button", { name: "Start game" }).click();
     await page.getByRole("button", { name: "Draw" }).click();
     await expect(page.getByTestId("drawn-chip")).toHaveCount(1);
+    await page.getByTestId("reveal-button").click();
+    await expect(page.getByTestId("reveal-button")).toHaveCount(0);
 
     const number =
       (await page.getByTestId("current-number").textContent()) ?? "";

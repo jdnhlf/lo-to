@@ -13,6 +13,8 @@ async function drawPhysical(host: Page, number: string) {
   await expect(host.getByTestId("physical-confirm")).toContainText(number);
   await host.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(host.getByTestId("current-number")).toHaveText(number);
+  await host.getByTestId("reveal-button").click();
+  await expect(host.getByTestId("reveal-button")).toHaveCount(0);
 }
 
 async function claimedTicket(

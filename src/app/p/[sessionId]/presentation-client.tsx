@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
@@ -112,6 +113,8 @@ function Lobby({
 
 function Live({ state }: { state: PublicState }) {
   const { t } = useLanguage();
+  const drawing = state.currentNumber !== null && !state.revealed;
+  const visibleDrawn = drawing ? state.drawn.slice(0, -1) : state.drawn;
 
   return (
     <section className="flex flex-1 flex-col gap-8">
@@ -128,13 +131,17 @@ function Live({ state }: { state: PublicState }) {
           <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
             {t("gameCurrentNumber")}
           </p>
-          <p
-            key={state.currentNumber ?? "none"}
-            data-testid="current-number"
-            className="festive-number number-pop font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold"
-          >
-            {state.currentNumber ?? "-"}
-          </p>
+          {drawing ? (
+            <DrawingNumber />
+          ) : (
+            <p
+              key={state.currentNumber ?? "none"}
+              data-testid="current-number"
+              className="festive-number number-pop font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold"
+            >
+              {state.currentNumber ?? "-"}
+            </p>
+          )}
         </div>
         {state.status === "paused" ? (
           <p
@@ -155,18 +162,18 @@ function Live({ state }: { state: PublicState }) {
             {t("gameDrawnCount", { count: state.drawn.length })}
           </p>
         </div>
-        {state.drawn.length === 0 ? (
+        {visibleDrawn.length === 0 && !drawing ? (
           <p className="text-muted-foreground text-2xl">
             {t("gameBoardEmpty")}
           </p>
         ) : (
           <ul className="flex flex-wrap gap-3">
-            {state.drawn.map((number, index) => (
+            {visibleDrawn.map((number, index) => (
               <li
                 key={number}
                 data-testid="drawn-chip"
                 className={
-                  index === state.drawn.length - 1
+                  index === visibleDrawn.length - 1 && !drawing
                     ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
                     : "border-accent-gold/60 bg-card text-foreground rounded-xl border-2 px-5 py-2 font-mono text-4xl"
                 }
@@ -174,12 +181,46 @@ function Live({ state }: { state: PublicState }) {
                 {number}
               </li>
             ))}
+            {drawing ? (
+              <li
+                data-testid="pending-chip"
+                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
+              >
+                ?
+              </li>
+            ) : null}
           </ul>
         )}
       </div>
 
       <Stats stats={state.stats} />
     </section>
+  );
+}
+
+function DrawingNumber() {
+  const { t } = useLanguage();
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => setTick((value) => value + 1), 90);
+    return () => clearInterval(id);
+  }, []);
+
+  const shown = ((tick * 37) % 90) + 1;
+
+  return (
+    <div
+      data-testid="drawing"
+      className="flex flex-col items-center gap-1 text-center"
+    >
+      <p className="festive-number animate-pulse font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums">
+        {shown}
+      </p>
+      <p className="text-accent-red text-sm font-semibold tracking-[0.4em] uppercase">
+        {t("presentDrawing")}
+      </p>
+    </div>
   );
 }
 

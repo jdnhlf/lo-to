@@ -384,6 +384,7 @@ export function HostClient() {
                   status={hostState.session.status}
                   game={hostState.session.game}
                   rangeTop={hostState.session.settings.rangeTop}
+                  manualReveal={hostState.session.settings.manualReveal}
                   send={sendGameMessage}
                 />
               )}

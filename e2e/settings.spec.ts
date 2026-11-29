@@ -14,6 +14,7 @@ test("saves every host setting and keeps them after a reload", async ({
   await page.getByTestId("settings-penalty").selectOption("sit-out");
   await page.getByTestId("settings-penalty-draws").fill("5");
   await page.getByTestId("settings-cohost-play").check();
+  await page.getByTestId("settings-reveal").uncheck();
   await page.getByTestId("settings-save").click();
 
   await page.reload();
@@ -24,6 +25,7 @@ test("saves every host setting and keeps them after a reload", async ({
   await expect(page.getByTestId("settings-penalty")).toHaveValue("sit-out");
   await expect(page.getByTestId("settings-penalty-draws")).toHaveValue("5");
   await expect(page.getByTestId("settings-cohost-play")).toBeChecked();
+  await expect(page.getByTestId("settings-reveal")).not.toBeChecked();
 
   await openHostTab(page, "general");
   await page.getByRole("button", { name: "Start game" }).click();

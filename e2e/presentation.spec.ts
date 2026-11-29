@@ -1,12 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createHost, openHostTab } from "./host-session";
 
-async function drawPhysical(host: Page, number: string) {
+async function drawPhysical(host: Page, number: string, reveal = true) {
   await host.getByLabel("Physical number").fill(number);
   await host.getByRole("button", { name: "Record", exact: true }).click();
   await expect(host.getByTestId("physical-confirm")).toContainText(number);
   await host.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(host.getByTestId("current-number")).toHaveText(number);
+  if (reveal) {
+    await host.getByTestId("reveal-button").click();
+    await expect(host.getByTestId("reveal-button")).toHaveCount(0);
+  }
 }
 
 test("the presentation shows the PIN, live numbers and the anonymous result", async ({
@@ -69,9 +73,18 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
     await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
       0,
     );
-    await drawPhysical(page, "7");
+    await drawPhysical(page, "7", false);
+
+    await expect(page.getByTestId("reveal-button")).toBeVisible();
+    await expect(presentation.getByTestId("drawing")).toBeVisible();
+    await expect(presentation.getByTestId("current-number")).toHaveCount(0);
+    await expect(presentation.getByTestId("pending-chip")).toHaveText("?");
+    await expect(presentation.getByTestId("drawn-chip")).toHaveCount(0);
+
+    await page.getByTestId("reveal-button").click();
 
     await expect(presentation.getByTestId("current-number")).toHaveText("7");
+    await expect(presentation.getByTestId("drawing")).toHaveCount(0);
     await expect(presentation.getByTestId("present-session-name")).toHaveText(
       "Saturday night",
     );
@@ -113,5 +126,41 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
   } finally {
     await presentationContext.close();
     await playerContext.close();
+  }
+});
+
+test("reveals automatically after five seconds when the button is off", async ({
+  page,
+  request,
+  browser,
+}) => {
+  await createHost(page, request);
+
+  await openHostTab(page, "settings");
+  await page.getByTestId("settings-reveal").uncheck();
+  await page.getByTestId("settings-save").click();
+  await openHostTab(page, "general");
+
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  const presentationContext = await browser.newContext();
+  const presentation = await presentationContext.newPage();
+
+  try {
+    await presentation.goto(href ?? "");
+    await expect(presentation.getByTestId("presentation")).toBeVisible();
+
+    await page.getByRole("button", { name: "Start game" }).click();
+    await page.getByLabel("Physical number").fill("7");
+    await page.getByRole("button", { name: "Record", exact: true }).click();
+    await expect(page.getByTestId("physical-confirm")).toContainText("7");
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+
+    await expect(page.getByTestId("auto-reveal")).toBeVisible();
+    await expect(presentation.getByTestId("drawing")).toBeVisible();
+    await expect(presentation.getByTestId("current-number")).toHaveText("7", {
+      timeout: 8000,
+    });
+  } finally {
+    await presentationContext.close();
   }
 });

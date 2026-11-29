@@ -7,6 +7,8 @@ async function drawPhysical(page: Page, number: string) {
   await expect(page.getByTestId("physical-confirm")).toContainText(number);
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByTestId("current-number")).toHaveText(number);
+  await page.getByTestId("reveal-button").click();
+  await expect(page.getByTestId("reveal-button")).toHaveCount(0);
 }
 
 function overviewCell(overview: Locator, number: string): Locator {

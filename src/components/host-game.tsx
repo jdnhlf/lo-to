@@ -14,6 +14,7 @@ type HostGameProps = {
   status: SessionStatus;
   game: Game;
   rangeTop: number;
+  manualReveal: boolean;
   send: (message: ClientMessage) => void;
 };
 
@@ -22,6 +23,7 @@ export function HostGame({
   status,
   game,
   rangeTop,
+  manualReveal,
   send,
 }: HostGameProps) {
   const { t } = useLanguage();
@@ -31,6 +33,8 @@ export function HostGame({
   const [formError, setFormError] = useState<string | null>(null);
   const [confirmingEnd, setConfirmingEnd] = useState(false);
   const playing = status === "playing";
+  const awaitingReveal = game.currentNumber !== null && !game.revealed;
+  const canReveal = status === "playing" || status === "paused";
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,6 +72,26 @@ export function HostGame({
         </p>
       </div>
 
+      {awaitingReveal && canReveal ? (
+        manualReveal ? (
+          <button
+            type="button"
+            data-testid="reveal-button"
+            onClick={() => send({ type: "reveal" })}
+            className="festive-cta min-h-14 rounded-lg px-5 py-3 text-lg font-semibold"
+          >
+            {t("gameReveal")}
+          </button>
+        ) : (
+          <p
+            data-testid="auto-reveal"
+            className="text-muted-foreground text-center text-sm font-medium"
+          >
+            {t("gameAutoReveal")}
+          </p>
+        )
+      ) : null}
+
       {status === "finished" && game.result ? (
         <ResultPanel
           result={game.result}
@@ -81,7 +105,7 @@ export function HostGame({
             <button
               type="button"
               onClick={() => send({ type: "draw" })}
-              disabled={!playing}
+              disabled={!playing || awaitingReveal}
               className="festive-cta min-h-12 flex-1 rounded-lg px-5 py-3 text-base font-medium disabled:opacity-60"
             >
               {t("gameDraw")}
@@ -123,7 +147,7 @@ export function HostGame({
                     max={rangeTop}
                     value={physical}
                     onChange={(event) => setPhysical(event.target.value)}
-                    disabled={!playing}
+                    disabled={!playing || awaitingReveal}
                     placeholder={t("gamePhysicalPlaceholder", {
                       top: rangeTop,
                     })}
@@ -132,7 +156,7 @@ export function HostGame({
                 </label>
                 <button
                   type="submit"
-                  disabled={!playing}
+                  disabled={!playing || awaitingReveal}
                   className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium disabled:opacity-60"
                 >
                   {t("gamePhysicalRecord")}
@@ -148,7 +172,7 @@ export function HostGame({
                 </p>
                 <button
                   type="submit"
-                  disabled={!playing}
+                  disabled={!playing || awaitingReveal}
                   className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium disabled:opacity-60"
                 >
                   {t("gamePhysicalConfirm")}
