@@ -5,13 +5,13 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 ## What is here
 
 - `src/app` is the Next.js app router front end, deployed to Vercel: join by PIN or link, lobby and tickets, the live game and Kinh, results and rematch, host controls, and the presentation screen.
-- `src/app/admin` is the passkey-protected screen at `/admin` for creating and revoking host credentials.
+- `src/app/a` is the passkey-protected screen at `/a` for creating and revoking host credentials.
 - Session creation uses an owner-issued, single-use credential. `worker/registry.ts` stores credential hashes and PINs in Durable Object SQLite, allocates unique six-digit PINs, releases them on close, and rate-limits PIN lookups and session creation by client IP. It also stores admin passkeys and verifies their registration and login. `worker/auth.ts` generates credentials, signs HMAC-SHA256 tokens, and signs passkey challenges and admin sessions.
 - `worker/index.ts` routes `/admin/credentials`, the four `/admin/passkey` routes, `/sessions` and `/internal/release-pin` to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session.
 - `worker/session.ts` is the session room. It initialises from the host token and keeps join, resume, lobby roles, presence, co-host promotion, the ticket desk, claims, marks, draws, settings, Kinh, results and rematch in Durable Object SQLite, so a reconnect restores the seat and the game.
-- `src/app/host/[token]` creates or resumes a session from the owner credential and switches between the general, participants, tickets and settings tabs. It archives each finished game in host `localStorage`. The desk lists only unclaimed tickets and says when they are all claimed, while its counters cover every generated ticket. The host draws manually, either from the server or by entering a number called out loud, and both controls are always available. Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
-- `src/app/join` joins by PIN and resumes a stored player token. `src/app/t/[token]` joins, previews the ticket in that link and waits for a Claim tap. Players mark numbers from the ticket overview or from the enlarged ticket detail, which opens when they tap a ticket header. They see their own progress and call Kinh during play, then see the result and vote to play again. The lobby lists each player's own tickets under My tickets. The entry form and the player lobby both have an in-app scanner that decodes ticket and join QR codes with the device camera, and only accepts same-origin ticket and join links. The player lobby also takes the six-character code printed on a ticket, previews it and waits for a Claim tap, for players who would rather not scan.
-- `src/app/present/[sessionId]` is the read-only presentation screen. It takes only the public payload of PIN, status, joined count, drawn numbers, anonymous stats and the public result, and has no controls. A win is announced as "Someone has claimed the win" with a paused note and the winning row, so the table checks the claim together. The count is players plus co-hosts when the session lets co-hosts play.
+- `src/app/h/[token]` creates or resumes a session from the owner credential and switches between the general, participants, tickets and settings tabs. It archives each finished game in host `localStorage`. The desk lists only unclaimed tickets and says when they are all claimed, while its counters cover every generated ticket. The host draws manually, either from the server or by entering a number called out loud, and both controls are always available. Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
+- `src/app/j` joins by PIN and resumes a stored player token. `src/app/t/[token]` joins, previews the ticket in that link and waits for a Claim tap. Players mark numbers from the ticket overview or from the enlarged ticket detail, which opens when they tap a ticket header. They see their own progress and call Kinh during play, then see the result and vote to play again. The lobby lists each player's own tickets under My tickets. The entry form and the player lobby both have an in-app scanner that decodes ticket and join QR codes with the device camera, and only accepts same-origin ticket and join links. The player lobby also takes the six-character code printed on a ticket, previews it and waits for a Claim tap, for players who would rather not scan.
+- `src/app/p/[sessionId]` is the read-only presentation screen. It takes only the public payload of PIN, status, joined count, drawn numbers, anonymous stats and the public result, and has no controls. A win is announced as "Someone has claimed the win" with a paused note and the winning row, so the table checks the claim together. The count is players plus co-hosts when the session lets co-hosts play.
 - `src/components/reaction-bar.tsx` and `src/components/reaction-overlay.tsx` add four one-tap reactions shown as icons, with translated labels for assistive tech, that float over the player and presentation screens without capturing taps. The Worker relays each reaction with the sender's nickname to player and host connections, and only the reaction itself to the presentation screen; the host control screens do not show them.
 - `src/lib/i18n.ts` holds the English and Vietnamese dictionaries. `src/components/language-provider.tsx` stores the device language under `loto:language`; the interface uses large type by default, and the Tet fairground palette, ticket-paper cues and number animation live in `src/app/globals.css`. The home hero hangs two CSS lanterns over a gold-trimmed festive card, a fixed red-to-gold ribbon with bunting caps every page, and the body carries a warm confetti pattern.
 - A host disconnect pauses the game, a co-host can resume and draw, and after two minutes the longest-present player is offered host controls; an empty session closes after ten minutes, releases its PIN and is wiped an hour after close.
@@ -24,10 +24,10 @@ Vietnamese fairground bingo, played live with friends. Phone-first Next.js app, 
 
 The host screen keeps one session connection while four tabs switch beneath the header. The path token is the host credential, never the session id.
 
-- `/host/<credential>` and `/host/<credential>/general` show the PIN, join link, join QR and presentation link, then the start control or the live game with its result and rematch.
-- `/host/<credential>/participants` lists players with their roles, co-host promotion and removal.
-- `/host/<credential>/tickets` is the ticket desk with counts, generation, revocation and QR printing.
-- `/host/<credential>/settings` holds the session settings.
+- `/h/<credential>` and `/h/<credential>/general` show the PIN, join link, join QR and presentation link, then the start control or the live game with its result and rematch.
+- `/h/<credential>/participants` lists players with their roles, co-host promotion and removal.
+- `/h/<credential>/tickets` is the ticket desk with counts, generation, revocation and QR printing.
+- `/h/<credential>/settings` holds the session settings.
 
 An unknown tab name renders the general tab.
 
@@ -72,7 +72,7 @@ Passkeys protect the admin credentials screen, which runs the WebAuthn ceremony 
 
 Challenge tokens are HMAC-signed and expire after 5 minutes. Admin sessions are HMAC-signed and expire after 30 minutes, both with `TOKEN_SECRET`. Login options and login verification allow 30 requests a minute per client IP and return 429 with `Retry-After` past that. The admin routes answer `OPTIONS` with 204 and send `Access-Control-Allow-Origin` only when the request origin equals `ADMIN_ORIGIN`.
 
-`/admin` runs the full WebAuthn ceremony in the browser. Signed out, it offers `Sign in with passkey`, and a `First time or lost passkey` form that takes `ADMIN_TOKEN` to register a new passkey and sign in. Signed in, it issues a host credential, shows the token and host link once with copy buttons, lists credentials with status and issued, used and revoked times, and revokes unused ones. The admin session lives in `sessionStorage`, clears on sign-out and on a 401, and expires after 30 minutes. Playwright drives the ceremony with a Chromium virtual authenticator.
+`/a` runs the full WebAuthn ceremony in the browser. Signed out, it offers `Sign in with passkey`, and a `First time or lost passkey` form that takes `ADMIN_TOKEN` to register a new passkey and sign in. Signed in, it issues a host credential, shows the token and host link once with copy buttons, lists credentials with status and issued, used and revoked times, and revokes unused ones. The admin session lives in `sessionStorage`, clears on sign-out and on a 401, and expires after 30 minutes. Playwright drives the ceremony with a Chromium virtual authenticator.
 
 `POST /sessions` with `{"credential":"<token>"}` spends the credential atomically and returns `{ sessionId, pin, hostToken, hostPlayerId }`. An unknown credential returns 404, a used one 409 and a revoked one 410. The route allows cross-origin calls from the Vercel app and answers `OPTIONS` with 204. More than 60 requests a minute from one client IP return 429 with `Retry-After`.
 
@@ -114,7 +114,7 @@ For the deployed Worker, pass the production URL and admin token:
 LO_TO_WORKER_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev ADMIN_TOKEN=... pnpm credentials issue
 ```
 
-`issue` prints the credential id, the token and the host link at `LO_TO_APP_URL/host/<token>`.
+`issue` prints the credential id, the token and the host link at `LO_TO_APP_URL/h/<token>`.
 
 ## Commands
 

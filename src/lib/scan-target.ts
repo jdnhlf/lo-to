@@ -21,7 +21,7 @@ export function readScanTarget(
     return { kind: "ticket", path: `/t/${ticket[1]}` };
   }
 
-  if (url.pathname === "/join" && !url.hash) {
+  if (url.pathname === "/j" && !url.hash) {
     const pin = url.searchParams.get("pin");
     if (pin !== null && /^\d{6}$/.test(pin)) {
       return { kind: "join", pin };

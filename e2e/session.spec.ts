@@ -8,7 +8,7 @@ import {
 import { createHost, openHostTab } from "./host-session";
 
 async function joinPlayer(page: Page, pin: string, nickname: string) {
-  await page.goto(`/join?pin=${pin}`);
+  await page.goto(`/j?pin=${pin}`);
   await page.getByLabel("Nickname").fill(nickname);
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await expect(page.getByTestId("lobby")).toContainText(nickname);
@@ -74,7 +74,7 @@ test("rejects a duplicate nickname case-insensitively", async ({
   try {
     await joinPlayer(first.page, pin, "Mai");
 
-    await second.page.goto(`/join?pin=${pin}`);
+    await second.page.goto(`/j?pin=${pin}`);
     await second.page.getByLabel("Nickname").fill("mAI");
     await second.page
       .getByRole("button", { name: "Join", exact: true })
@@ -104,7 +104,7 @@ test("keeps a player's nickname and seat after reload", async ({
   const player = await newPlayerPage(browser);
 
   try {
-    await player.page.goto("/join");
+    await player.page.goto("/j");
     await player.page.getByLabel("PIN").fill(pin);
     await player.page.getByLabel("Nickname").fill("Mai");
     await player.page
@@ -112,7 +112,7 @@ test("keeps a player's nickname and seat after reload", async ({
       .click();
 
     await expect(player.page.getByTestId("lobby")).toContainText("Mai");
-    await expect(player.page).toHaveURL(`/join?pin=${pin}`);
+    await expect(player.page).toHaveURL(`/j?pin=${pin}`);
 
     const row = player.page
       .getByTestId("player-row")

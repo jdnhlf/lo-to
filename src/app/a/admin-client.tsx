@@ -389,7 +389,7 @@ export function AdminClient() {
       setIssued({
         id,
         token,
-        link: `${window.location.origin}/host/${token}`,
+        link: `${window.location.origin}/h/${token}`,
       });
       setListVersion((version) => version + 1);
     } finally {

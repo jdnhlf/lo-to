@@ -29,7 +29,7 @@ test("a rematch vote resets the session and the player can rename", async ({
       0,
     );
 
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     await expect(player.getByTestId("player-game")).toBeVisible();
 
     await page.getByRole("button", { name: "End game" }).click();

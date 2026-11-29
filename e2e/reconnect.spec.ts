@@ -33,7 +33,7 @@ test("reconnects the player and host after the network drops", async ({
       (await page.getByTestId("current-number").textContent()) ?? "";
     expect(number).toMatch(/^\d+$/);
 
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     const game = player.getByTestId("player-game");
     await expect(game.getByTestId("current-number")).toHaveText(number);
 

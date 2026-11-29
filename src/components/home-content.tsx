@@ -33,14 +33,14 @@ export function HomeContent({ name }: { name: string }) {
             asChild
             className="festive-cta h-auto rounded-lg px-5 py-3 text-base font-medium"
           >
-            <Link href="/join">{t("homeJoin")}</Link>
+            <Link href="/j">{t("homeJoin")}</Link>
           </Button>
         </div>
         <p className="text-foreground/65 text-sm">{t("homeHostNote")}</p>
       </section>
       <footer className="flex justify-end">
         <Link
-          href="/admin"
+          href="/a"
           className="text-muted-foreground hover:text-foreground text-xs underline-offset-4 hover:underline"
         >
           Admin

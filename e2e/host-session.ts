@@ -25,7 +25,7 @@ export async function createHost(
 ): Promise<string> {
   const credential = await issueCredential(request);
 
-  await page.goto(`/host/${credential}`);
+  await page.goto(`/h/${credential}`);
   await page.getByLabel("Nickname").fill(name);
   await page.getByRole("button", { name: "Create session" }).click();
 

@@ -55,7 +55,7 @@ test("marks from the overview and the enlarged ticket detail", async ({
       0,
     );
 
-    await player.goto(`/join?pin=${pin}`);
+    await player.goto(`/j?pin=${pin}`);
     const game = player.getByTestId("player-game");
     await expect(game).toBeVisible();
     await expect(game.getByTestId("current-number")).toHaveText("-");

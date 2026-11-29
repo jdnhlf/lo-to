@@ -45,7 +45,7 @@ async function claimedTicket(
   await host.getByRole("button", { name: "Start game" }).click();
   await expect(host.getByRole("button", { name: "Start game" })).toHaveCount(0);
 
-  await player.goto(`/join?pin=${pin}`);
+  await player.goto(`/j?pin=${pin}`);
   await expect(player.getByTestId("player-game")).toBeVisible();
 
   return {

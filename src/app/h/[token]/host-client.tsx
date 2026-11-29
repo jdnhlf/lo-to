@@ -40,9 +40,7 @@ function normaliseTab(value: string | undefined): HostTab {
 }
 
 function tabHref(credential: string, tab: HostTab): string {
-  return tab === "general"
-    ? `/host/${credential}`
-    : `/host/${credential}/${tab}`;
+  return tab === "general" ? `/h/${credential}` : `/h/${credential}/${tab}`;
 }
 
 export function HostClient() {
@@ -204,7 +202,7 @@ export function HostClient() {
   }
 
   const pin = hostState?.session.pin ?? storedSession?.pin ?? null;
-  const joinLink = pin ? `${origin}/join?pin=${pin}` : "";
+  const joinLink = pin ? `${origin}/j?pin=${pin}` : "";
   const qrUrl = useQrDataUrl(tab === "general" ? joinLink : "");
 
   return (
@@ -231,7 +229,7 @@ export function HostClient() {
       ) : null}
 
       {terminal ? (
-        <Link href="/join" className="text-sm underline">
+        <Link href="/j" className="text-sm underline">
           {t("hostJoinLinkText")}
         </Link>
       ) : hostState && pin ? (
@@ -291,7 +289,7 @@ export function HostClient() {
                 <div className="text-sm">
                   <a
                     data-testid="presentation-link"
-                    href={`${origin}/present/${hostState.session.id}`}
+                    href={`${origin}/p/${hostState.session.id}`}
                     target="_blank"
                     rel="noreferrer"
                     className="underline"
