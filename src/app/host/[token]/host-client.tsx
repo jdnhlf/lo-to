@@ -321,7 +321,7 @@ export function HostClient() {
                     <button
                       type="button"
                       onClick={() => socket.send({ type: "start-game" })}
-                      className="min-h-12 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                      className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-medium"
                     >
                       {t("hostStartButton")}
                     </button>
@@ -428,7 +428,7 @@ export function HostClient() {
           <button
             type="submit"
             disabled={submitting}
-            className="rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+            className="festive-cta rounded-lg px-5 py-3 text-base font-medium disabled:opacity-60"
           >
             {t(submitting ? "hostCreating" : "hostCreateButton")}
           </button>

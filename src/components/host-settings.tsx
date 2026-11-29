@@ -251,7 +251,7 @@ export function HostSettings({
         <button
           type="submit"
           data-testid="settings-save"
-          className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+          className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium"
         >
           {t("settingsSave")}
         </button>

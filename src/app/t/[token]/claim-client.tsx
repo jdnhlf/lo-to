@@ -306,7 +306,7 @@ export function ClaimClient() {
             data-testid="claim-button"
             onClick={handleClaim}
             disabled={claimPending || socket.reconnecting}
-            className="min-h-14 rounded-lg bg-zinc-900 px-5 py-4 text-lg font-semibold text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+            className="festive-cta min-h-14 rounded-lg px-5 py-4 text-lg font-semibold disabled:opacity-60"
           >
             {t("claimButton")}
           </button>
@@ -354,7 +354,7 @@ export function ClaimClient() {
           <button
             type="submit"
             disabled={joining}
-            className="rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+            className="festive-cta rounded-lg px-5 py-3 text-base font-medium disabled:opacity-60"
           >
             {t(joining ? "joining" : "joinButton")}
           </button>
@@ -415,7 +415,7 @@ function ClaimProblem({
               <button
                 type="button"
                 onClick={() => onClaim(option)}
-                className="min-h-10 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                className="festive-cta min-h-10 rounded-lg px-4 py-2 text-sm font-medium"
               >
                 {t("claimButton")}
               </button>

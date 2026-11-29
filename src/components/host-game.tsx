@@ -82,7 +82,7 @@ export function HostGame({
               type="button"
               onClick={() => send({ type: "draw" })}
               disabled={!playing}
-              className="min-h-12 flex-1 rounded-lg bg-zinc-900 px-5 py-3 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+              className="festive-cta min-h-12 flex-1 rounded-lg px-5 py-3 text-base font-medium disabled:opacity-60"
             >
               {t("gameDraw")}
             </button>
@@ -133,7 +133,7 @@ export function HostGame({
                 <button
                   type="submit"
                   disabled={!playing}
-                  className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+                  className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium disabled:opacity-60"
                 >
                   {t("gamePhysicalRecord")}
                 </button>
@@ -149,7 +149,7 @@ export function HostGame({
                 <button
                   type="submit"
                   disabled={!playing}
-                  className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white disabled:opacity-60 dark:bg-zinc-100 dark:text-zinc-900"
+                  className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium disabled:opacity-60"
                 >
                   {t("gamePhysicalConfirm")}
                 </button>
@@ -329,7 +329,7 @@ function ResultPanel({
                   send({ type: "rematch" });
                   setConfirming(false);
                 }}
-                className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+                className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium"
               >
                 {t("rematchConfirm")}
               </button>
@@ -346,7 +346,7 @@ function ResultPanel({
               type="button"
               data-testid="rematch-button"
               onClick={() => setConfirming(true)}
-              className="min-h-12 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+              className="festive-cta min-h-12 rounded-lg px-5 py-2 text-base font-medium"
             >
               {t("rematch")}
             </button>

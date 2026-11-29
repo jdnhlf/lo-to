@@ -23,7 +23,7 @@ export function HomeContent({ name }: { name: string }) {
           <span className="festive-lantern festive-lantern--left" />
           <span className="festive-lantern festive-lantern--right" />
         </div>
-        <h1 className="text-4xl font-semibold tracking-tight">
+        <h1 className="festive-title text-4xl font-semibold tracking-tight">
           {t("homeTagline")}
         </h1>
         <p className="text-foreground/75 text-lg">{t("homeIntro")}</p>
