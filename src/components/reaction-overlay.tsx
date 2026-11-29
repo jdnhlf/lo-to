@@ -37,9 +37,10 @@ export function ReactionOverlay({
             data-testid="reaction-bubble"
             style={{
               left: `${8 + ((item.id * 13) % 76)}%`,
+              bottom: `${8 + ((item.id * 29) % 60)}%`,
               animationDelay: `${index * 120}ms`,
             }}
-            className="reaction-float absolute bottom-24 flex min-w-[4.5rem] flex-col items-center gap-0.5 rounded-2xl border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-zinc-900 shadow-lg dark:border-amber-700 dark:bg-zinc-900 dark:text-zinc-100"
+            className="reaction-float absolute flex min-w-[4.5rem] flex-col items-center gap-0.5 rounded-2xl border border-amber-300 bg-white px-3 py-2 text-sm font-medium text-zinc-900 shadow-lg dark:border-amber-700 dark:bg-zinc-900 dark:text-zinc-100"
           >
             <ReactionIcon reaction={item.reaction} className="h-8 w-8" />
             {showNicknames && item.nickname ? (
