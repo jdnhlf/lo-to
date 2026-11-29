@@ -73,7 +73,7 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
             type="button"
             data-testid="accept-host"
             onClick={() => send({ type: "accept-host" })}
-            className="min-h-11 rounded-lg bg-zinc-900 px-4 py-2 text-sm font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+            className="festive-cta min-h-11 rounded-lg px-4 py-2 text-sm font-medium"
           >
             {t("playerAcceptHost")}
           </button>

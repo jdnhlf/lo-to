@@ -83,7 +83,7 @@ export function TicketDesk({
           </label>
           <button
             type="submit"
-            className="min-h-10 rounded-lg bg-zinc-900 px-5 py-2 text-base font-medium text-white dark:bg-zinc-100 dark:text-zinc-900"
+            className="festive-cta min-h-10 rounded-lg px-5 py-2 text-base font-medium"
           >
             {t("deskGenerate")}
           </button>
@@ -239,7 +239,7 @@ function TicketQrDialog({ ticket, origin, onClose }: TicketQrDialogProps) {
           <button
             type="button"
             onClick={() => window.print()}
-            className="min-h-10 flex-1 rounded-lg bg-zinc-900 px-4 py-2 text-base font-medium text-white"
+            className="festive-cta min-h-10 flex-1 rounded-lg px-4 py-2 text-base font-medium"
           >
             {t("deskPrint")}
           </button>
