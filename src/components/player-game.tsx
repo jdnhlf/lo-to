@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import type { TicketStatus } from "../../shared/game/rules";
 import type {
   ClientMessage,
@@ -27,6 +28,9 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
     openTicketId === null
       ? null
       : (state.tickets.find((ticket) => ticket.id === openTicketId) ?? null);
+  const openTicketStatus = openTicket
+    ? statusLabel(openTicket.status, t)
+    : null;
 
   function openDetail(ticketId: string) {
     setWarningNumber(null);
@@ -108,12 +112,14 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
               <span className="font-mono text-2xl tracking-widest">
                 {openTicket.code}
               </span>
-              <span
-                data-testid="ticket-status"
-                className="text-sm text-zinc-600 dark:text-zinc-300"
-              >
-                {statusLabel(openTicket.status, t)}
-              </span>
+              {openTicketStatus ? (
+                <span
+                  data-testid="ticket-status"
+                  className="text-sm text-zinc-600 dark:text-zinc-300"
+                >
+                  {openTicketStatus}
+                </span>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-5 gap-2">
@@ -191,55 +197,66 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
             </p>
           ) : (
             <ul className="flex flex-col gap-3">
-              {state.tickets.map((ticket) => (
-                <li
-                  key={ticket.id}
-                  className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
-                >
-                  <button
-                    type="button"
-                    data-testid="player-ticket"
-                    data-ticket-id={ticket.id}
-                    onClick={() => openDetail(ticket.id)}
-                    className="flex w-full flex-col items-start gap-1 text-left"
+              {state.tickets.map((ticket) => {
+                const status = statusLabel(ticket.status, t);
+                return (
+                  <li
+                    key={ticket.id}
+                    className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
                   >
-                    <span className="font-mono text-lg tracking-widest">
-                      {ticket.code}
-                    </span>
-                    <span
-                      data-testid="ticket-status"
-                      className="text-sm text-zinc-600 dark:text-zinc-300"
+                    <button
+                      type="button"
+                      data-testid="player-ticket"
+                      data-ticket-id={ticket.id}
+                      onClick={() => openDetail(ticket.id)}
+                      className="hover:bg-accent-gold/20 focus-visible:outline-accent-red flex w-full items-center justify-between gap-3 rounded-lg px-2 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
                     >
-                      {statusLabel(ticket.status, t)}
-                    </span>
-                  </button>
-
-                  <div className="grid grid-cols-5 gap-2">
-                    {ticket.rows.flatMap((row, rowIndex) =>
-                      row.map((number) => {
-                        const marked = ticket.marks.includes(number);
-                        return (
-                          <button
-                            key={`${rowIndex}-${number}`}
-                            type="button"
-                            data-testid="overview-cell"
-                            data-number={number}
-                            aria-pressed={marked}
-                            onClick={() => toggleMark(ticket, number)}
-                            className={
-                              marked
-                                ? "bg-accent-red text-background min-h-11 rounded-lg px-1 py-2 font-mono text-lg font-semibold"
-                                : "min-h-11 rounded-lg border border-zinc-300 px-1 py-2 font-mono text-lg font-semibold dark:border-zinc-700"
-                            }
+                      <span className="flex flex-col gap-1">
+                        <span className="font-mono text-lg tracking-widest">
+                          {ticket.code}
+                        </span>
+                        {status ? (
+                          <span
+                            data-testid="ticket-status"
+                            className="text-sm text-zinc-600 dark:text-zinc-300"
                           >
-                            {number}
-                          </button>
-                        );
-                      }),
-                    )}
-                  </div>
-                </li>
-              ))}
+                            {status}
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="text-accent-red flex items-center gap-1 text-sm font-semibold">
+                        {t("playerOpenTicket")}
+                        <ChevronRight aria-hidden="true" size={18} />
+                      </span>
+                    </button>
+
+                    <div className="grid grid-cols-5 gap-2">
+                      {ticket.rows.flatMap((row, rowIndex) =>
+                        row.map((number) => {
+                          const marked = ticket.marks.includes(number);
+                          return (
+                            <button
+                              key={`${rowIndex}-${number}`}
+                              type="button"
+                              data-testid="overview-cell"
+                              data-number={number}
+                              aria-pressed={marked}
+                              onClick={() => toggleMark(ticket, number)}
+                              className={
+                                marked
+                                  ? "bg-accent-red text-background min-h-11 rounded-lg px-1 py-2 font-mono text-lg font-semibold"
+                                  : "min-h-11 rounded-lg border border-zinc-300 px-1 py-2 font-mono text-lg font-semibold dark:border-zinc-700"
+                              }
+                            >
+                              {number}
+                            </button>
+                          );
+                        }),
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
 
@@ -260,10 +277,10 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
 
 type Translate = ReturnType<typeof useLanguage>["t"];
 
-function statusLabel(status: TicketStatus, t: Translate): string {
-  if (status.completedRows.length > 0) return t("playerRowComplete");
+function statusLabel(status: TicketStatus, t: Translate): string | null {
+  if (status.completedRows.length > 0) return null;
   if (status.oneAwayRows.length > 0) return t("playerOneAway");
-  return t("playerNoRow");
+  return null;
 }
 
 function CurrentNumber({

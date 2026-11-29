@@ -61,6 +61,8 @@ test("marks from the overview and the enlarged ticket detail", async ({
     await expect(game.getByTestId("current-number")).toHaveText("-");
     const ticketCard = game.getByTestId("player-ticket");
     await expect(ticketCard).toHaveCount(1);
+    await expect(ticketCard.getByText("Open")).toBeVisible();
+    await expect(ticketCard.getByTestId("ticket-status")).toHaveCount(0);
 
     await drawPhysical(page, firstRow[0]);
     await expect(game.getByTestId("current-number")).toHaveText(firstRow[0]);
