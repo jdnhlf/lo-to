@@ -309,6 +309,16 @@ export function JoinClient() {
       ) : state ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
+          {state.role === "player" ? (
+            <button
+              type="button"
+              data-testid="scan-qr-button"
+              onClick={() => setScanning(true)}
+              className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+            >
+              {t("scanButton")}
+            </button>
+          ) : null}
           {state.role === "player" && state.status === "lobby" ? (
             <NicknameForm
               key={state.me.nickname}
