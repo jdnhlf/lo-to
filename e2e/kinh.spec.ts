@@ -102,11 +102,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     await expect(
       presentation.getByText("Someone has claimed the win!"),
     ).toBeVisible();
-    await expect(
-      presentation.getByText(
-        "The game is paused while the table checks the claim.",
-      ),
-    ).toBeVisible();
+    await expect(presentation.getByText("Checking the claim")).toBeVisible();
     await expect(presentation.getByTestId("winning-row")).toHaveText(
       firstRow.join(", "),
     );
