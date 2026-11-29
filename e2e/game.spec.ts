@@ -14,6 +14,7 @@ test("draws from the server, records a physical draw, draws again, pauses and re
 
   await openHostTab(page, "general");
   await page.getByRole("button", { name: "Start game" }).click();
+  await expect(page.getByTestId("host-panel-play")).toBeVisible();
 
   await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(0);
 
@@ -22,7 +23,7 @@ test("draws from the server, records a physical draw, draws again, pauses and re
   await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
   await expect(page.getByTestId("ticket-row")).toHaveCount(1);
 
-  await openHostTab(page, "general");
+  await openHostTab(page, "play");
   await expect(page.getByTestId("current-number")).toHaveText("-");
   await expect(page.getByTestId("drawn-count")).toHaveText("0 drawn");
 

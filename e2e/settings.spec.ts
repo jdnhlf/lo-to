@@ -32,7 +32,7 @@ test("saves every host setting and keeps them after a reload", async ({
   await openHostTab(page, "settings");
   await expect(page.getByTestId("settings-draw-mode")).toHaveCount(0);
 
-  await openHostTab(page, "general");
+  await openHostTab(page, "play");
   await expect(
     page.getByRole("button", { name: "Draw", exact: true }),
   ).toBeVisible();

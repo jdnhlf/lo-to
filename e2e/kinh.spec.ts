@@ -71,9 +71,11 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     browser,
     request,
   );
+  await openHostTab(page, "general");
   const presentationHref = await page
     .getByTestId("presentation-link")
     .getAttribute("href");
+  await openHostTab(page, "play");
   const presentationContext = await browser.newContext();
   const presentation = await presentationContext.newPage();
 

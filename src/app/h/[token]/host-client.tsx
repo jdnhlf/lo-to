@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
@@ -24,12 +24,19 @@ import {
 import { useStoredHostSession } from "@/lib/use-stored-session";
 import type { ClientMessage, SessionState } from "../../../../shared/protocol";
 
-const HOST_TABS = ["general", "participants", "tickets", "settings"] as const;
+const HOST_TABS = [
+  "general",
+  "play",
+  "participants",
+  "tickets",
+  "settings",
+] as const;
 
 type HostTab = (typeof HOST_TABS)[number];
 
 const TAB_LABELS: Record<HostTab, TranslationKey> = {
   general: "hostTabGeneral",
+  play: "hostTabPlay",
   participants: "hostTabParticipants",
   tickets: "hostTabTickets",
   settings: "hostTabSettings",
@@ -49,6 +56,7 @@ export function HostClient() {
   const tab = normaliseTab(params.tab);
   const { t } = useLanguage();
   const origin = useOrigin();
+  const router = useRouter();
   const storedSession = useStoredHostSession(credential);
 
   const [localConnection, setLocalConnection] =
@@ -105,7 +113,15 @@ export function HostClient() {
         removeArchivedGame(hostState.session.id, result.finishedAt);
       }
     }
+    if (message.type === "rematch") {
+      router.push(tabHref(credential, "general"));
+    }
     socket.send(message);
+  }
+
+  function startGame() {
+    socket.send({ type: "start-game" });
+    router.push(tabHref(credential, "play"));
   }
 
   const socketError = socket.error
@@ -330,13 +346,24 @@ export function HostClient() {
                     </p>
                     <button
                       type="button"
-                      onClick={() => socket.send({ type: "start-game" })}
+                      onClick={startGame}
                       className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-medium"
                     >
                       {t("hostStartButton")}
                     </button>
                   </section>
                 ) : null
+              ) : null}
+            </section>
+          ) : tab === "play" ? (
+            <section
+              data-testid="host-panel-play"
+              className="flex flex-col gap-4"
+            >
+              {hostState.session.status === "lobby" ? (
+                <p className="text-sm text-zinc-600 dark:text-zinc-300">
+                  {t("hostPlayWaiting")}
+                </p>
               ) : (
                 <HostGame
                   role={hostState.role}

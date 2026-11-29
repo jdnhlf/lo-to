@@ -1,7 +1,13 @@
 import { expect, test } from "@playwright/test";
 import { createHost, openHostTab, type HostTab } from "./host-session";
 
-const TABS: HostTab[] = ["general", "participants", "tickets", "settings"];
+const TABS: HostTab[] = [
+  "general",
+  "play",
+  "participants",
+  "tickets",
+  "settings",
+];
 
 test("each host tab has its own URL, panel and active state", async ({
   page,

@@ -3,7 +3,8 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 const WORKER_URL = "http://127.0.0.1:8787";
 const ADMIN_HEADERS = { authorization: "Bearer test-admin" };
 
-export type HostTab = "general" | "participants" | "tickets" | "settings";
+export type HostTab =
+  "general" | "play" | "participants" | "tickets" | "settings";
 
 export async function issueCredential(
   request: APIRequestContext,
