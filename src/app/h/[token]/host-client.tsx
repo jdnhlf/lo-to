@@ -2,7 +2,14 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+} from "react";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
 import { LanguageToggle } from "@/components/language-toggle";
@@ -65,6 +72,11 @@ export function HostClient() {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<TranslationKey | null>(null);
   const [terminal, setTerminal] = useState<TranslationKey | null>(null);
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
   const attempts = useRef(0);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
@@ -238,8 +250,10 @@ export function HostClient() {
           data-testid="host-session-title"
           className="text-3xl font-semibold tracking-tight"
         >
-          {hostState?.session.settings.sessionName ||
-            t(hostState ? "hostLobbyTitle" : "hostTitle")}
+          {mounted
+            ? hostState?.session.settings.sessionName ||
+              t(hostState || connection ? "hostLobbyTitle" : "hostTitle")
+            : t("loading")}
         </h1>
         <div className="flex items-center gap-2">
           <LanguageToggle />
@@ -442,7 +456,7 @@ export function HostClient() {
             </section>
           )}
         </>
-      ) : connection && !errorKey ? (
+      ) : !mounted || (connection && !errorKey) ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {t("connecting")}
         </p>

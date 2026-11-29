@@ -57,6 +57,7 @@ test("a reaction floats on the player and presentation screens and presence foll
     await expect(page.getByTestId("drawn-count")).toHaveText("1 drawn");
 
     await player.getByRole("button", { name: "Cheer" }).click();
+    await player.waitForTimeout(1100);
     await player.getByRole("button", { name: "Groan" }).click();
 
     await expect(player.getByTestId("reaction-bubble")).toHaveCount(2);
