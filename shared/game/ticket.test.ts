@@ -37,6 +37,17 @@ describe("generateTicket", () => {
     expect(new Set(ticket.flat()).size).toBe(20);
   });
 
+  it("sorts each row ascending", () => {
+    const ticket = generateTicket({
+      rangeTop: RANGE_MAX,
+      random: seededRandom(3),
+    });
+
+    for (const row of ticket) {
+      expect(row).toEqual(row.toSorted((left, right) => left - right));
+    }
+  });
+
   it("uses every number when the range is exactly the ticket size", () => {
     const ticket = generateTicket({
       rangeTop: RANGE_MIN,

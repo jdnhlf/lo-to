@@ -71,7 +71,9 @@ function buildTicket(rangeTop: number, random: RandomSource): TicketNumbers {
   }
 
   return Array.from({ length: TICKET_ROWS }, (_, row) =>
-    numbers.slice(row * TICKET_COLUMNS, (row + 1) * TICKET_COLUMNS),
+    numbers
+      .slice(row * TICKET_COLUMNS, (row + 1) * TICKET_COLUMNS)
+      .sort((left, right) => left - right),
   );
 }
 
