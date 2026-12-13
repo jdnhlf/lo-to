@@ -154,7 +154,6 @@ export type PlayerState = {
   tickets: PlayerTicket[];
   drawn: number[];
   currentNumber: number | null;
-  revealed: boolean;
   result: OwnResult | null;
   hostOffer: boolean;
 };

@@ -1594,7 +1594,6 @@ describe("game loop", () => {
       expect(hostState.session.game.drawn.at(-1)).toBe(number);
       expect(playerState.drawn).toEqual(hostState.session.game.drawn);
       expect(playerState.currentNumber).toBe(number);
-      expect(playerState.revealed).toBe(false);
     }
   });
 
