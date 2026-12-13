@@ -1,14 +1,16 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { claimFromLink, createHost, openHostTab } from "./host-session";
 
-async function drawPhysical(page: Page, number: string) {
+async function drawPhysical(page: Page, number: string, reveal = true) {
   await page.getByLabel("Physical number").fill(number);
   await page.getByRole("button", { name: "Record", exact: true }).click();
   await expect(page.getByTestId("physical-confirm")).toContainText(number);
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await expect(page.getByTestId("current-number")).toHaveText(number);
-  await page.getByTestId("reveal-button").click();
-  await expect(page.getByTestId("reveal-button")).toHaveCount(0);
+  if (reveal) {
+    await page.getByTestId("reveal-button").click();
+    await expect(page.getByTestId("reveal-button")).toHaveCount(0);
+  }
 }
 
 function overviewCell(overview: Locator, number: string): Locator {
@@ -66,7 +68,13 @@ test("marks from the overview and the enlarged ticket detail", async ({
     await expect(ticketCard.getByText("Open")).toBeVisible();
     await expect(ticketCard.getByTestId("ticket-status")).toHaveCount(0);
 
-    await drawPhysical(page, firstRow[0]);
+    await drawPhysical(page, firstRow[0], false);
+    await expect(game.getByTestId("drawing")).toBeVisible();
+    await expect(game.getByTestId("current-number")).toHaveCount(0);
+
+    await page.getByTestId("reveal-button").click();
+    await expect(page.getByTestId("reveal-button")).toHaveCount(0);
+    await expect(game.getByTestId("drawing")).toHaveCount(0);
     await expect(game.getByTestId("current-number")).toHaveText(firstRow[0]);
 
     await expect(overviewCell(game, firstRow[0])).toHaveAttribute(

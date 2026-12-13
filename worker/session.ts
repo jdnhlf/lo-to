@@ -2170,6 +2170,7 @@ export class SessionServer extends Server<Env> {
         tickets: this.playerTickets(player.id, game.drawn),
         drawn: game.drawn,
         currentNumber: game.currentNumber,
+        revealed: game.revealed,
         result: ownResult(game.result, player.id),
         hostOffer: this.timersRow().offered_player_id === player.id,
       } satisfies PlayerState;

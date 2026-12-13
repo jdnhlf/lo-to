@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import type { TicketStatus } from "../../shared/game/rules";
 import type {
@@ -95,6 +95,7 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
 
           <CurrentNumber
             currentNumber={state.currentNumber}
+            revealed={state.revealed}
             drawnCount={state.drawn.length}
           />
 
@@ -182,6 +183,7 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
         <>
           <CurrentNumber
             currentNumber={state.currentNumber}
+            revealed={state.revealed}
             drawnCount={state.drawn.length}
           />
 
@@ -285,25 +287,32 @@ function statusLabel(status: TicketStatus, t: Translate): string | null {
 
 function CurrentNumber({
   currentNumber,
+  revealed,
   drawnCount,
 }: {
   currentNumber: number | null;
+  revealed: boolean;
   drawnCount: number;
 }) {
   const { t } = useLanguage();
+  const drawing = currentNumber !== null && !revealed;
 
   return (
     <div className="rounded-xl border border-zinc-200 px-4 py-6 text-center dark:border-zinc-800">
       <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
         {t("gameCurrentNumber")}
       </p>
-      <p
-        key={currentNumber ?? "none"}
-        data-testid="current-number"
-        className="number-pop text-accent-red font-mono text-7xl font-semibold tracking-tight"
-      >
-        {currentNumber ?? "-"}
-      </p>
+      {drawing ? (
+        <DrawingNumber />
+      ) : (
+        <p
+          key={currentNumber ?? "none"}
+          data-testid="current-number"
+          className="number-pop text-accent-red font-mono text-7xl font-semibold tracking-tight"
+        >
+          {currentNumber ?? "-"}
+        </p>
+      )}
       <p
         data-testid="drawn-count"
         className="text-sm text-zinc-500 dark:text-zinc-400"
@@ -311,6 +320,26 @@ function CurrentNumber({
         {t("gameDrawnCount", { count: drawnCount })}
       </p>
     </div>
+  );
+}
+
+function DrawingNumber() {
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const id = setInterval(() => setTick((value) => value + 1), 90);
+    return () => clearInterval(id);
+  }, []);
+
+  const shown = ((tick * 37) % 90) + 1;
+
+  return (
+    <p
+      data-testid="drawing"
+      className="text-accent-red animate-pulse text-center font-mono text-7xl font-semibold tracking-tight tabular-nums"
+    >
+      {shown}
+    </p>
   );
 }
 
