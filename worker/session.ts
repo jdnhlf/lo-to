@@ -18,7 +18,6 @@ import type {
   PlayerTicket,
   PresentationMessage,
   PublicState,
-  Reaction,
   Role,
   RoleState,
   ServerMessage,
@@ -128,7 +127,6 @@ const MAX_SESSION_NAME = 40;
 const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
-const REACTION_COOLDOWN_MS = 1000;
 const AUTO_REVEAL_MS = 5000;
 
 const PLAYER_SELECT =
@@ -149,8 +147,6 @@ const DESK_SELECT =
 
 export class SessionServer extends Server<Env> {
   static options = { hibernate: true };
-
-  private readonly lastReactionAt = new Map<string, number>();
 
   onStart(): void {
     this.ensureSchema();
@@ -439,11 +435,6 @@ export class SessionServer extends Server<Env> {
 
     if (received.type === "vote-rematch") {
       this.voteRematch(connection, player);
-      return;
-    }
-
-    if (received.type === "react") {
-      this.react(connection, player, received);
       return;
     }
 
@@ -1818,45 +1809,6 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private react(
-    connection: Connection,
-    player: PlayerRow,
-    message: Record<string, unknown>,
-  ): void {
-    const reaction = message.reaction;
-    if (!isReaction(reaction)) {
-      this.sendError(connection, "invalid-message");
-      return;
-    }
-
-    const session = this.sessionRow();
-    if (!session) {
-      this.sendError(connection, "session-not-found");
-      return;
-    }
-    if (session.status !== "playing" && session.status !== "paused") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-
-    const now = Date.now();
-    const last = this.lastReactionAt.get(player.id) ?? 0;
-    if (now - last < REACTION_COOLDOWN_MS) return;
-    this.lastReactionAt.set(player.id, now);
-
-    for (const target of this.getConnections()) {
-      if (isPresentation(target)) {
-        this.send(target, { type: "public-reaction", reaction });
-      } else if (connectionPlayerId(target)) {
-        this.send(target, {
-          type: "reaction",
-          reaction,
-          nickname: player.nickname,
-        });
-      }
-    }
-  }
-
   async onAlarm(): Promise<void> {
     const session = this.sessionRow();
     if (!session) {
@@ -2473,15 +2425,6 @@ function connectionPlayerId(connection: Connection): string | null {
 function isPresentation(connection: Connection): boolean {
   const state = connection.state as { presentation?: unknown } | null;
   return state?.presentation === true;
-}
-
-function isReaction(value: unknown): value is Reaction {
-  return (
-    value === "cheer" ||
-    value === "groan" ||
-    value === "clap" ||
-    value === "heart"
-  );
 }
 
 function parseMessage(message: WSMessage): Record<string, unknown> | null {

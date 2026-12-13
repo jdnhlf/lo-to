@@ -8,18 +8,14 @@ import type {
   PlayerState,
   PlayerTicket,
 } from "../../shared/protocol";
-import type { ReactionEvent } from "@/lib/use-session-socket";
 import { useLanguage } from "./language-provider";
-import { ReactionBar } from "./reaction-bar";
-import { ReactionOverlay } from "./reaction-overlay";
 
 type PlayerGameProps = {
   state: PlayerState;
   send: (message: ClientMessage) => void;
-  reactions: ReactionEvent[];
 };
 
-export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
+export function PlayerGame({ state, send }: PlayerGameProps) {
   const { t } = useLanguage();
   const [openTicketId, setOpenTicketId] = useState<string | null>(null);
   const [warningNumber, setWarningNumber] = useState<number | null>(null);
@@ -69,7 +65,6 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
 
   return (
     <section data-testid="player-game" className="flex flex-col gap-4">
-      <ReactionOverlay reactions={reactions} showNicknames />
       {state.hostOffer ? (
         <div className="flex flex-col items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100">
           <p>{t("playerHostOffer")}</p>
@@ -99,8 +94,6 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
           />
 
           {state.status === "paused" ? <PausedNotice /> : null}
-
-          <ReactionBar send={send} />
 
           <div
             data-testid="ticket-detail"
@@ -186,8 +179,6 @@ export function PlayerGame({ state, send, reactions }: PlayerGameProps) {
           />
 
           {state.status === "paused" ? <PausedNotice /> : null}
-
-          <ReactionBar send={send} />
 
           <h2 className="text-lg font-medium">{t("playerOverviewTitle")}</h2>
 

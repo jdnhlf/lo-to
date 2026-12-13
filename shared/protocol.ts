@@ -166,8 +166,6 @@ export type SpectatorState = {
 
 export type RoleState = HostState | CohostState | PlayerState | SpectatorState;
 
-export type Reaction = "cheer" | "groan" | "clap" | "heart";
-
 export type JoinMessage = {
   type: "join";
   pin: string;
@@ -273,11 +271,6 @@ export type UpdateSettingsMessage = {
   settings: Partial<Settings>;
 };
 
-export type ReactMessage = {
-  type: "react";
-  reaction: Reaction;
-};
-
 export type AppointCohostMessage = {
   type: "appoint-cohost";
   playerId: string;
@@ -314,7 +307,6 @@ export type ClientMessage =
   | RematchMessage
   | VoteRematchMessage
   | UpdateSettingsMessage
-  | ReactMessage
   | AppointCohostMessage
   | RemovePlayerMessage
   | AcceptHostMessage;
@@ -363,12 +355,6 @@ export type DrawnMessage = {
   source: DrawSource;
 };
 
-export type ReactionMessage = {
-  type: "reaction";
-  reaction: Reaction;
-  nickname: string;
-};
-
 export type ClaimRejectedMessage = {
   type: "claim-rejected";
   reason: "claimed" | "revoked" | "limit" | "closed" | "not-found";
@@ -405,7 +391,6 @@ export type ServerMessage =
   | ResumedMessage
   | StateMessage
   | DrawnMessage
-  | ReactionMessage
   | ClaimRejectedMessage
   | TicketPreviewMessage
   | HostTokenMessage
@@ -416,9 +401,4 @@ export type PublicStateMessage = {
   state: PublicState;
 };
 
-export type PublicReactionMessage = {
-  type: "public-reaction";
-  reaction: Reaction;
-};
-
-export type PresentationMessage = PublicStateMessage | PublicReactionMessage;
+export type PresentationMessage = PublicStateMessage;
