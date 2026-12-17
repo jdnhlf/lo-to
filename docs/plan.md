@@ -114,12 +114,11 @@ Done when the public payload contains no identity and a presentation connection 
 
 Done when both languages cover every string and the detail view is usable at arm's length.
 
-### 12. Reactions and presence
+### 12. Presence
 
-- One-tap reactions that float over the game without blocking a ticket.
 - Presence by nickname on player and host screens only.
 
-Done when reactions cannot change game state and a dropped player is visible to the host.
+Done when a dropped player is visible to the host.
 
 ### 13. Host archive
 
@@ -161,7 +160,6 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 | Language                 | Device choice, English default, Vietnamese supported                                    |
 | End of game              | Host taps End game; a verified claim before it wins, otherwise a draw                   |
 | Scoreboard               | Host-local archive only, no UI                                                          |
-| Reactions                | In v1                                                                                   |
 | Auto-mark, rhymes, voice | v1.1 or later                                                                           |
 
 ## Testing
@@ -173,4 +171,4 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 
 ## Out of scope
 
-Registration and accounts, chat, public matchmaking, tournaments, money or prizes, analytics, automated voice, extra languages, rule variants, in-app QR scanning.
+Registration and accounts, chat, public matchmaking, tournaments, money or prizes, analytics, automated voice, extra languages, rule variants, in-app QR scanning, reactions.
