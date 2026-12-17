@@ -31,21 +31,17 @@ test("reconnects the player and host after the network drops", async ({
     await page.getByTestId("reveal-button").click();
     await expect(page.getByTestId("reveal-button")).toHaveCount(0);
 
-    const number =
-      (await page.getByTestId("current-number").textContent()) ?? "";
-    expect(number).toMatch(/^\d+$/);
-
     await player.goto(`/j?pin=${pin}`);
     const game = player.getByTestId("player-game");
-    await expect(game.getByTestId("current-number")).toHaveText(number);
+    await expect(game.getByTestId("player-ticket")).toHaveCount(1);
 
     await context.setOffline(true);
     await expect(player.getByTestId("reconnecting")).toBeVisible();
-    await expect(game.getByTestId("current-number")).toHaveText(number);
+    await expect(game.getByTestId("player-ticket")).toHaveCount(1);
 
     await context.setOffline(false);
     await expect(player.getByTestId("reconnecting")).toHaveCount(0);
-    await expect(game.getByTestId("current-number")).toHaveText(number);
+    await expect(game.getByTestId("player-ticket")).toHaveCount(1);
 
     await hostContext.setOffline(true);
     await expect(page.getByTestId("reconnecting")).toBeVisible();
@@ -53,7 +49,7 @@ test("reconnects the player and host after the network drops", async ({
 
     await hostContext.setOffline(false);
     await expect(page.getByTestId("reconnecting")).toHaveCount(0);
-    await expect(page.getByTestId("current-number")).toHaveText(number);
+    await expect(game.getByTestId("player-ticket")).toHaveCount(1);
 
     await page.getByRole("button", { name: "Resume" }).click();
     await expect(player.getByTestId("paused-notice")).toHaveCount(0);

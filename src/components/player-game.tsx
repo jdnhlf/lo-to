@@ -88,11 +88,6 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
             {t("playerBack")}
           </button>
 
-          <CurrentNumber
-            currentNumber={state.currentNumber}
-            drawnCount={state.drawn.length}
-          />
-
           {state.status === "paused" ? <PausedNotice /> : null}
 
           <div
@@ -173,11 +168,6 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
         </>
       ) : (
         <>
-          <CurrentNumber
-            currentNumber={state.currentNumber}
-            drawnCount={state.drawn.length}
-          />
-
           {state.status === "paused" ? <PausedNotice /> : null}
 
           <h2 className="text-lg font-medium">{t("playerOverviewTitle")}</h2>
@@ -272,37 +262,6 @@ function statusLabel(status: TicketStatus, t: Translate): string | null {
   if (status.completedRows.length > 0) return null;
   if (status.oneAwayRows.length > 0) return t("playerOneAway");
   return null;
-}
-
-function CurrentNumber({
-  currentNumber,
-  drawnCount,
-}: {
-  currentNumber: number | null;
-  drawnCount: number;
-}) {
-  const { t } = useLanguage();
-
-  return (
-    <div className="rounded-xl border border-zinc-200 px-4 py-6 text-center dark:border-zinc-800">
-      <p className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
-        {t("gameCurrentNumber")}
-      </p>
-      <p
-        key={currentNumber ?? "none"}
-        data-testid="current-number"
-        className="number-pop text-accent-red font-mono text-7xl font-semibold tracking-tight"
-      >
-        {currentNumber ?? "-"}
-      </p>
-      <p
-        data-testid="drawn-count"
-        className="text-sm text-zinc-500 dark:text-zinc-400"
-      >
-        {t("gameDrawnCount", { count: drawnCount })}
-      </p>
-    </div>
-  );
 }
 
 function PausedNotice() {

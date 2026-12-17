@@ -60,14 +60,14 @@ test("marks from the overview and the enlarged ticket detail", async ({
     await player.goto(`/j?pin=${pin}`);
     const game = player.getByTestId("player-game");
     await expect(game).toBeVisible();
-    await expect(game.getByTestId("current-number")).toHaveText("-");
+    await expect(game.getByTestId("current-number")).toHaveCount(0);
     const ticketCard = game.getByTestId("player-ticket");
     await expect(ticketCard).toHaveCount(1);
     await expect(ticketCard.getByText("Open")).toBeVisible();
     await expect(ticketCard.getByTestId("ticket-status")).toHaveCount(0);
 
     await drawPhysical(page, firstRow[0]);
-    await expect(game.getByTestId("current-number")).toHaveText(firstRow[0]);
+    await expect(game.getByTestId("current-number")).toHaveCount(0);
 
     await expect(overviewCell(game, firstRow[0])).toHaveAttribute(
       "aria-pressed",
@@ -127,7 +127,7 @@ test("marks from the overview and the enlarged ticket detail", async ({
     for (const number of firstRow.slice(1, 4)) {
       await drawPhysical(page, number);
     }
-    await expect(game.getByTestId("current-number")).toHaveText(firstRow[3]);
+    await expect(game.getByTestId("current-number")).toHaveCount(0);
 
     await player.getByRole("button", { name: "Back to overview" }).click();
     await expect(player.getByTestId("ticket-detail")).toHaveCount(0);
