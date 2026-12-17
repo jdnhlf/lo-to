@@ -151,10 +151,6 @@ const en = {
   playerPaused: "Game paused",
   playerUncalledWarning: "Number {number} has not been called.",
   kinh: "Kinh",
-  reactionCheer: "Cheer",
-  reactionGroan: "Groan",
-  reactionClap: "Clap",
-  reactionHeart: "Heart",
   playerSitOut: "Sitting out: {count} more draws before you can claim.",
   playerHostOffer:
     "The host has gone quiet. Take over the host controls to keep the game running.",
@@ -357,10 +353,6 @@ const vi: Record<TranslationKey, string> = {
   playerPaused: "Ván chơi đang tạm dừng",
   playerUncalledWarning: "Số {number} chưa được gọi.",
   kinh: "Kinh",
-  reactionCheer: "Co vu",
-  reactionGroan: "Che",
-  reactionClap: "Vo tay",
-  reactionHeart: "Yeu thich",
   playerSitOut: "Đang bị phạt: còn {count} lượt rút nữa mới được hô Kinh.",
   playerHostOffer:
     "Chủ phòng đã mất kết nối. Hãy nhận quyền chủ phòng để ván chơi tiếp tục.",

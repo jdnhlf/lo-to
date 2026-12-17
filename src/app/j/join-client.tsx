@@ -395,11 +395,7 @@ export function JoinClient() {
           send={socket.send}
         />
       ) : liveState ? (
-        <PlayerGame
-          state={liveState}
-          send={socket.send}
-          reactions={socket.reactions}
-        />
+        <PlayerGame state={liveState} send={socket.send} />
       ) : state ? (
         <section className="flex flex-col gap-3">
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>

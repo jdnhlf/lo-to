@@ -6,18 +6,11 @@ import type {
   ClientMessage,
   ErrorMessage,
   HostTokenMessage,
-  Reaction,
   RoleState,
   ServerMessage,
   TicketPreviewMessage,
 } from "../../shared/protocol";
 import { gameWebSocketUrl } from "./game-url";
-
-export type ReactionEvent = {
-  id: number;
-  reaction: Reaction;
-  nickname: string;
-};
 
 export type SessionJoin = {
   pin: string;
@@ -41,7 +34,6 @@ export type SessionSocket = {
   closeCode: number | null;
   connected: boolean;
   reconnecting: boolean;
-  reactions: ReactionEvent[];
   send: (message: ClientMessage) => void;
 };
 
@@ -70,7 +62,6 @@ const EMPTY = {
   reconnecting: false,
 } satisfies Omit<Snapshot, "key">;
 
-const REACTION_LIFETIME_MS = 3200;
 const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000];
 const TERMINAL_CLOSE_CODES = new Set([4001, 4002, 4003, 4004]);
 const HIDDEN_RECONNECT_AFTER_MS = 15000;
@@ -80,21 +71,10 @@ export function useSessionSocket(
   onClose?: (code: number) => void,
 ): SessionSocket {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [reactions, setReactions] = useState<ReactionEvent[]>([]);
   const socketRef = useRef<WebSocket | null>(null);
   const queueRef = useRef<ClientMessage[]>([]);
   const resumeTokenRef = useRef<string | null>(null);
   const onCloseRef = useRef(onClose);
-  const reactionSeq = useRef(0);
-  const reactionTimers = useRef(
-    new Map<number, ReturnType<typeof setTimeout>>(),
-  );
-
-  const clearReactions = useCallback(() => {
-    for (const timer of reactionTimers.current.values()) clearTimeout(timer);
-    reactionTimers.current.clear();
-    setReactions([]);
-  }, []);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -186,23 +166,6 @@ export function useSessionSocket(
 
         const message = parseServerMessage(event.data);
         if (!message) return;
-
-        if (message.type === "reaction") {
-          reactionSeq.current += 1;
-          const id = reactionSeq.current;
-          setReactions((previous) => [
-            ...previous,
-            { id, reaction: message.reaction, nickname: message.nickname },
-          ]);
-          const timer = setTimeout(() => {
-            reactionTimers.current.delete(id);
-            setReactions((previous) =>
-              previous.filter((reaction) => reaction.id !== id),
-            );
-          }, REACTION_LIFETIME_MS);
-          reactionTimers.current.set(id, timer);
-          return;
-        }
 
         if (message.type === "joined" || message.type === "resumed") {
           resumeTokenRef.current = message.token;
@@ -329,10 +292,9 @@ export function useSessionSocket(
       socketRef.current = null;
       queueRef.current = [];
       resumeTokenRef.current = null;
-      clearReactions();
       if (current) current.close();
     };
-  }, [connection, clearReactions]);
+  }, [connection]);
 
   const send = useCallback((message: ClientMessage) => {
     setSnapshot((previous) => {
@@ -366,7 +328,7 @@ export function useSessionSocket(
       ? snapshot
       : EMPTY;
 
-  return { ...current, reactions, send };
+  return { ...current, send };
 }
 
 function connectionKey(connection: SessionConnection): string {
