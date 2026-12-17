@@ -1486,7 +1486,6 @@ describe("game loop", () => {
       expect(hostState.session.game.drawn).toHaveLength(index + 1);
       expect(hostState.session.game.drawn.at(-1)).toBe(number);
       expect(playerState.drawn).toEqual(hostState.session.game.drawn);
-      expect(playerState.currentNumber).toBe(number);
     }
   });
 
@@ -2744,7 +2743,6 @@ describe("resilience", () => {
     const paused = playerStateOf((await mai.next("state")).state);
     expect(paused.status).toBe("paused");
     expect(paused.drawn).toEqual([number]);
-    expect(paused.currentNumber).toBe(number);
     expect(paused.tickets[0].marks).toEqual([ticket.rows[0][0]]);
 
     const timers = await timersOf(session);
@@ -2954,7 +2952,6 @@ describe("resilience", () => {
     expect(resumed.tickets.map((entry) => entry.id)).toEqual([ticket.id]);
     expect(resumed.tickets[0].marks).toEqual([ticket.rows[0][0]]);
     expect(resumed.drawn).toEqual(drawn.session.game.drawn);
-    expect(resumed.currentNumber).toBe(drawn.session.game.currentNumber);
     expect(resumed.tickets).toEqual(mine.tickets);
   });
 

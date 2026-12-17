@@ -153,7 +153,6 @@ export type PlayerState = {
   lobby: LobbyPlayer[];
   tickets: PlayerTicket[];
   drawn: number[];
-  currentNumber: number | null;
   result: OwnResult | null;
   hostOffer: boolean;
 };
