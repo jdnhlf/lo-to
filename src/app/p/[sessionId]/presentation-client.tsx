@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
@@ -8,6 +8,9 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
+
+const DRUMROLL_SRC = "/sounds/drumroll.wav";
+const DRUMROLL_VOLUME = 0.6;
 
 export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
@@ -21,7 +24,7 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
       data-testid="presentation"
       className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
     >
-      <div className="absolute top-4 right-4 z-20">
+      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
         <LanguageToggle />
       </div>
       {!state ? (
@@ -110,6 +113,44 @@ function Live({ state }: { state: PublicState }) {
   const { t } = useLanguage();
   const drawing = state.currentNumber !== null && !state.revealed;
   const visibleDrawn = drawing ? state.drawn.slice(0, -1) : state.drawn;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!drawing) return;
+    const audio = audioRef.current ?? new Audio(DRUMROLL_SRC);
+    audio.loop = true;
+    audio.volume = DRUMROLL_VOLUME;
+    audioRef.current = audio;
+
+    let cancelled = false;
+    let retry: (() => void) | null = null;
+    const detachRetry = () => {
+      if (!retry) return;
+      window.removeEventListener("pointerdown", retry);
+      window.removeEventListener("keydown", retry);
+      retry = null;
+    };
+    const start = () => {
+      void audio.play().catch(() => {
+        if (cancelled || retry) return;
+        // Browsers block playback until a user gesture; retry on the next one.
+        retry = () => {
+          detachRetry();
+          start();
+        };
+        window.addEventListener("pointerdown", retry, { once: true });
+        window.addEventListener("keydown", retry, { once: true });
+      });
+    };
+    start();
+
+    return () => {
+      cancelled = true;
+      detachRetry();
+      audio.pause();
+      audio.currentTime = 0;
+    };
+  }, [drawing]);
 
   return (
     <section className="flex flex-1 flex-col gap-8">
