@@ -11,9 +11,6 @@ import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
-const DRUMROLL_SRC = "/sounds/drumroll.wav";
-const DRUMROLL_VOLUME = 0.6;
-
 export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
   const origin = useOrigin();
@@ -25,7 +22,6 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
     (state.status === "playing" || state.status === "paused") &&
     state.currentNumber !== null &&
     !state.revealed;
-  const { soundOn, toggleSound } = useDrawSound(drawing);
 
   return (
     <main
@@ -33,7 +29,7 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
       className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
     >
       <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
-        <SoundToggle on={soundOn} onToggle={toggleSound} />
+        <SoundToggle active={drawing} />
         <LanguageToggle />
       </div>
       {!state ? (
@@ -51,9 +47,44 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
   );
 }
 
-function SoundToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+const DRUMROLL_SRC = "/sounds/drumroll.wav";
+const DRUMROLL_VOLUME = 0.6;
+
+function SoundToggle({ active }: { active: boolean }) {
   const { t } = useLanguage();
-  const Icon = on ? Volume2 : VolumeX;
+  const [soundOn, setSoundOn] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!active || !soundOn) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    void audio.play().catch(() => {});
+
+    return () => {
+      audio.pause();
+      audio.currentTime = 0;
+    };
+  }, [active, soundOn]);
+
+  function toggleSound() {
+    if (soundOn) {
+      setSoundOn(false);
+      return;
+    }
+
+    if (!audioRef.current) {
+      const audio = new Audio(DRUMROLL_SRC);
+      audio.loop = true;
+      audio.volume = DRUMROLL_VOLUME;
+      audioRef.current = audio;
+    }
+    if (active) void audioRef.current.play().catch(() => {});
+    setSoundOn(true);
+  }
+
+  const Icon = soundOn ? Volume2 : VolumeX;
 
   return (
     <Button
@@ -61,10 +92,10 @@ function SoundToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
       size="xs"
       variant="outline"
       data-testid="sound-toggle"
-      aria-pressed={on}
-      aria-label={t(on ? "soundMute" : "soundEnable")}
-      title={t(on ? "soundMute" : "soundEnable")}
-      onClick={onToggle}
+      aria-pressed={soundOn}
+      aria-label={t(soundOn ? "soundMute" : "soundEnable")}
+      title={t(soundOn ? "soundMute" : "soundEnable")}
+      onClick={toggleSound}
       className="h-6 rounded-full px-2 py-1"
     >
       <Icon aria-hidden="true" size={14} />
@@ -296,42 +327,6 @@ function Finished({
       <Stats stats={result.stats} />
     </section>
   );
-}
-
-function useDrawSound(active: boolean) {
-  const [soundOn, setSoundOn] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    if (!active || !soundOn) return;
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    void audio.play().catch(() => {});
-
-    return () => {
-      audio.pause();
-      audio.currentTime = 0;
-    };
-  }, [active, soundOn]);
-
-  function toggleSound() {
-    if (soundOn) {
-      setSoundOn(false);
-      return;
-    }
-
-    if (!audioRef.current) {
-      const audio = new Audio(DRUMROLL_SRC);
-      audio.loop = true;
-      audio.volume = DRUMROLL_VOLUME;
-      audioRef.current = audio;
-    }
-    if (active) void audioRef.current.play().catch(() => {});
-    setSoundOn(true);
-  }
-
-  return { soundOn, toggleSound };
 }
 
 function Stats({ stats }: { stats: GameStats }) {
