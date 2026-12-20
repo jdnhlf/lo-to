@@ -2,6 +2,8 @@ export const LANGUAGES = ["en", "vi"] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 
+export const DEFAULT_LANGUAGE: Language = "vi";
+
 const en = {
   homeTagline: "Vietnamese fairground bingo, played live with friends",
   homeIntro: "Join with a PIN, or bring your own group with an owner link.",

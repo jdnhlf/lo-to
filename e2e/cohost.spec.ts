@@ -24,9 +24,9 @@ test("a promoted player lands on the host screen", async ({
     await expect(player).toHaveURL(/\/h\/[^/]+$/);
     await expect(player.getByTestId("host-panel-general")).toBeVisible();
     await expect(player.getByTestId("pin-display")).toHaveText(pin);
-    await expect(player.getByTestId("host-session-title")).toHaveText(
-      "In the session",
-    );
+    await expect(
+      player.getByTestId("host-session-title").filter({ visible: true }),
+    ).toHaveText("In the session");
     await expect(player.getByText("Start a session")).toHaveCount(0);
   } finally {
     await context.close();
