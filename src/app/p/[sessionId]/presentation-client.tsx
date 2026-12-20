@@ -1,10 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Volume2, VolumeX } from "lucide-react";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
 import { LanguageToggle } from "@/components/language-toggle";
+import { Button } from "@/components/ui/button";
+import { useDrawSound } from "@/lib/use-draw-sound";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
@@ -15,13 +18,20 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { state, connected } = usePresentationSocket(sessionId);
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
+  const drawing =
+    state !== null &&
+    (state.status === "playing" || state.status === "paused") &&
+    state.currentNumber !== null &&
+    !state.revealed;
+  const { soundOn, toggleSound } = useDrawSound(drawing);
 
   return (
     <main
       data-testid="presentation"
       className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
     >
-      <div className="absolute top-4 right-4 z-20">
+      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+        <SoundToggle on={soundOn} onToggle={toggleSound} />
         <LanguageToggle />
       </div>
       {!state ? (
@@ -36,6 +46,27 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
         <Live state={state} />
       )}
     </main>
+  );
+}
+
+function SoundToggle({ on, onToggle }: { on: boolean; onToggle: () => void }) {
+  const { t } = useLanguage();
+  const Icon = on ? Volume2 : VolumeX;
+
+  return (
+    <Button
+      type="button"
+      size="xs"
+      variant="outline"
+      data-testid="sound-toggle"
+      aria-pressed={on}
+      aria-label={t(on ? "soundMute" : "soundEnable")}
+      title={t(on ? "soundMute" : "soundEnable")}
+      onClick={onToggle}
+      className="h-6 rounded-full px-2 py-1"
+    >
+      <Icon aria-hidden="true" size={14} />
+    </Button>
   );
 }
 
