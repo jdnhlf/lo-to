@@ -1,16 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
 import { LanguageToggle } from "@/components/language-toggle";
 import { Button } from "@/components/ui/button";
-import { useDrawSound } from "@/lib/use-draw-sound";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
+
+const DRUMROLL_SRC = "/sounds/drumroll.wav";
+const DRUMROLL_VOLUME = 0.6;
 
 export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
@@ -294,6 +296,42 @@ function Finished({
       <Stats stats={result.stats} />
     </section>
   );
+}
+
+function useDrawSound(active: boolean) {
+  const [soundOn, setSoundOn] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!active || !soundOn) return;
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    void audio.play().catch(() => {});
+
+    return () => {
+      audio.pause();
+      audio.currentTime = 0;
+    };
+  }, [active, soundOn]);
+
+  function toggleSound() {
+    if (soundOn) {
+      setSoundOn(false);
+      return;
+    }
+
+    if (!audioRef.current) {
+      const audio = new Audio(DRUMROLL_SRC);
+      audio.loop = true;
+      audio.volume = DRUMROLL_VOLUME;
+      audioRef.current = audio;
+    }
+    if (active) void audioRef.current.play().catch(() => {});
+    setSoundOn(true);
+  }
+
+  return { soundOn, toggleSound };
 }
 
 function Stats({ stats }: { stats: GameStats }) {
