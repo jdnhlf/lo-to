@@ -157,7 +157,7 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 | Uncalled mark            | Warn but allow                                                                          |
 | Range                    | Top is 20 to 90, default 90                                                             |
 | PIN                      | 6 digits, unique among live sessions, released on close                                 |
-| Language                 | Device choice, English default, Vietnamese supported                                    |
+| Language                 | Device choice, Vietnamese default, English supported                                    |
 | End of game              | Host taps End game; a verified claim before it wins, otherwise a draw                   |
 | Scoreboard               | Host-local archive only, no UI                                                          |
 | Auto-mark, rhymes, voice | v1.1 or later                                                                           |

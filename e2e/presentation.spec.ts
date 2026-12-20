@@ -45,7 +45,9 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
   try {
     await presentation.goto(href ?? "");
 
-    await expect(presentation.getByTestId("presentation")).toBeVisible();
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
     await expect(presentation.getByTestId("present-pin")).toHaveText(pin);
     await expect(presentation.getByTestId("present-session-name")).toHaveText(
       "Saturday night",
@@ -153,7 +155,9 @@ test("reveals automatically after five seconds when the button is off", async ({
 
   try {
     await presentation.goto(href ?? "");
-    await expect(presentation.getByTestId("presentation")).toBeVisible();
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Start game" }).click();
     await page.getByLabel("Physical number").fill("7");
