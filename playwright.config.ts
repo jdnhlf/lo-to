@@ -9,6 +9,16 @@ export default defineConfig({
   reporter: "list",
   use: {
     baseURL: "http://127.0.0.1:3000",
+    // The app defaults to Vietnamese; these journeys assert the English copy.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://127.0.0.1:3000",
+          localStorage: [{ name: "loto:language", value: "en" }],
+        },
+      ],
+    },
   },
   projects: [{ name: "chromium", use: { browserName: "chromium" } }],
   webServer: [

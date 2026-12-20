@@ -79,7 +79,9 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
 
   try {
     await presentation.goto(presentationHref ?? "");
-    await expect(presentation.getByTestId("presentation")).toBeVisible();
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
 
     for (const number of firstRow) {
       await drawPhysical(page, number);
