@@ -41,7 +41,7 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
       ) : state.status === "finished" && state.result ? (
         <Finished result={state.result} sessionName={state.sessionName} />
       ) : (
-        <Live state={state} />
+        <Live state={state} drawing={drawing} />
       )}
     </main>
   );
@@ -170,9 +170,8 @@ function Lobby({
   );
 }
 
-function Live({ state }: { state: PublicState }) {
+function Live({ state, drawing }: { state: PublicState; drawing: boolean }) {
   const { t } = useLanguage();
-  const drawing = state.currentNumber !== null && !state.revealed;
   const visibleDrawn = drawing ? state.drawn.slice(0, -1) : state.drawn;
 
   return (
