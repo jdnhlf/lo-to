@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { createHost, openHostTab } from "./host-session";
 
-test("claims the ticket in a link and lists it in the lobby", async ({
+test("claims the ticket in a link and lands in the lobby", async ({
   page,
   request,
   browser,
@@ -36,21 +36,22 @@ test("claims the ticket in a link and lists it in the lobby", async ({
 
     await player.getByTestId("claim-button").click();
 
+    await expect(player).toHaveURL(`/j?pin=${pin}`);
+    const mine = player.getByTestId("my-tickets");
+    await expect(mine).toContainText("My tickets");
+    await expect(mine).toContainText(ticketCode);
+
+    await player.goto(`/t/${ticketToken}`);
     const card = player.getByTestId("claim-ticket");
     await expect(card).toContainText("This ticket is yours");
     await expect(card).toContainText(ticketCode);
-
-    await player.reload();
-    await expect(player.getByTestId("claim-ticket")).toContainText(ticketCode);
 
     const lobbyLink = card.getByRole("link", { name: "Go to the lobby" });
     await expect(lobbyLink).toHaveAttribute("href", `/j?pin=${pin}`);
     await lobbyLink.click();
 
     await expect(player).toHaveURL(`/j?pin=${pin}`);
-    const mine = player.getByTestId("my-tickets");
-    await expect(mine).toContainText("My tickets");
-    await expect(mine).toContainText(ticketCode);
+    await expect(player.getByTestId("my-tickets")).toContainText(ticketCode);
   } finally {
     await context.close();
   }
@@ -103,7 +104,7 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
   request,
   browser,
 }) => {
-  await createHost(page, request);
+  const pin = await createHost(page, request);
   await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("2");
   await page.getByRole("button", { name: "Generate" }).click();
@@ -129,7 +130,8 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
     await owner.getByRole("button", { name: "Join", exact: true }).click();
     await expect(owner.getByTestId("ticket-preview")).toContainText(ticketCode);
     await owner.getByTestId("claim-button").click();
-    await expect(owner.getByTestId("claim-ticket")).toContainText(ticketCode);
+    await expect(owner).toHaveURL(`/j?pin=${pin}`);
+    await expect(owner.getByTestId("my-tickets")).toContainText(ticketCode);
 
     await expect(rows).toHaveCount(1);
     await expect(rows.first()).toContainText(otherCode);
@@ -149,9 +151,8 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
     await expect(options.first()).toContainText(otherCode);
     await options.first().getByRole("button", { name: "Claim" }).click();
 
-    const card = other.getByTestId("claim-ticket");
-    await expect(card).toContainText("This ticket is yours");
-    await expect(card).toContainText(otherCode);
+    await expect(other).toHaveURL(`/j?pin=${pin}`);
+    await expect(other.getByTestId("my-tickets")).toContainText(otherCode);
 
     await expect(page.getByTestId("ticket-row")).toHaveCount(0);
     await expect(page.getByTestId("desk-all-claimed")).toBeVisible();
