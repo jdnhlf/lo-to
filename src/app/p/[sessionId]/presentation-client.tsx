@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Volume2, VolumeX } from "lucide-react";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
 import { LanguageToggle } from "@/components/language-toggle";
-import { Button } from "@/components/ui/button";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
+
+const DRUMROLL_SRC = "/sounds/drumroll.wav";
+const DRUMROLL_VOLUME = 0.6;
 
 export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
@@ -19,6 +20,44 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
   const qrUrl = useQrDataUrl(joinLink);
   const drawing =
     state !== null && state.currentNumber !== null && !state.revealed;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!drawing) return;
+    const audio = audioRef.current ?? new Audio(DRUMROLL_SRC);
+    audio.loop = true;
+    audio.volume = DRUMROLL_VOLUME;
+    audioRef.current = audio;
+
+    let cancelled = false;
+    let retry: (() => void) | null = null;
+    const detachRetry = () => {
+      if (!retry) return;
+      window.removeEventListener("pointerdown", retry);
+      window.removeEventListener("keydown", retry);
+      retry = null;
+    };
+    const start = () => {
+      void audio.play().catch(() => {
+        if (cancelled || retry) return;
+        // Browsers block playback until a user gesture; retry on the next one.
+        retry = () => {
+          detachRetry();
+          start();
+        };
+        window.addEventListener("pointerdown", retry, { once: true });
+        window.addEventListener("keydown", retry, { once: true });
+      });
+    };
+    start();
+
+    return () => {
+      cancelled = true;
+      detachRetry();
+      audio.pause();
+      audio.currentTime = 0;
+    };
+  }, [drawing]);
 
   return (
     <main
@@ -26,7 +65,6 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
       className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
     >
       <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
-        <SoundToggle active={drawing} />
         <LanguageToggle />
       </div>
       {!state ? (
@@ -41,62 +79,6 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
         <Live state={state} drawing={drawing} />
       )}
     </main>
-  );
-}
-
-const DRUMROLL_SRC = "/sounds/drumroll.wav";
-const DRUMROLL_VOLUME = 0.6;
-
-function SoundToggle({ active }: { active: boolean }) {
-  const { t } = useLanguage();
-  const [soundOn, setSoundOn] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    if (!active || !soundOn) return;
-    const audio = audioRef.current;
-    if (!audio) return;
-
-    void audio.play().catch(() => {});
-
-    return () => {
-      audio.pause();
-      audio.currentTime = 0;
-    };
-  }, [active, soundOn]);
-
-  function toggleSound() {
-    if (soundOn) {
-      setSoundOn(false);
-      return;
-    }
-
-    if (!audioRef.current) {
-      const audio = new Audio(DRUMROLL_SRC);
-      audio.loop = true;
-      audio.volume = DRUMROLL_VOLUME;
-      audioRef.current = audio;
-    }
-    if (active) void audioRef.current.play().catch(() => {});
-    setSoundOn(true);
-  }
-
-  const Icon = soundOn ? Volume2 : VolumeX;
-
-  return (
-    <Button
-      type="button"
-      size="xs"
-      variant="outline"
-      data-testid="sound-toggle"
-      aria-pressed={soundOn}
-      aria-label={t(soundOn ? "soundMute" : "soundEnable")}
-      title={t(soundOn ? "soundMute" : "soundEnable")}
-      onClick={toggleSound}
-      className="h-6 rounded-full px-2 py-1"
-    >
-      <Icon aria-hidden="true" size={14} />
-    </Button>
   );
 }
 

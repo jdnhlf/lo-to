@@ -55,15 +55,6 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
       "0 joined",
     );
 
-    const soundToggle = presentation.getByTestId("sound-toggle");
-    await expect(soundToggle).toBeVisible();
-    if ((await soundToggle.getAttribute("aria-pressed")) === "true") {
-      await soundToggle.click();
-      await expect(soundToggle).toHaveAttribute("aria-pressed", "false");
-    }
-    await soundToggle.click();
-    await expect(soundToggle).toHaveAttribute("aria-pressed", "true");
-
     const player = await playerContext.newPage();
     await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
@@ -86,10 +77,6 @@ test("the presentation shows the PIN, live numbers and the anonymous result", as
 
     await expect(page.getByTestId("reveal-button")).toBeVisible();
     await expect(presentation.getByTestId("drawing")).toBeVisible();
-    await expect(presentation.getByTestId("sound-toggle")).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
     await expect(presentation.getByTestId("current-number")).toHaveCount(0);
     await expect(presentation.getByTestId("pending-chip")).toHaveText("?");
     await expect(presentation.getByTestId("drawn-chip")).toHaveCount(0);
