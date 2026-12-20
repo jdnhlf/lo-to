@@ -18,46 +18,6 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { state, connected } = usePresentationSocket(sessionId);
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
-  const drawing =
-    state !== null && state.currentNumber !== null && !state.revealed;
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-
-  useEffect(() => {
-    if (!drawing) return;
-    const audio = audioRef.current ?? new Audio(DRUMROLL_SRC);
-    audio.loop = true;
-    audio.volume = DRUMROLL_VOLUME;
-    audioRef.current = audio;
-
-    let cancelled = false;
-    let retry: (() => void) | null = null;
-    const detachRetry = () => {
-      if (!retry) return;
-      window.removeEventListener("pointerdown", retry);
-      window.removeEventListener("keydown", retry);
-      retry = null;
-    };
-    const start = () => {
-      void audio.play().catch(() => {
-        if (cancelled || retry) return;
-        // Browsers block playback until a user gesture; retry on the next one.
-        retry = () => {
-          detachRetry();
-          start();
-        };
-        window.addEventListener("pointerdown", retry, { once: true });
-        window.addEventListener("keydown", retry, { once: true });
-      });
-    };
-    start();
-
-    return () => {
-      cancelled = true;
-      detachRetry();
-      audio.pause();
-      audio.currentTime = 0;
-    };
-  }, [drawing]);
 
   return (
     <main
@@ -76,7 +36,7 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
       ) : state.status === "finished" && state.result ? (
         <Finished result={state.result} sessionName={state.sessionName} />
       ) : (
-        <Live state={state} drawing={drawing} />
+        <Live state={state} />
       )}
     </main>
   );
@@ -149,9 +109,48 @@ function Lobby({
   );
 }
 
-function Live({ state, drawing }: { state: PublicState; drawing: boolean }) {
+function Live({ state }: { state: PublicState }) {
   const { t } = useLanguage();
+  const drawing = state.currentNumber !== null && !state.revealed;
   const visibleDrawn = drawing ? state.drawn.slice(0, -1) : state.drawn;
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    if (!drawing) return;
+    const audio = audioRef.current ?? new Audio(DRUMROLL_SRC);
+    audio.loop = true;
+    audio.volume = DRUMROLL_VOLUME;
+    audioRef.current = audio;
+
+    let cancelled = false;
+    let retry: (() => void) | null = null;
+    const detachRetry = () => {
+      if (!retry) return;
+      window.removeEventListener("pointerdown", retry);
+      window.removeEventListener("keydown", retry);
+      retry = null;
+    };
+    const start = () => {
+      void audio.play().catch(() => {
+        if (cancelled || retry) return;
+        // Browsers block playback until a user gesture; retry on the next one.
+        retry = () => {
+          detachRetry();
+          start();
+        };
+        window.addEventListener("pointerdown", retry, { once: true });
+        window.addEventListener("keydown", retry, { once: true });
+      });
+    };
+    start();
+
+    return () => {
+      cancelled = true;
+      detachRetry();
+      audio.pause();
+      audio.currentTime = 0;
+    };
+  }, [drawing]);
 
   return (
     <section className="flex flex-1 flex-col gap-8">
