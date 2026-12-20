@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import QRCode from "qrcode";
-import { createHost } from "./host-session";
+import { createHost, openHostTab } from "./host-session";
 
 function ticketToken(): string {
   const payload = Buffer.from(
@@ -135,6 +135,50 @@ test("opens the in-app QR scanner from the player lobby", async ({
 
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(dialog).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
+
+test("keeps the player seat after scanning and claiming a ticket", async ({
+  page,
+  request,
+  browser,
+}, testInfo) => {
+  const baseURL = testInfo.project.use.baseURL ?? "http://127.0.0.1:3000";
+  const pin = await createHost(page, request);
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many tickets").fill("1");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const row = page.getByTestId("ticket-row").first();
+  await expect(row).toBeVisible();
+  const token = await row.getAttribute("data-ticket-token");
+  const code =
+    (await row.getByTestId("ticket-code").textContent())?.trim() ?? "";
+  expect(token).toBeTruthy();
+
+  const context = await browser.newContext();
+  const player = await context.newPage();
+  await showQrInCamera(player, `${baseURL}/t/${token}`);
+
+  try {
+    await player.goto(`/j?pin=${pin}`);
+    await player.getByLabel("Nickname").fill("Mai");
+    await player.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(player.getByTestId("lobby")).toContainText("Mai");
+
+    await player.getByRole("button", { name: "Scan QR", exact: true }).click();
+    await player.waitForURL(`/t/${token}`, { timeout: 15000 });
+    await expect(player.getByTestId("ticket-preview")).toContainText(code);
+    await player.getByTestId("claim-button").click();
+    await expect(player.getByTestId("claim-ticket")).toContainText(code);
+
+    await player.getByRole("link", { name: "Go to the lobby" }).click();
+    await expect(player).toHaveURL(`/j?pin=${pin}`);
+    await expect(player.getByTestId("my-tickets")).toContainText(code);
+    await expect(player.getByTestId("lobby")).toContainText("Mai");
+    await expect(player.getByTestId("error-message")).toHaveCount(0);
   } finally {
     await context.close();
   }

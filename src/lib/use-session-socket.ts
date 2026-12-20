@@ -73,7 +73,10 @@ export function useSessionSocket(
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const queueRef = useRef<ClientMessage[]>([]);
-  const resumeTokenRef = useRef<string | null>(null);
+  const resumeRef = useRef<{ key: string; token: string | null }>({
+    key: "",
+    token: null,
+  });
   const onCloseRef = useRef(onClose);
 
   useEffect(() => {
@@ -84,6 +87,9 @@ export function useSessionSocket(
     if (!connection) return;
 
     const key = connectionKey(connection);
+    if (resumeRef.current.key !== key) {
+      resumeRef.current = { key, token: null };
+    }
     const endpoint = `${gameWebSocketUrl()}/parties/session-server/${connection.sessionId}`;
     const baseUrl = `${endpoint}?${connection.query}`;
     let active = true;
@@ -92,7 +98,6 @@ export function useSessionSocket(
     let hiddenAt: number | null = null;
 
     queueRef.current = [];
-    resumeTokenRef.current = null;
 
     const clearRetry = () => {
       if (retryTimer !== null) {
@@ -131,7 +136,7 @@ export function useSessionSocket(
         return;
       }
 
-      const token = resumeTokenRef.current;
+      const token = resumeRef.current.token;
       const url = token
         ? `${endpoint}?token=${encodeURIComponent(token)}`
         : baseUrl;
@@ -153,7 +158,7 @@ export function useSessionSocket(
             : { key, ...EMPTY, connected: true },
         );
 
-        if (!resumeTokenRef.current && connection.join) {
+        if (!resumeRef.current.token && connection.join) {
           next.send(JSON.stringify({ type: "join", ...connection.join }));
         }
         for (const message of queueRef.current.splice(0)) {
@@ -168,7 +173,7 @@ export function useSessionSocket(
         if (!message) return;
 
         if (message.type === "joined" || message.type === "resumed") {
-          resumeTokenRef.current = message.token;
+          resumeRef.current.token = message.token;
         }
 
         update((previous) => {
@@ -291,7 +296,6 @@ export function useSessionSocket(
       const current = socketRef.current;
       socketRef.current = null;
       queueRef.current = [];
-      resumeTokenRef.current = null;
       if (current) current.close();
     };
   }, [connection]);
