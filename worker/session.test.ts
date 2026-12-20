@@ -1846,6 +1846,7 @@ describe("Kinh and results", () => {
     const hostState = hostStateOf((await hostResult).state);
     expect(hostState.session.status).toBe("finished");
     expect(hostState.session.game.finishedAt).toEqual(expect.any(Number));
+    expect(hostState.session.game.revealed).toBe(true);
     expect(hostState.session.game.result).toEqual({
       outcome: "win",
       winnerPlayerId: maiId,
@@ -2427,6 +2428,7 @@ describe("reveal", () => {
 
     const ended = await endGame(host);
     expect(ended.session.status).toBe("finished");
+    expect(ended.session.game.revealed).toBe(true);
     expect(await alarmAt(session)).toBeNull();
   });
 });

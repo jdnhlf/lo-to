@@ -18,10 +18,7 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
   const drawing =
-    state !== null &&
-    (state.status === "playing" || state.status === "paused") &&
-    state.currentNumber !== null &&
-    !state.revealed;
+    state !== null && state.currentNumber !== null && !state.revealed;
 
   return (
     <main

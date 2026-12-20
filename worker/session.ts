@@ -1660,7 +1660,7 @@ export class SessionServer extends Server<Env> {
         session.id,
       );
       this.ctx.storage.sql.exec(
-        "UPDATE game SET finished_at = ? WHERE id = 1",
+        "UPDATE game SET finished_at = ?, revealed = 1, reveal_at = NULL WHERE id = 1",
         finishedAt,
       );
       this.ctx.storage.sql.exec(
@@ -1727,7 +1727,7 @@ export class SessionServer extends Server<Env> {
         session.id,
       );
       this.ctx.storage.sql.exec(
-        "UPDATE game SET finished_at = ? WHERE id = 1",
+        "UPDATE game SET finished_at = ?, revealed = 1, reveal_at = NULL WHERE id = 1",
         finishedAt,
       );
       this.ctx.storage.sql.exec(
