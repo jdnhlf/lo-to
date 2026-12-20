@@ -50,5 +50,6 @@ export async function claimFromLink(
   await page.getByLabel("Nickname").fill(nickname);
   await page.getByRole("button", { name: "Join", exact: true }).click();
   await page.getByTestId("claim-button").click();
-  await expect(page.getByTestId("claim-ticket")).toBeVisible();
+  await expect(page).toHaveURL(/\/j\?pin=\d{6}$/);
+  await expect(page.getByTestId("my-tickets")).toBeVisible();
 }

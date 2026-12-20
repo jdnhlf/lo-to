@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -35,6 +36,7 @@ import type {
 } from "../../../../shared/protocol";
 
 export function ClaimClient({ token }: { token: string }) {
+  const router = useRouter();
   const { t } = useLanguage();
   const link = useMemo(() => readTicketLink(token), [token]);
   const pin = link?.pin ?? null;
@@ -53,6 +55,7 @@ export function ClaimClient({ token }: { token: string }) {
   const attempts = useRef(0);
   const sentPreview = useRef<string | null>(null);
   const claimedRef = useRef(false);
+  const claimedHere = useRef(false);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
     if (!storedSession) return null;
@@ -120,6 +123,11 @@ export function ClaimClient({ token }: { token: string }) {
   useEffect(() => {
     claimedRef.current = ownTicket !== null;
   }, [ownTicket]);
+
+  useEffect(() => {
+    if (!ownTicket || !claimedHere.current || !pin) return;
+    router.replace(`/j?pin=${pin}`);
+  }, [ownTicket, pin, router]);
 
   useEffect(() => {
     if (socket.reconnecting) queueMicrotask(() => setClaiming(false));
@@ -205,12 +213,14 @@ export function ClaimClient({ token }: { token: string }) {
   }
 
   function handleClaimOption(option: TicketOption) {
+    claimedHere.current = true;
     setChosenTicketId(option.id);
     send({ type: "claim-ticket", ticketId: option.id });
   }
 
   function handleClaim() {
     if (socket.reconnecting) return;
+    claimedHere.current = true;
     setClaiming(true);
     send({ type: "claim-ticket", token });
   }

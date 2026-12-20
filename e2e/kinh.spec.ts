@@ -38,8 +38,8 @@ async function claimedTicket(
 
   await claimFromLink(player, ticketToken ?? "", "Mai");
 
-  const claimed = player.getByTestId("claim-ticket");
-  await expect(claimed).toContainText("This ticket is yours");
+  const claimed = player.getByTestId("my-tickets");
+  await expect(claimed).toContainText("My tickets");
   const numbers = await claimed.getByTestId("ticket-number").allTextContents();
   expect(numbers).toHaveLength(20);
 
