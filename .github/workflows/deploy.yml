@@ -274,35 +274,7 @@ jobs:
 
           {
             echo '<!-- visual-evidence -->'
-            echo '### Journey evidence'
-            echo
             printf 'Commit [`%s`](%s/%s/commit/%s) - end-to-end tests **%s** - [Actions run](%s)\n\n' "${COMMIT_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$COMMIT_SHA" "$outcome" "$RUN_URL"
-            if [ "$PUBLISHED" = "true" ] && [ "${#files[@]}" -gt 0 ]; then
-              echo '<table>'
-              column=0
-              for file in "${files[@]}"; do
-                name="${file##*/}"
-                label="${name%.png}"
-                url="${raw_base}/${name}"
-                if [ "$column" -eq 0 ]; then
-                  echo '<tr>'
-                fi
-                printf '<td><a href="%s"><img src="%s" alt="%s" width="420"></a><br><sub>%s</sub></td>\n' "$url" "$url" "$label" "$label"
-                column=$((column + 1))
-                if [ "$column" -eq 2 ]; then
-                  echo '</tr>'
-                  column=0
-                fi
-              done
-              if [ "$column" -ne 0 ]; then
-                echo '</tr>'
-              fi
-              echo '</table>'
-            else
-              echo 'No journey evidence screenshots were captured for this run.'
-            fi
-
-            echo
             echo '### Visual changes vs main'
             echo
             if [ -n "$VISUAL_DIFFS" ]; then
@@ -334,6 +306,37 @@ jobs:
               echo 'No visual changes vs main.'
             else
               echo 'No visual snapshot diffs were captured in this run.'
+            fi
+
+            echo
+            if [ "$PUBLISHED" = "true" ] && [ "${#files[@]}" -gt 0 ]; then
+              printf '<details>\n<summary>Journey evidence (%d screenshots)</summary>\n\n' "${#files[@]}"
+              echo '<table>'
+              column=0
+              for file in "${files[@]}"; do
+                name="${file##*/}"
+                label="${name%.png}"
+                url="${raw_base}/${name}"
+                if [ "$column" -eq 0 ]; then
+                  echo '<tr>'
+                fi
+                printf '<td><a href="%s"><img src="%s" alt="%s" width="420"></a><br><sub>%s</sub></td>\n' "$url" "$url" "$label" "$label"
+                column=$((column + 1))
+                if [ "$column" -eq 2 ]; then
+                  echo '</tr>'
+                  column=0
+                fi
+              done
+              if [ "$column" -ne 0 ]; then
+                echo '</tr>'
+              fi
+              echo '</table>'
+              echo
+              echo '</details>'
+            else
+              echo '### Journey evidence'
+              echo
+              echo 'No journey evidence screenshots were captured for this run.'
             fi
           } > "$body_file"
 

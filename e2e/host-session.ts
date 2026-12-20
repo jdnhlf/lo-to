@@ -41,27 +41,6 @@ export async function openHostTab(page: Page, tab: HostTab): Promise<void> {
   await expect(page.getByTestId(`host-panel-${tab}`)).toBeVisible();
 }
 
-export async function joinPlayer(
-  page: Page,
-  pin: string,
-  nickname: string,
-): Promise<void> {
-  await page.goto(`/j?pin=${pin}`);
-  await page.getByLabel("Nickname").fill(nickname);
-  await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByTestId("lobby")).toContainText(nickname);
-}
-
-export async function drawPhysical(page: Page, number: string): Promise<void> {
-  await page.getByLabel("Physical number").fill(number);
-  await page.getByRole("button", { name: "Record", exact: true }).click();
-  await expect(page.getByTestId("physical-confirm")).toContainText(number);
-  await page.getByRole("button", { name: "Confirm", exact: true }).click();
-  await expect(page.getByTestId("current-number")).toHaveText(number);
-  await page.getByTestId("reveal-button").click();
-  await expect(page.getByTestId("reveal-button")).toHaveCount(0);
-}
-
 export async function claimFromLink(
   page: Page,
   token: string,

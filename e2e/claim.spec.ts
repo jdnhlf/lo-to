@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { captureEvidence } from "./evidence";
 import { createHost, openHostTab } from "./host-session";
 
 test("claims the ticket in a link and lands in the lobby", async ({
   page,
   request,
   browser,
-}) => {
+}, testInfo) => {
   const pin = await createHost(page, request);
   await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("2");
@@ -40,6 +41,7 @@ test("claims the ticket in a link and lands in the lobby", async ({
     const mine = player.getByTestId("my-tickets");
     await expect(mine).toContainText("My tickets");
     await expect(mine).toContainText(ticketCode);
+    await captureEvidence(player, testInfo, "06-player-claimed.png");
 
     await player.goto(`/t/${ticketToken}`);
     const card = player.getByTestId("claim-ticket");

@@ -1,10 +1,20 @@
 import { expect, test } from "@playwright/test";
+import { captureEvidence } from "./evidence";
+import { visualContext } from "./visual";
 
-test("home renders the game", async ({ page }) => {
-  const response = await page.goto("/");
+test.use(visualContext());
 
-  expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Vietnamese fairground bingo, played live with friends",
-  );
-});
+test(
+  "home renders the game",
+  { tag: "@visual" },
+  async ({ page }, testInfo) => {
+    const response = await page.goto("/");
+
+    expect(response?.status()).toBe(200);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Vietnamese fairground bingo, played live with friends",
+    );
+    await expect(page).toHaveScreenshot("home.png", { fullPage: true });
+    await captureEvidence(page, testInfo, "01-home.png");
+  },
+);
