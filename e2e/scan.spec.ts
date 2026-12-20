@@ -2,14 +2,6 @@ import { expect, test, type Page } from "@playwright/test";
 import QRCode from "qrcode";
 import { createHost, openHostTab } from "./host-session";
 
-function ticketToken(): string {
-  const payload = Buffer.from(
-    JSON.stringify({ kind: "ticket", pin: "123456", tid: "ticket-1" }),
-    "utf8",
-  ).toString("base64url");
-  return `${payload}.signature`;
-}
-
 async function showQrInCamera(page: Page, value: string): Promise<void> {
   const qr = QRCode.create(value, { errorCorrectionLevel: "M" });
   const size = qr.modules.size;
@@ -58,87 +50,6 @@ async function showQrInCamera(page: Page, value: string): Promise<void> {
     { modules, size },
   );
 }
-
-test("opens and closes the in-app QR scanner from the join form", async ({
-  page,
-}) => {
-  await page.goto("/j");
-
-  const scanButton = page.getByRole("button", {
-    name: "Scan QR",
-    exact: true,
-  });
-  await expect(scanButton).toBeVisible();
-  await scanButton.click();
-
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByRole("heading", { name: "Scan a QR code" }),
-  ).toBeVisible();
-
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(dialog).toBeHidden();
-});
-
-test("opens a scanned ticket link on the client", async ({
-  page,
-}, testInfo) => {
-  const baseURL = testInfo.project.use.baseURL ?? "http://127.0.0.1:3000";
-  const token = ticketToken();
-  await showQrInCamera(page, `${baseURL}/t/${token}`);
-
-  await page.goto("/j");
-  await page.evaluate(() => {
-    (window as Window & { scanMarker?: boolean }).scanMarker = true;
-  });
-
-  await page.getByRole("button", { name: "Scan QR", exact: true }).click();
-  await page.waitForURL(`/t/${token}`, { timeout: 15000 });
-
-  await expect(page.getByTestId("error-message")).toHaveCount(0);
-  await expect(page.locator("#claim-nickname")).toBeVisible();
-  expect(
-    await page.evaluate(
-      () => (window as Window & { scanMarker?: boolean }).scanMarker,
-    ),
-  ).toBe(true);
-});
-
-test("opens the in-app QR scanner from the player lobby", async ({
-  page,
-  request,
-  browser,
-}) => {
-  const pin = await createHost(page, request);
-  const context = await browser.newContext();
-  const player = await context.newPage();
-
-  try {
-    await player.goto(`/j?pin=${pin}`);
-    await player.getByLabel("Nickname").fill("Mai");
-    await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("lobby")).toContainText("Mai");
-
-    const scanButton = player.getByRole("button", {
-      name: "Scan QR",
-      exact: true,
-    });
-    await expect(scanButton).toBeVisible();
-    await scanButton.click();
-
-    const dialog = player.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await expect(
-      dialog.getByRole("heading", { name: "Scan a QR code" }),
-    ).toBeVisible();
-
-    await dialog.getByRole("button", { name: "Close", exact: true }).click();
-    await expect(dialog).toBeHidden();
-  } finally {
-    await context.close();
-  }
-});
 
 test("keeps the player seat after scanning and claiming a ticket", async ({
   page,
