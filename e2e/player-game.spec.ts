@@ -17,11 +17,7 @@ function overviewCell(overview: Locator, number: string): Locator {
   );
 }
 
-function ticketCell(detail: Locator, number: string): Locator {
-  return detail.locator(`[data-testid="ticket-cell"][data-number="${number}"]`);
-}
-
-test("marks from the overview and the enlarged ticket detail", async ({
+test("marks numbers on the ticket list and keeps them after reload", async ({
   page,
   request,
   browser,
@@ -63,8 +59,8 @@ test("marks from the overview and the enlarged ticket detail", async ({
     await expect(game.getByTestId("current-number")).toHaveCount(0);
     const ticketCard = game.getByTestId("player-ticket");
     await expect(ticketCard).toHaveCount(1);
-    await expect(ticketCard.getByText("Open")).toBeVisible();
     await expect(ticketCard.getByTestId("ticket-status")).toHaveCount(0);
+    await expect(ticketCard.getByTestId("kinh-button")).toBeEnabled();
 
     await drawPhysical(page, firstRow[0]);
     await expect(game.getByTestId("current-number")).toHaveCount(0);
@@ -78,7 +74,6 @@ test("marks from the overview and the enlarged ticket detail", async ({
       "aria-pressed",
       "true",
     );
-    await expect(game.getByTestId("ticket-detail")).toHaveCount(0);
 
     await overviewCell(game, firstRow[1]).click();
     await expect(game.getByTestId("uncalled-warning")).toHaveText(
@@ -89,37 +84,25 @@ test("marks from the overview and the enlarged ticket detail", async ({
       "true",
     );
 
-    await ticketCard.click();
-    const detail = player.getByTestId("ticket-detail");
-    await expect(detail).toBeVisible();
-    await expect(ticketCell(detail, firstRow[0])).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-
     await player.reload();
     await expect(game).toBeVisible();
-    await expect(game.getByTestId("ticket-detail")).toHaveCount(0);
+    await expect(game.getByTestId("uncalled-warning")).toHaveCount(0);
     await expect(overviewCell(game, firstRow[0])).toHaveAttribute(
       "aria-pressed",
       "true",
     );
-
-    await ticketCard.click();
-    const reopened = player.getByTestId("ticket-detail");
-    await expect(reopened).toBeVisible();
-    await expect(ticketCell(reopened, firstRow[0])).toHaveAttribute(
+    await expect(overviewCell(game, firstRow[1])).toHaveAttribute(
       "aria-pressed",
       "true",
     );
 
-    await ticketCell(reopened, firstRow[1]).click();
-    await expect(ticketCell(reopened, firstRow[1])).toHaveAttribute(
+    await overviewCell(game, firstRow[1]).click();
+    await expect(overviewCell(game, firstRow[1])).toHaveAttribute(
       "aria-pressed",
       "false",
     );
-    await ticketCell(reopened, firstRow[1]).click();
-    await expect(ticketCell(reopened, firstRow[1])).toHaveAttribute(
+    await overviewCell(game, firstRow[1]).click();
+    await expect(overviewCell(game, firstRow[1])).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -128,9 +111,6 @@ test("marks from the overview and the enlarged ticket detail", async ({
       await drawPhysical(page, number);
     }
     await expect(game.getByTestId("current-number")).toHaveCount(0);
-
-    await player.getByRole("button", { name: "Back to overview" }).click();
-    await expect(player.getByTestId("ticket-detail")).toHaveCount(0);
     await expect(player.getByTestId("player-ticket")).toContainText(
       "One away on a row",
     );

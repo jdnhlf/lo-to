@@ -58,11 +58,6 @@ async function claimedTicket(
   };
 }
 
-async function openTicket(player: Page) {
-  await player.getByTestId("player-ticket").click();
-  await expect(player.getByTestId("ticket-detail")).toBeVisible();
-}
-
 test("a Kinh claim with a complete row wins and shows the anonymous result", async ({
   page,
   request,
@@ -89,7 +84,6 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
       await drawPhysical(page, number);
     }
 
-    await openTicket(player);
     const kinh = player.getByTestId("kinh-button");
     await expect(kinh).toBeEnabled();
     await kinh.click();
@@ -161,7 +155,6 @@ test("a false claim sits the player out until enough draws pass", async ({
       await drawPhysical(page, number);
     }
 
-    await openTicket(player);
     const kinh = player.getByTestId("kinh-button");
     await expect(kinh).toBeEnabled();
     await kinh.click();
