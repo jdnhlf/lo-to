@@ -506,6 +506,9 @@ export function JoinClient() {
               ) : null}
             </div>
           ) : null}
+          {state.role === "player" && state.tickets.length > 0 ? (
+            <PlayerTickets tickets={state.tickets} />
+          ) : null}
           {state.role === "player" && state.status === "lobby" ? (
             <NicknameForm
               key={state.me.nickname}
@@ -519,9 +522,6 @@ export function JoinClient() {
             </p>
           ) : players ? (
             <LobbyList players={players} currentPlayerId={currentPlayerId} />
-          ) : null}
-          {state.role === "player" && state.tickets.length > 0 ? (
-            <PlayerTickets tickets={state.tickets} />
           ) : null}
         </section>
       ) : waiting || resuming ? (

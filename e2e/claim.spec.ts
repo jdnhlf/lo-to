@@ -94,6 +94,12 @@ test("claims a ticket by typing its code in the lobby", async ({
     await expect(mine).toContainText(code);
     await expect(preview).toContainText("This ticket is yours");
     await expect(preview.getByTestId("ticket-code-claim")).toHaveCount(0);
+
+    const mineBox = await mine.boundingBox();
+    const playersBox = await player.getByTestId("lobby").boundingBox();
+    expect(mineBox).not.toBeNull();
+    expect(playersBox).not.toBeNull();
+    expect(mineBox?.y ?? Infinity).toBeLessThan(playersBox?.y ?? -Infinity);
   } finally {
     await context.close();
   }
