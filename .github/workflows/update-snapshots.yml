@@ -149,7 +149,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Update sticky comment
-        if: ${{ always() && needs.check.outputs.eligible == 'true' }}
+        if: ${{ always() && needs.check.outputs.eligible == 'true' && needs.snapshots.result != 'cancelled' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
