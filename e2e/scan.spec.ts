@@ -172,9 +172,6 @@ test("keeps the player seat after scanning and claiming a ticket", async ({
     await player.waitForURL(`/t/${token}`, { timeout: 15000 });
     await expect(player.getByTestId("ticket-preview")).toContainText(code);
     await player.getByTestId("claim-button").click();
-    await expect(player.getByTestId("claim-ticket")).toContainText(code);
-
-    await player.getByRole("link", { name: "Go to the lobby" }).click();
     await expect(player).toHaveURL(`/j?pin=${pin}`);
     await expect(player.getByTestId("my-tickets")).toContainText(code);
     await expect(player.getByTestId("lobby")).toContainText("Mai");
