@@ -173,18 +173,18 @@ jobs:
             if [ -d "$publish_dir" ]; then
               git -C "$GITHUB_WORKSPACE" worktree remove --force "$publish_dir" > /dev/null 2>&1 || rm -rf "$publish_dir"
             fi
-            git -C "$GITHUB_WORKSPACE" branch -D visual-evidence > /dev/null 2>&1 || true
+            git -C "$GITHUB_WORKSPACE" branch -D visual-evidence-store > /dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          git -C "$GITHUB_WORKSPACE" branch -D visual-evidence > /dev/null 2>&1 || true
+          git -C "$GITHUB_WORKSPACE" branch -D visual-evidence-store > /dev/null 2>&1 || true
 
-          if git ls-remote --exit-code --heads origin visual-evidence > /dev/null 2>&1; then
-            git fetch origin visual-evidence:refs/remotes/origin/visual-evidence
-            git worktree add --detach "$publish_dir" refs/remotes/origin/visual-evidence
-            git -C "$publish_dir" checkout -b visual-evidence
+          if git ls-remote --exit-code --heads origin visual-evidence-store > /dev/null 2>&1; then
+            git fetch origin visual-evidence-store:refs/remotes/origin/visual-evidence-store
+            git worktree add --detach "$publish_dir" refs/remotes/origin/visual-evidence-store
+            git -C "$publish_dir" checkout -b visual-evidence-store
           else
             git worktree add --detach "$publish_dir" HEAD
-            git -C "$publish_dir" checkout --orphan visual-evidence
+            git -C "$publish_dir" checkout --orphan visual-evidence-store
             git -C "$publish_dir" rm -rf --quiet .
           fi
 
@@ -225,15 +225,15 @@ jobs:
           fi
 
           for attempt in 1 2 3; do
-            if git -C "$publish_dir" push origin HEAD:refs/heads/visual-evidence; then
+            if git -C "$publish_dir" push origin HEAD:refs/heads/visual-evidence-store; then
               break
             fi
             if [ "$attempt" -eq 3 ]; then
               echo "Failed to publish visual evidence." >&2
               exit 1
             fi
-            git fetch origin visual-evidence:refs/remotes/origin/visual-evidence
-            git -C "$publish_dir" merge --no-edit --allow-unrelated-histories refs/remotes/origin/visual-evidence
+            git fetch origin visual-evidence-store:refs/remotes/origin/visual-evidence-store
+            git -C "$publish_dir" merge --no-edit --allow-unrelated-histories refs/remotes/origin/visual-evidence-store
           done
 
           sha="$(git -C "$publish_dir" rev-parse HEAD)"
@@ -376,7 +376,7 @@ jobs:
   deploy-worker:
     name: Deploy to Cloudflare
     needs: [format, lint, unit, worker, e2e]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.pr == '') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -407,7 +407,7 @@ jobs:
   deploy:
     name: Deploy to Vercel
     needs: [format, lint, unit, e2e]
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.pr == '') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
