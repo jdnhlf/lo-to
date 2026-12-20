@@ -1,0 +1,226 @@
+name: Update snapshots
+
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number
+        required: true
+        type: string
+
+concurrency:
+  group: update-snapshots-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: write
+
+jobs:
+  check:
+    name: Check pull request
+    if: ${{ (github.event_name == 'pull_request' && github.event.label.name == 'update-snapshots') || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    outputs:
+      eligible: ${{ steps.pr.outputs.eligible }}
+      head_ref: ${{ steps.pr.outputs.head_ref }}
+    steps:
+      - name: Resolve pull request
+        id: pr
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          set -euo pipefail
+          pr_info="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '[.head.repo.full_name, .head.ref, .state] | @tsv')"
+          IFS=$'\t' read -r head_repo head_ref state <<< "$pr_info"
+          echo "head_ref=${head_ref}" >> "$GITHUB_OUTPUT"
+          if [ "$head_repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "::warning::Skipping pull request from fork ${head_repo}."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$state" != "open" ]; then
+            echo "::warning::Skipping pull request that is ${state}."
+            echo "eligible=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "eligible=true" >> "$GITHUB_OUTPUT"
+
+  snapshots:
+    name: Update visual snapshots
+    needs: check
+    if: ${{ needs.check.outputs.eligible == 'true' }}
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_GAME_URL: http://127.0.0.1:8787
+      HEAD_REF: ${{ needs.check.outputs.head_ref }}
+      PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.head_ref }}
+          fetch-depth: 0
+          token: ${{ github.token }}
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Read Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ steps.playwright.outputs.version }}
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build
+        run: pnpm build
+
+      - name: Update visual snapshots
+        run: pnpm exec playwright test --grep @visual --update-snapshots
+
+      - name: Commit and push snapshots
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          snapshot_dir="e2e/snapshots"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$snapshot_dir"
+          if git diff --cached --quiet; then
+            echo "No snapshot changes to commit."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "sha=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "Update visual snapshots"
+          for attempt in 1 2 3; do
+            if git push origin "HEAD:refs/heads/${HEAD_REF}"; then
+              break
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Failed to push snapshot changes." >&2
+              exit 1
+            fi
+            git fetch origin "${HEAD_REF}:refs/remotes/origin/${HEAD_REF}"
+            git merge --no-edit "refs/remotes/origin/${HEAD_REF}"
+          done
+          sha="$(git rev-parse HEAD)"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "Pushed visual snapshots at ${sha}."
+
+      - name: Dispatch CI
+        if: ${{ steps.commit.outputs.changed == 'true' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref "$HEAD_REF" -f "pr=${PR_NUMBER}"
+          echo "Dispatched CI on ${HEAD_REF} for PR #${PR_NUMBER}."
+
+  finish:
+    name: Finish update snapshots
+    needs: [check, snapshots]
+    if: ${{ always() && needs.check.result != 'skipped' && (github.event.pull_request.number || inputs.pr) != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Update sticky comment
+        if: ${{ always() && needs.check.outputs.eligible == 'true' && needs.snapshots.result != 'cancelled' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+          RESULT: ${{ needs.snapshots.result }}
+          CHANGED: ${{ needs.snapshots.outputs.changed }}
+          COMMIT_SHA: ${{ needs.snapshots.outputs.sha }}
+          HEAD_REF: ${{ needs.check.outputs.head_ref }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+
+          if [ "$RESULT" = "success" ] && [ "$CHANGED" = "true" ]; then
+            status="$(printf 'Updated visual snapshots in commit `%s` and dispatched CI on `%s`.' "${COMMIT_SHA:0:7}" "$HEAD_REF")"
+          elif [ "$RESULT" = "success" ]; then
+            status="No snapshot changes to commit; baselines already match."
+          elif [ "$CHANGED" = "true" ]; then
+            status="$(printf 'Snapshots were committed in `%s`, but the run did not finish cleanly. See the [Actions run](%s).' "${COMMIT_SHA:0:7}" "$RUN_URL")"
+          else
+            status="$(printf 'Snapshot update failed; see the [Actions run](%s).' "$RUN_URL")"
+          fi
+
+          comment_id="$(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              --jq '.[] | select(.body | contains("<!-- visual-evidence -->")) | .id' |
+              tail -n 1
+          )"
+          body_file="${RUNNER_TEMP}/update-snapshots-comment.md"
+          if [ -n "$comment_id" ]; then
+            gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" --jq '.body' > "$body_file"
+          else
+            printf '%s\n' '<!-- visual-evidence -->' > "$body_file"
+          fi
+
+          python3 - "$body_file" "$status" <<'PY'
+          import pathlib
+          import sys
+
+          path = pathlib.Path(sys.argv[1])
+          status = sys.argv[2]
+          text = path.read_text()
+          start = "<!-- update-snapshots-status -->"
+          end = "<!-- /update-snapshots-status -->"
+          block = f"{start}\n**Update snapshots:** {status}\n{end}\n"
+          if start in text and end in text:
+              before, rest = text.split(start, 1)
+              _, after = rest.split(end, 1)
+              text = before + block + after.lstrip("\n")
+          else:
+              marker = "<!-- visual-evidence -->"
+              if text.startswith(marker):
+                  text = marker + "\n" + block + text[len(marker):].lstrip("\n")
+              else:
+                  text = marker + "\n" + block + "\n" + text
+          path.write_text(text)
+          PY
+
+          if [ -n "$comment_id" ]; then
+            gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" \
+              -F "body=@${body_file}" --silent
+          else
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
+              -F "body=@${body_file}" --silent
+          fi
+
+      - name: Remove update-snapshots label
+        if: ${{ always() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || inputs.pr }}
+        run: |
+          gh api --method DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/update-snapshots" > /dev/null 2>&1 || true

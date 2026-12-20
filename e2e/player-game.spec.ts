@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { captureEvidence } from "./evidence";
 import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(page: Page, number: string) {
@@ -21,7 +22,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
   page,
   request,
   browser,
-}) => {
+}, testInfo) => {
   const pin = await createHost(page, request);
   await openHostTab(page, "tickets");
   await page.getByLabel("How many tickets").fill("1");
@@ -114,6 +115,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
     await expect(player.getByTestId("player-ticket")).toContainText(
       "One away on a row",
     );
+    await captureEvidence(player, testInfo, "09-player-game.png");
   } finally {
     await context.close();
   }

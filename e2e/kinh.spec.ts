@@ -5,6 +5,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
+import { captureEvidence } from "./evidence";
 import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
@@ -62,7 +63,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
   page,
   request,
   browser,
-}) => {
+}, testInfo) => {
   const { context, player, firstRow } = await claimedTicket(
     page,
     browser,
@@ -116,6 +117,10 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
       "5",
     );
     await expect(hostResult).toContainText("Draws taken");
+
+    await captureEvidence(player, testInfo, "10-player-win.png");
+    await captureEvidence(page, testInfo, "11-host-win.png");
+    await captureEvidence(presentation, testInfo, "12-presentation-win.png");
 
     await page.getByTestId("reject-claim-button").click();
     await expect(page.getByTestId("reject-claim-confirm")).toBeVisible();
