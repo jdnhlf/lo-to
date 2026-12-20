@@ -35,32 +35,6 @@ test("creates a session from an owner credential and shows the host lobby", asyn
   await expect(page.getByTestId("lobby")).toContainText("Connected");
 });
 
-test("shows two players from separate contexts on the host page", async ({
-  page,
-  request,
-  browser,
-}) => {
-  const pin = await createHost(page, request);
-
-  await openHostTab(page, "participants");
-
-  const first = await newPlayerPage(browser);
-  const second = await newPlayerPage(browser);
-
-  try {
-    await joinPlayer(first.page, pin, "Mai");
-    await joinPlayer(second.page, pin, "Tuan");
-
-    const lobby = page.getByTestId("lobby");
-    await expect(lobby).toContainText("Mai");
-    await expect(lobby).toContainText("Tuan");
-    await expect(lobby.getByTestId("player-row")).toHaveCount(3);
-  } finally {
-    await first.context.close();
-    await second.context.close();
-  }
-});
-
 test("rejects a duplicate nickname case-insensitively", async ({
   page,
   request,
@@ -89,6 +63,12 @@ test("rejects a duplicate nickname case-insensitively", async ({
       .getByRole("button", { name: "Join", exact: true })
       .click();
     await expect(second.page.getByTestId("lobby")).toContainText("Tuan");
+
+    await openHostTab(page, "participants");
+    const lobby = page.getByTestId("lobby");
+    await expect(lobby).toContainText("Mai");
+    await expect(lobby).toContainText("Tuan");
+    await expect(lobby.getByTestId("player-row")).toHaveCount(3);
   } finally {
     await first.context.close();
     await second.context.close();
