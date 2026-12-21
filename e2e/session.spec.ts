@@ -118,7 +118,7 @@ test(
 test("shows the presentation link on the join screen before joining", async ({
   page,
   request,
-}) => {
+}, testInfo) => {
   const pin = await createHost(page, request);
   const hostPresentationHref = await page
     .getByTestId("presentation-link")
@@ -135,6 +135,7 @@ test("shows the presentation link on the join screen before joining", async ({
 
   await page.goto(`/j?pin=${pin}`);
   await expect(presentationLink).toHaveAttribute("href", presentationPath);
+  await captureEvidence(page, testInfo, "13-join-screen.png");
 });
 
 test(
