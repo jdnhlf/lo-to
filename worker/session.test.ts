@@ -424,10 +424,6 @@ describe("joining", () => {
       }),
     );
     expect(state.pin).toBe(session.pin);
-    expect(state.lobby.map((player) => player.nickname)).toEqual([
-      "Host",
-      "Mai",
-    ]);
     expect(state.tickets).toEqual([]);
 
     const hostState = hostStateOf((await host.next("state")).state);
@@ -522,7 +518,7 @@ describe("resuming", () => {
 });
 
 describe("mid-game joins", () => {
-  it("makes a late joiner a spectator with no identity in public state", async () => {
+  it("makes a late joiner a spectator without adding them to public state", async () => {
     const { session } = await startSession();
 
     await runInDurableObject(
@@ -539,6 +535,7 @@ describe("mid-game joins", () => {
     expect(state.role).toBe("spectator");
     if (state.role !== "spectator") return;
     expect(state.public.joinedCount).toBe(0);
+    expect(state.public.playerNames).toEqual([]);
     expect(state.public.status).toBe("playing");
     expect(JSON.stringify(state)).not.toContain("Host");
     expect(JSON.stringify(state)).not.toContain("Late");
@@ -546,7 +543,7 @@ describe("mid-game joins", () => {
 });
 
 describe("presentation screen", () => {
-  it("sends the public state on connect without identity fields", async () => {
+  it("sends the public state on connect", async () => {
     const { session } = await startSession("Chu Nha");
     const presenter = await connectPresentation(session);
     const state = (await presenter.next("public-state")).state;
@@ -556,6 +553,7 @@ describe("presentation screen", () => {
       sessionName: "",
       status: "lobby",
       joinedCount: 0,
+      playerNames: [],
       drawn: [],
       currentNumber: null,
       revealed: true,
@@ -575,6 +573,7 @@ describe("presentation screen", () => {
         "joinedCount",
         "manualReveal",
         "pin",
+        "playerNames",
         "result",
         "revealed",
         "sessionName",
@@ -611,6 +610,7 @@ describe("presentation screen", () => {
     await host.next("state");
     const joined = (await presenter.next("public-state")).state;
     expect(joined.joinedCount).toBe(1);
+    expect(joined.playerNames).toEqual(["Mai"]);
 
     await startGame(host);
     await presenter.next("public-state");
@@ -623,23 +623,31 @@ describe("presentation screen", () => {
     expect(state.currentNumber).toBe(state.drawn[0]);
   });
 
-  it("counts players but not hosts, co-hosts or spectators", async () => {
+  it("lists players but not hosts, co-hosts or spectators", async () => {
     const { session, host } = await startSession();
     const presenter = await connectPresentation(session);
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(0);
+    const initial = (await presenter.next("public-state")).state;
+    expect(initial.joinedCount).toBe(0);
+    expect(initial.playerNames).toEqual([]);
 
     const { client: mai, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const joinedState = (await presenter.next("public-state")).state;
+    expect(joinedState.joinedCount).toBe(1);
+    expect(joinedState.playerNames).toEqual(["Mai"]);
 
     host.send({ type: "appoint-cohost", playerId: maiId });
     await host.next("state");
     await mai.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(0);
+    const cohostState = (await presenter.next("public-state")).state;
+    expect(cohostState.joinedCount).toBe(0);
+    expect(cohostState.playerNames).toEqual([]);
 
     await updateSettings(host, { cohostsCanPlay: true });
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const playingCohost = (await presenter.next("public-state")).state;
+    expect(playingCohost.joinedCount).toBe(1);
+    expect(playingCohost.playerNames).toEqual(["Mai"]);
   });
 
   it("does not add a late spectator to the count", async () => {
@@ -649,7 +657,9 @@ describe("presentation screen", () => {
 
     await joinPlayer(session, "Mai");
     await host.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const before = (await presenter.next("public-state")).state;
+    expect(before.joinedCount).toBe(1);
+    expect(before.playerNames).toEqual(["Mai"]);
 
     await runInDurableObject(sessionStub(session), (_instance, state) => {
       state.storage.sql.exec("UPDATE session SET status = 'playing'");
@@ -660,7 +670,9 @@ describe("presentation screen", () => {
     const lateState = (await late.next("joined")).state;
     expect(lateState.role).toBe("spectator");
     await host.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const after = (await presenter.next("public-state")).state;
+    expect(after.joinedCount).toBe(1);
+    expect(after.playerNames).toEqual(["Mai"]);
   });
 
   it("ignores any client message from a presentation connection", async () => {
@@ -703,7 +715,7 @@ describe("presentation screen", () => {
     });
   });
 
-  it("publishes a win result without nicknames, player ids or ticket codes", async () => {
+  it("publishes a win result without player ids, host or ticket codes", async () => {
     const { session, host, mai, maiJoined, tuanJoined, maiTicket, tuanTicket } =
       await twoPlayerGame();
     const presenter = await connectPresentation(session);
@@ -730,11 +742,10 @@ describe("presentation screen", () => {
       stats: hostState.session.game.result?.stats,
     });
 
+    expect(state.playerNames).toEqual(["Mai", "Tuan"]);
     const payload = JSON.stringify(state);
     for (const secret of [
       "Host",
-      "Mai",
-      "Tuan",
       playerStateOf(maiJoined.state).me.id,
       playerStateOf(tuanJoined.state).me.id,
       maiTicket.code,
@@ -958,9 +969,6 @@ describe("ticket desk", () => {
 
     const claimed = await claimTicket(mai, { ticketId: ticket.id });
     expect(claimed.me.ticketCount).toBe(1);
-    expect(claimed.lobby.find((entry) => entry.id === maiId)?.ticketCount).toBe(
-      1,
-    );
 
     const hostState = hostStateOf((await host.next("state")).state);
     expect(hostState.desk).toEqual({
@@ -2201,7 +2209,7 @@ describe("Kinh and results", () => {
     });
   });
 
-  it("keeps nicknames, player ids and ticket codes out of the public payload", async () => {
+  it("lists player nicknames but keeps ids, host, spectators and ticket codes out of the public payload", async () => {
     const {
       session,
       host,
@@ -2234,11 +2242,10 @@ describe("Kinh and results", () => {
       throw new Error(`Expected spectator, got ${seen.role}`);
     }
 
+    expect(seen.public.playerNames).toEqual(["Mai", "Tuan"]);
     const payload = JSON.stringify(seen.public);
     for (const secret of [
       "Host",
-      "Mai",
-      "Tuan",
       "Watcher",
       winnerId,
       tuanId,

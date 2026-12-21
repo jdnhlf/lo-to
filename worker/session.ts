@@ -11,7 +11,6 @@ import type {
   Game,
   GameResult,
   HostState,
-  LobbyPlayer,
   OwnResult,
   Player,
   PlayerState,
@@ -2118,7 +2117,6 @@ export class SessionServer extends Server<Env> {
         status,
         settings,
         me: toPlayer(player),
-        lobby: this.lobby(),
         tickets: this.playerTickets(player.id, game.drawn),
         drawn: game.drawn,
         result: ownResult(game.result, player.id),
@@ -2152,16 +2150,20 @@ export class SessionServer extends Server<Env> {
   private publicState(session: SessionRow, status: SessionStatus): PublicState {
     const game = this.gameState();
     const result = game.result;
+    const playerNames = this.playerRows()
+      .filter(
+        (row) =>
+          row.role === "player" ||
+          (row.role === "cohost" && session.cohosts_can_play === 1),
+      )
+      .map((row) => row.nickname);
 
     return {
       pin: session.pin,
       sessionName: session.session_name,
       status,
-      joinedCount: this.playerRows().filter(
-        (row) =>
-          row.role === "player" ||
-          (row.role === "cohost" && session.cohosts_can_play === 1),
-      ).length,
+      joinedCount: playerNames.length,
+      playerNames,
       drawn: game.drawn,
       currentNumber: game.currentNumber,
       revealed: game.revealed,
@@ -2182,16 +2184,6 @@ export class SessionServer extends Server<Env> {
       type: "public-state",
       state: this.publicState(session, session.status as SessionStatus),
     });
-  }
-
-  private lobby(): LobbyPlayer[] {
-    return this.playerRows().map((row) => ({
-      id: row.id,
-      nickname: row.nickname,
-      role: row.role as Role,
-      connected: row.connected === 1,
-      ticketCount: row.ticket_count,
-    }));
   }
 
   private createSession(payload: TokenPayload): void {

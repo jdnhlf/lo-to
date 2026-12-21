@@ -29,14 +29,6 @@ export type Player = {
   joinedAt: number;
 };
 
-export type LobbyPlayer = {
-  id: string;
-  nickname: string;
-  role: Role;
-  connected: boolean;
-  ticketCount: number;
-};
-
 export type Ticket = {
   id: string;
   code: string;
@@ -118,6 +110,7 @@ export type PublicState = {
   sessionName: string;
   status: SessionStatus;
   joinedCount: number;
+  playerNames: string[];
   drawn: number[];
   currentNumber: number | null;
   revealed: boolean;
@@ -150,7 +143,6 @@ export type PlayerState = {
   status: SessionStatus;
   settings: Settings;
   me: Player;
-  lobby: LobbyPlayer[];
   tickets: PlayerTicket[];
   drawn: number[];
   result: OwnResult | null;

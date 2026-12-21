@@ -334,7 +334,7 @@ export function HostClient({ credential }: { credential: string }) {
                     data-testid="presentation-link"
                     href={`${origin}/p/${hostState.session.id}`}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="underline"
                   >
                     {t("hostPresentationLink")}
