@@ -119,6 +119,20 @@ jobs:
         id: e2e
         run: pnpm test:e2e
 
+      - name: Compare visual snapshots against main
+        if: ${{ !cancelled() && ((github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.pr != '')) }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          restore_snapshots() {
+            git restore --source=HEAD --staged --worktree -- e2e/snapshots
+          }
+          trap restore_snapshots EXIT
+          git fetch --depth=1 origin main
+          git restore --source=origin/main --staged --worktree -- e2e/snapshots
+          pnpm exec playwright test --grep @visual --output test-results/visual-main ||
+            echo "Visual comparison against main differed; keeping artifacts for review."
+
       - name: Upload journey evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -148,11 +162,15 @@ jobs:
 
           evidence_dir="test-results/evidence"
           evidence_files=("${evidence_dir}"/*.png)
-          mapfile -t visual_actuals < <(
-            find test-results -type f -name '*-actual.png' -printf '%T@ %p\n' 2> /dev/null |
-              sort -n |
-              cut -d ' ' -f 2-
-          )
+          visual_results_dir="test-results/visual-main"
+          visual_actuals=()
+          if [ -d "$visual_results_dir" ]; then
+            mapfile -t visual_actuals < <(
+              find "$visual_results_dir" -type f -name '*-actual.png' -printf '%T@ %p\n' |
+                sort -n |
+                cut -d ' ' -f 2-
+            )
+          fi
 
           if [ "${#evidence_files[@]}" -eq 0 ] && [ "${#visual_actuals[@]}" -eq 0 ]; then
             echo "No journey evidence or visual diffs were captured."
@@ -269,6 +287,7 @@ jobs:
 
           body_file="${RUNNER_TEMP}/visual-evidence-comment.md"
           evidence_dir="test-results/evidence"
+          visual_results_dir="test-results/visual-main"
           files=("${evidence_dir}"/*.png)
           raw_base="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${EVIDENCE_SHA}/${EVIDENCE_FOLDER}"
 
@@ -285,15 +304,15 @@ jobs:
                 expected_cell="Not available"
                 actual_cell="Not available"
                 diff_cell="Not available"
-                if [ -n "$(find test-results -type f -name "${snapshot}-expected.png" -print -quit 2> /dev/null)" ]; then
+                if [ -n "$(find "$visual_results_dir" -type f -name "${snapshot}-expected.png" -print -quit 2> /dev/null)" ]; then
                   expected_url="${raw_base}/visual/${snapshot}-expected.png"
                   expected_cell="<a href=\"${expected_url}\"><img src=\"${expected_url}\" alt=\"${snapshot} on main\" width=\"260\"></a>"
                 fi
-                if [ -n "$(find test-results -type f -name "${snapshot}-actual.png" -print -quit 2> /dev/null)" ]; then
+                if [ -n "$(find "$visual_results_dir" -type f -name "${snapshot}-actual.png" -print -quit 2> /dev/null)" ]; then
                   actual_url="${raw_base}/visual/${snapshot}-actual.png"
                   actual_cell="<a href=\"${actual_url}\"><img src=\"${actual_url}\" alt=\"${snapshot} on this PR\" width=\"260\"></a>"
                 fi
-                if [ -n "$(find test-results -type f -name "${snapshot}-diff.png" -print -quit 2> /dev/null)" ]; then
+                if [ -n "$(find "$visual_results_dir" -type f -name "${snapshot}-diff.png" -print -quit 2> /dev/null)" ]; then
                   diff_url="${raw_base}/visual/${snapshot}-diff.png"
                   diff_cell="<a href=\"${diff_url}\"><img src=\"${diff_url}\" alt=\"${snapshot} diff\" width=\"260\"></a>"
                 fi
@@ -301,7 +320,11 @@ jobs:
               done
               echo '</table>'
               echo
-              echo 'Apply the `update-snapshots` label to accept these changes and commit new baselines to this PR.'
+              if [ "$E2E_OUTCOME" = "success" ]; then
+                echo "These visual changes are already reflected in this PR's snapshot baselines; merging updates \`main\`."
+              else
+                echo 'Apply the `update-snapshots` label to accept these changes and commit new baselines to this PR.'
+              fi
             elif [ "$E2E_OUTCOME" = "success" ]; then
               echo 'No visual changes vs main.'
             else
