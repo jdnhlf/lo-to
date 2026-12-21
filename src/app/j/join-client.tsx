@@ -403,7 +403,7 @@ export function JoinClient() {
           data-testid="player-session-title"
           className="text-3xl font-semibold tracking-tight"
         >
-          {sessionName || t("joinTitle")}
+          {sessionName || t(state ? "lobbyTitle" : "joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
           {presentationHref ? (
@@ -446,7 +446,6 @@ export function JoinClient() {
           data-testid={state.role === "player" ? "player-lobby" : undefined}
           className="flex flex-col gap-3"
         >
-          <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
           {state.role === "player" ? (
             <div className="flex flex-col gap-3">
               <button

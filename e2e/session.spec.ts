@@ -142,7 +142,7 @@ test(
   "keeps a player's nickname and seat after reload",
   { tag: "@visual" },
   async ({ page, request, browser }, testInfo) => {
-    const pin = await createHost(page, request);
+    const pin = await createHost(page, request, "Chu Nha", "");
     const player = await newPlayerPage(browser, visualContext(PHONE_VIEWPORT));
 
     try {
@@ -164,6 +164,16 @@ test(
       await expect(presentationLink).toHaveAttribute("href", /^\/p\/[^/]+$/);
       await expect(presentationLink).toHaveAttribute("target", "_blank");
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
+      await expect(player.page.getByTestId("player-session-title")).toHaveText(
+        "In the session",
+      );
+
+      await openHostTab(page, "settings");
+      await page.getByTestId("settings-name").fill("Saturday night");
+      await page.getByTestId("settings-save").click();
+      await expect(player.page.getByTestId("player-session-title")).toHaveText(
+        "Saturday night",
+      );
       await expect(player.page).toHaveScreenshot("player-lobby.png", {
         fullPage: true,
       });
