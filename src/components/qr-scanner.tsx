@@ -151,7 +151,7 @@ export function QrScanner({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="bg-background flex w-full max-w-md flex-col gap-4 rounded-xl p-4 shadow-xl">
+      <div className="bg-background flex w-full max-w-md flex-col gap-4 rounded-xl p-4">
         <div className="flex items-center justify-between gap-3">
           <h2 id="qr-scanner-title" className="text-lg font-semibold">
             {t("scanTitle")}
