@@ -4,7 +4,7 @@
 :root {
   --background: #fff8e6;
   --foreground: #3a170c;
-  --card: var(--panel-top);
+  --card: var(--panel-surface);
   --card-foreground: var(--foreground);
   --popover: var(--ticket-paper);
   --popover-foreground: var(--foreground);
@@ -14,7 +14,7 @@
   --secondary-foreground: var(--accent-gold-ink);
   --muted: var(--ticket-paper);
   --muted-foreground: #7a4a2b;
-  --accent: var(--panel-bottom);
+  --accent: var(--panel-shade);
   --accent-foreground: var(--foreground);
   --destructive: #c81e14;
   --destructive-foreground: #fff9ec;
@@ -28,20 +28,11 @@
   --ticket-paper: #fffdf7;
   --ticket-border: #eda320;
   --ticket-ink: #3a170c;
-  --ticket-sheen: rgba(255, 190, 60, 0.2);
-  --ticket-inner-line: rgba(237, 163, 32, 0.48);
-  --panel-top: #fffdf7;
-  --panel-bottom: #ffefd0;
+  --panel-surface: #fffdf7;
+  --panel-shade: #ffefd0;
   --panel-edge: #f0a71f;
-  --panel-inner-line: rgba(255, 255, 255, 0.9);
-  --pattern-dot: rgba(224, 40, 28, 0.1);
-  --pattern-gold: rgba(255, 183, 3, 0.24);
-  --pattern-pink: rgba(255, 93, 115, 0.14);
-  --glow-gold: rgba(255, 196, 54, 0.38);
-  --glow-peach: rgba(255, 137, 84, 0.18);
-  --shadow-warm: rgba(128, 49, 15, 0.22);
-  --cta-top: #f0432a;
-  --cta-bottom: #d31f12;
+  --cta-bg: #d4221a;
+  --cta-bg-hover: #b81b11;
   --cta-ink: #fff9ec;
 }
 
@@ -82,7 +73,7 @@
   :root {
     --background: #241108;
     --foreground: #ffe9cf;
-    --card: var(--panel-top);
+    --card: var(--panel-surface);
     --card-foreground: var(--foreground);
     --popover: var(--ticket-paper);
     --popover-foreground: var(--foreground);
@@ -92,7 +83,7 @@
     --secondary-foreground: var(--accent-gold-ink);
     --muted: var(--ticket-paper);
     --muted-foreground: #e0b795;
-    --accent: var(--panel-top);
+    --accent: var(--panel-surface);
     --accent-foreground: var(--foreground);
     --destructive: #ff7a6b;
     --destructive-foreground: #2a1408;
@@ -105,20 +96,11 @@
     --ticket-paper: #2d1a0f;
     --ticket-border: #b88624;
     --ticket-ink: #ffe9cf;
-    --ticket-sheen: rgba(255, 209, 102, 0.12);
-    --ticket-inner-line: rgba(184, 134, 36, 0.7);
-    --panel-top: #341d10;
-    --panel-bottom: #28150c;
-    --panel-edge: rgba(255, 209, 102, 0.55);
-    --panel-inner-line: rgba(255, 209, 102, 0.2);
-    --pattern-dot: rgba(255, 129, 99, 0.14);
-    --pattern-gold: rgba(255, 209, 102, 0.14);
-    --pattern-pink: rgba(255, 129, 99, 0.1);
-    --glow-gold: rgba(255, 183, 3, 0.18);
-    --glow-peach: rgba(255, 129, 99, 0.12);
-    --shadow-warm: rgba(0, 0, 0, 0.55);
-    --cta-top: #ff5a3c;
-    --cta-bottom: #e02a16;
+    --panel-surface: #341d10;
+    --panel-shade: #28150c;
+    --panel-edge: #b88624;
+    --cta-bg: #ff5a3c;
+    --cta-bg-hover: #ff7259;
     --cta-ink: #2a1408;
   }
 }
@@ -145,32 +127,6 @@ button:disabled,
 
 body {
   background-color: var(--background);
-  background-image:
-    radial-gradient(120% 60% at 50% -10%, var(--glow-gold), transparent 64%),
-    radial-gradient(90% 50% at 100% 0%, var(--glow-peach), transparent 70%),
-    radial-gradient(
-      circle at 10px 12px,
-      var(--pattern-dot) 1.8px,
-      transparent 2px
-    ),
-    radial-gradient(
-      circle at 34px 28px,
-      var(--pattern-gold) 1.6px,
-      transparent 1.8px
-    ),
-    radial-gradient(
-      circle at 22px 44px,
-      var(--pattern-pink) 1.4px,
-      transparent 1.6px
-    );
-  background-repeat: no-repeat, no-repeat, repeat, repeat, repeat;
-  background-size:
-    100% 30rem,
-    100% 24rem,
-    56px 56px,
-    56px 56px,
-    56px 56px;
-  background-attachment: fixed;
   color: var(--foreground);
 }
 
@@ -178,62 +134,26 @@ body {
   position: fixed;
   inset: 0 0 auto;
   z-index: -1;
-  height: 8px;
-  background: linear-gradient(
-    90deg,
-    var(--accent-red) 0%,
-    var(--accent-gold) 50%,
-    var(--accent-red) 100%
-  );
-  box-shadow: 0 2px 12px var(--shadow-warm);
+  height: 12px;
+  background-color: var(--accent-red);
+  border-bottom: 4px solid var(--accent-gold);
   pointer-events: none;
-}
-
-.festive-ribbon::after {
-  content: "";
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: 11px;
-  background-image:
-    linear-gradient(135deg, var(--accent-gold) 50%, transparent 50%),
-    linear-gradient(225deg, var(--accent-red) 50%, transparent 50%);
-  background-size: 26px 11px;
-  background-position:
-    0 0,
-    13px 0;
-  background-repeat: repeat-x;
-  opacity: 0.9;
 }
 
 h1::after {
   content: "";
   display: block;
-  width: 5rem;
+  width: 4.5rem;
   height: 4px;
   margin-top: 0.7rem;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    var(--accent-red),
-    var(--accent-gold) 60%,
-    transparent
-  );
+  background-color: var(--accent-red);
 }
 
 .festive-card {
   position: relative;
   border: 2px solid var(--panel-edge);
-  background-color: var(--panel-top);
-  background-image:
-    radial-gradient(90% 60% at 50% 0%, var(--glow-gold), transparent 70%),
-    radial-gradient(70% 50% at 100% 100%, var(--glow-peach), transparent 72%),
-    linear-gradient(180deg, var(--panel-top), var(--panel-bottom));
-  box-shadow:
-    inset 0 0 0 1px var(--panel-inner-line),
-    inset 0 0 30px rgba(255, 200, 80, 0.18),
-    0 18px 36px -24px var(--shadow-warm);
+  background-color: var(--panel-surface);
   color: var(--foreground);
 }
 
@@ -242,97 +162,46 @@ h1::after {
   position: absolute;
   top: 0.65rem;
   left: 50%;
-  width: 4.5rem;
+  width: 4rem;
   height: 0.3rem;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--accent-gold),
-    transparent
-  );
+  background-color: var(--accent-gold);
   transform: translateX(-50%);
   pointer-events: none;
 }
 
 .festive-title {
-  background-image: linear-gradient(
-    100deg,
-    #c81d10 0%,
-    #ea4c17 55%,
-    #d21f14 100%
-  );
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-@media (prefers-color-scheme: dark) {
-  .festive-title {
-    background-image: linear-gradient(
-      100deg,
-      #ffb199 0%,
-      #ffd166 55%,
-      #ff8163 100%
-    );
-  }
+  color: var(--accent-red);
 }
 
 .festive-number {
   color: var(--accent-red);
-  text-shadow: 0 0 28px rgba(255, 183, 3, 0.28);
 }
 
 .festive-rule {
   height: 2px;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent,
-    var(--accent-gold) 20%,
-    var(--accent-gold) 80%,
-    transparent
-  );
-  opacity: 0.75;
+  background-color: var(--accent-gold);
 }
 
 .festive-cta {
   border: 2px solid var(--accent-gold);
-  background-image: linear-gradient(180deg, var(--cta-top), var(--cta-bottom));
+  background-color: var(--cta-bg);
   color: var(--cta-ink);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -2px 0 rgba(120, 0, 0, 0.16),
-    0 14px 26px -14px rgba(224, 40, 28, 0.55);
-  transition: filter 160ms ease-out;
+  transition: background-color 160ms ease-out;
 }
 
 .festive-cta:hover {
-  filter: brightness(1.1);
+  background-color: var(--cta-bg-hover);
 }
 
 .festive-lantern {
   position: absolute;
   width: 2.25rem;
   height: 2.7rem;
-  border: 1px solid var(--accent-gold);
+  border: 2px solid var(--accent-gold);
   border-radius: 50% 50% 46% 46% / 24% 24% 30% 30%;
-  background-image:
-    linear-gradient(
-      180deg,
-      var(--accent-gold) 0 2px,
-      transparent 2px calc(100% - 2px),
-      var(--accent-gold) calc(100% - 2px)
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 5px,
-      rgba(255, 226, 160, 0.34) 5px 6px
-    ),
-    radial-gradient(ellipse at 50% 28%, #ffb36b 0%, #f4381f 55%, #b3130b 100%);
-  box-shadow:
-    inset 0 0 14px rgba(255, 214, 130, 0.5),
-    0 8px 18px -8px var(--shadow-warm);
+  background-color: var(--accent-red);
   transform-origin: 50% -1.2rem;
   animation: lantern-sway 4.6s ease-in-out infinite alternate;
   pointer-events: none;
@@ -356,7 +225,7 @@ h1::after {
   bottom: -0.9rem;
   width: 2px;
   height: 0.9rem;
-  background: linear-gradient(var(--accent-gold), transparent);
+  background-color: var(--accent-gold);
   transform: translateX(-50%);
 }
 
@@ -376,14 +245,8 @@ h1::after {
 
 .ticket-paper {
   background-color: var(--ticket-paper);
-  background-image:
-    radial-gradient(120% 80% at 50% 0%, var(--ticket-sheen), transparent 72%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.6), transparent 40%);
   color: var(--ticket-ink);
   border: 2px dashed var(--ticket-border);
-  box-shadow:
-    inset 0 0 0 2px var(--ticket-inner-line),
-    0 8px 18px -14px var(--shadow-warm);
 }
 
 @keyframes number-pop {
@@ -429,7 +292,6 @@ h1::after {
 @media print {
   body {
     background: #ffffff;
-    background-image: none;
   }
 
   .festive-ribbon,

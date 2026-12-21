@@ -93,7 +93,7 @@ function Lobby({
               data-testid="present-qr"
               src={qrUrl}
               alt={t("presentQrAlt")}
-              className="border-accent-gold h-48 w-48 rounded-2xl border-4 bg-white p-3 shadow-xl"
+              className="border-accent-gold h-48 w-48 rounded-2xl border-4 bg-white p-3"
             />
           ) : null}
           <div className="flex max-w-sm flex-col gap-2 text-center sm:text-left">
@@ -275,7 +275,7 @@ function Live({ state }: { state: PublicState }) {
                 data-testid="drawn-chip"
                 className={
                   index === visibleDrawn.length - 1 && !drawing
-                    ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
+                    ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl"
                     : "border-accent-gold/60 bg-card text-foreground rounded-xl border-2 px-5 py-2 font-mono text-4xl"
                 }
               >
@@ -285,7 +285,7 @@ function Live({ state }: { state: PublicState }) {
             {drawing ? (
               <li
                 data-testid="pending-chip"
-                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
+                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-xl border-2 px-5 py-2 font-mono text-4xl"
               >
                 ?
               </li>
