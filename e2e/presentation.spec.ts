@@ -5,7 +5,7 @@ import { visualContext } from "./visual";
 
 const PRESENTATION_VIEWPORT = { width: 1280, height: 800 };
 const PRESENTATION_JOIN_LINK_STYLE =
-  '[data-testid="presentation"] p.break-all { width: 30rem; white-space: nowrap; }';
+  '[data-testid="present-player-link"] { display: block; width: 30rem; white-space: nowrap; }';
 
 test.use(visualContext());
 
@@ -71,12 +71,21 @@ test(
       await expect(presentation.getByTestId("present-joined")).toContainText(
         "0 joined",
       );
+      const playerLink = presentation.getByTestId("present-player-link");
+      await expect(playerLink).toHaveAttribute(
+        "href",
+        new RegExp(`/j\\?pin=${pin}$`),
+      );
 
       const player = await playerContext.newPage();
       await player.goto(`/j?pin=${pin}`);
       await player.getByLabel("Nickname").fill("Mai");
       await player.getByRole("button", { name: "Join", exact: true }).click();
-      await expect(player.getByTestId("lobby")).toContainText("Mai");
+      await expect(player.getByTestId("player-lobby")).toBeVisible();
+      await expect(
+        player.getByTestId("nickname-form").getByLabel("Nickname"),
+      ).toHaveValue("Mai");
+      await expect(player.getByTestId("lobby")).toHaveCount(0);
       await expect(player.getByTestId("player-session-title")).toHaveText(
         "Saturday night",
       );
@@ -84,6 +93,11 @@ test(
       await expect(presentation.getByTestId("present-joined")).toContainText(
         "1 joined",
       );
+      const wordCloud = presentation.getByTestId("player-word-cloud");
+      await expect(wordCloud).toBeVisible();
+      await expect(wordCloud.getByTestId("word-cloud-name")).toHaveText([
+        "Mai",
+      ]);
       await captureEvidence(
         presentation,
         testInfo,
@@ -94,7 +108,7 @@ test(
         fullPage: true,
         mask: [
           presentation.getByTestId("present-pin"),
-          presentation.locator("p", { hasText: /\/j\?pin=\d{6}/ }),
+          playerLink,
           presentation.getByTestId("present-qr"),
         ],
       });

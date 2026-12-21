@@ -77,7 +77,10 @@ test("keeps the player seat after scanning and claiming a ticket", async ({
     await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("lobby")).toContainText("Mai");
+    await expect(player.getByTestId("player-lobby")).toBeVisible();
+    await expect(
+      player.getByTestId("nickname-form").getByLabel("Nickname"),
+    ).toHaveValue("Mai");
 
     await player.getByRole("button", { name: "Scan QR", exact: true }).click();
     await player.waitForURL(`/t/${token}`, { timeout: 15000 });
@@ -85,7 +88,11 @@ test("keeps the player seat after scanning and claiming a ticket", async ({
     await player.getByTestId("claim-button").click();
     await expect(player).toHaveURL(`/j?pin=${pin}`);
     await expect(player.getByTestId("my-tickets")).toContainText(code);
-    await expect(player.getByTestId("lobby")).toContainText("Mai");
+    await expect(player.getByTestId("player-lobby")).toBeVisible();
+    await expect(
+      player.getByTestId("nickname-form").getByLabel("Nickname"),
+    ).toHaveValue("Mai");
+    await expect(player.getByTestId("lobby")).toHaveCount(0);
     await expect(player.getByTestId("error-message")).toHaveCount(0);
   } finally {
     await context.close();

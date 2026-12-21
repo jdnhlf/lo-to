@@ -11,7 +11,6 @@ import {
   type FormEvent,
 } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
-import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
 import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
@@ -38,8 +37,6 @@ import { useStoredPlayerSession } from "@/lib/use-stored-session";
 import type {
   ClaimRejectedMessage,
   ClientMessage,
-  LobbyPlayer,
-  RoleState,
   TicketPreviewMessage,
 } from "../../../shared/protocol";
 
@@ -340,8 +337,6 @@ export function JoinClient() {
   const waiting = joining && state === null && !errorKey;
   const resuming =
     !joining && connection !== null && state === null && !errorKey;
-  const players = state ? lobbyPlayers(state) : null;
-  const currentPlayerId = state?.role === "player" ? state.me.id : null;
   const codeTicket =
     codePreview?.status === "available" ? codePreview.ticket : null;
   const codeTicketOwned =
@@ -397,7 +392,10 @@ export function JoinClient() {
       ) : liveState ? (
         <PlayerGame state={liveState} send={socket.send} />
       ) : state ? (
-        <section className="flex flex-col gap-3">
+        <section
+          data-testid={state.role === "player" ? "player-lobby" : undefined}
+          className="flex flex-col gap-3"
+        >
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
           {state.role === "player" ? (
             <div className="flex flex-col gap-3">
@@ -520,8 +518,6 @@ export function JoinClient() {
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               {t("joinedCount", { count: state.public.joinedCount })}
             </p>
-          ) : players ? (
-            <LobbyList players={players} currentPlayerId={currentPlayerId} />
           ) : null}
         </section>
       ) : waiting || resuming ? (
@@ -666,13 +662,5 @@ function codePreviewMessage(
   if (preview.status === "revoked") return t("claimRevoked");
   if (preview.status === "closed") return t("claimClosed");
   if (preview.status === "not-found") return t("claimNotFound");
-  return null;
-}
-
-function lobbyPlayers(state: RoleState): LobbyPlayer[] | null {
-  if (state.role === "player") return state.lobby;
-  if (state.role === "host" || state.role === "cohost") {
-    return state.session.players;
-  }
   return null;
 }

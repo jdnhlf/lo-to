@@ -12,6 +12,15 @@ import { useQrDataUrl } from "@/lib/use-qr-data-url";
 const DRUMROLL_SRC = "/sounds/drumroll.wav";
 const DRUMROLL_VOLUME = 0.6;
 
+const WORD_CLOUD_STYLES = [
+  { className: "text-accent-red", size: "1.75rem" },
+  { className: "text-foreground", size: "2.5rem" },
+  { className: "text-amber-700 dark:text-amber-300", size: "2rem" },
+  { className: "text-accent-red", size: "3rem" },
+  { className: "text-foreground/80", size: "1.5rem" },
+  { className: "text-red-800 dark:text-red-300", size: "2.25rem" },
+] as const;
+
 export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
   const origin = useOrigin();
@@ -93,9 +102,14 @@ function Lobby({
             <p className="text-muted-foreground text-sm font-medium tracking-widest uppercase">
               {t("hostJoinLinkLabel")}
             </p>
-            <p className="text-foreground/80 text-xl break-all sm:text-2xl">
+            <a
+              data-testid="present-player-link"
+              href={joinLink}
+              aria-label={t("hostJoinLinkText")}
+              className="text-foreground/80 hover:text-accent-red text-xl break-all underline decoration-2 underline-offset-4 sm:text-2xl"
+            >
               {joinLink}
-            </p>
+            </a>
           </div>
           <p
             data-testid="present-joined"
@@ -103,10 +117,50 @@ function Lobby({
           >
             {t("joinedCount", { count: state.joinedCount })}
           </p>
+          <PlayerWordCloud names={state.playerNames} />
         </div>
       </div>
     </section>
   );
+}
+
+function PlayerWordCloud({ names }: { names: string[] }) {
+  const { t } = useLanguage();
+
+  return (
+    <ul
+      data-testid="player-word-cloud"
+      aria-label={t("presentPlayersLabel")}
+      className="flex max-w-xl flex-wrap items-center justify-center gap-x-4 gap-y-2"
+    >
+      {names.map((name) => {
+        const hash = hashName(name);
+        const style = WORD_CLOUD_STYLES[hash % WORD_CLOUD_STYLES.length];
+        const tilt = ((hash >>> 8) % 5) - 2;
+        return (
+          <li
+            key={name}
+            data-testid="word-cloud-name"
+            style={{
+              fontSize: style.size,
+              transform: `rotate(${tilt * 3}deg)`,
+            }}
+            className={`inline-block max-w-full leading-none font-bold break-words ${style.className}`}
+          >
+            {name}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function hashName(value: string): number {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (Math.imul(hash, 31) + value.charCodeAt(index)) >>> 0;
+  }
+  return hash;
 }
 
 function Live({ state }: { state: PublicState }) {

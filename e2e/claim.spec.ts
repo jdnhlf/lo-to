@@ -82,7 +82,10 @@ test("claims a ticket by typing its code in the lobby", async ({
     await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("lobby")).toContainText("Mai");
+    await expect(player.getByTestId("player-lobby")).toBeVisible();
+    await expect(
+      player.getByTestId("nickname-form").getByLabel("Nickname"),
+    ).toHaveValue("Mai");
 
     await player.getByLabel("Have a ticket code?").fill(code);
     await player.getByRole("button", { name: "Find ticket" }).click();
@@ -96,12 +99,7 @@ test("claims a ticket by typing its code in the lobby", async ({
     await expect(mine).toContainText(code);
     await expect(preview).toContainText("This ticket is yours");
     await expect(preview.getByTestId("ticket-code-claim")).toHaveCount(0);
-
-    const mineBox = await mine.boundingBox();
-    const playersBox = await player.getByTestId("lobby").boundingBox();
-    expect(mineBox).not.toBeNull();
-    expect(playersBox).not.toBeNull();
-    expect(mineBox?.y ?? Infinity).toBeLessThan(playersBox?.y ?? -Infinity);
+    await expect(player.getByTestId("lobby")).toHaveCount(0);
   } finally {
     await context.close();
   }

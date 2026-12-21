@@ -61,8 +61,11 @@ test("a rematch vote resets the session and the player can rename", async ({
       "0",
     ]);
 
-    const playerLobby = player.getByTestId("lobby");
-    await expect(playerLobby).toContainText("Mai");
+    await expect(player.getByTestId("player-lobby")).toBeVisible();
+    await expect(
+      player.getByTestId("nickname-form").getByLabel("Nickname"),
+    ).toHaveValue("Mai");
+    await expect(player.getByTestId("lobby")).toHaveCount(0);
     await expect(player.getByTestId("ticket-code")).toHaveCount(0);
 
     const nicknameForm = player.getByTestId("nickname-form");

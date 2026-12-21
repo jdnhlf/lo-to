@@ -41,7 +41,7 @@ Done when tests prove two simultaneous uses create one session, revoked and used
 ### 4. Join, lobby and identity
 
 - Join by PIN or link, unique nickname, resume by token, spectator when joining mid-game.
-- Roles: host, co-host, player, spectator. Host control shows the lobby list; the presentation screen shows a count only.
+- Roles: host, co-host, player, spectator. Host control shows the lobby list; the player lobby hides other players, and the presentation screen shows them as a word cloud.
 - Co-host appointment by promoting a joined player and by a one-seat invite link.
 - i18n plumbing with English and Vietnamese dictionaries, language stored on the device.
 
@@ -99,12 +99,12 @@ Done when auto-draw keeps calling across hibernation, and a rematch leaves no st
 
 ### 10. Presentation screen
 
-- Lobby: PIN, join QR, join link, joined count.
+- Lobby: PIN, join QR, join link to the player screen, joined count and player word cloud.
 - Live: current number, drawn board, anonymous one-away and row-complete counts.
 - Results: anonymous stats only.
-- Read-only connection. No settings, controls, nicknames or ticket codes.
+- Read-only connection. No settings, controls, player ids, host nickname or ticket codes.
 
-Done when the public payload contains no identity and a presentation connection cannot mutate state.
+Done when the public payload contains only the player word cloud names as identity and a presentation connection cannot mutate state.
 
 ### 11. Visual direction and language
 
