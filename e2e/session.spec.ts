@@ -20,7 +20,10 @@ async function joinPlayer(page: Page, pin: string, nickname: string) {
   await page.goto(`/j?pin=${pin}`);
   await page.getByLabel("Nickname").fill(nickname);
   await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByTestId("lobby")).toContainText(nickname);
+  await expect(page.getByTestId("player-lobby")).toBeVisible();
+  await expect(
+    page.getByTestId("nickname-form").getByLabel("Nickname"),
+  ).toHaveValue(nickname);
 }
 
 async function newPlayerPage(
@@ -39,6 +42,10 @@ test(
 
     expect(pin).toMatch(/^\d{6}$/);
     await expect(page.getByTestId("pin-display")).toHaveText(pin);
+    await expect(page.getByTestId("presentation-link")).toHaveAttribute(
+      "target",
+      "_blank",
+    );
     await expect(page.getByTestId("host-join-qr")).toHaveAttribute(
       "src",
       /^data:image\/png/,
@@ -86,7 +93,11 @@ test(
       await second.page
         .getByRole("button", { name: "Join", exact: true })
         .click();
-      await expect(second.page.getByTestId("lobby")).toContainText("Tuan");
+      await expect(second.page.getByTestId("player-lobby")).toBeVisible();
+      await expect(
+        second.page.getByTestId("nickname-form").getByLabel("Nickname"),
+      ).toHaveValue("Tuan");
+      await expect(second.page.getByTestId("lobby")).toHaveCount(0);
 
       await openHostTab(page, "participants");
       const lobby = page.getByTestId("lobby");
@@ -104,6 +115,29 @@ test(
   },
 );
 
+test("shows the presentation link on the join screen before joining", async ({
+  page,
+  request,
+}, testInfo) => {
+  const pin = await createHost(page, request);
+  const hostPresentationHref = await page
+    .getByTestId("presentation-link")
+    .getAttribute("href");
+  const presentationPath = new URL(hostPresentationHref ?? "").pathname;
+
+  await page.goto("/j");
+  const presentationLink = page.getByTestId("player-presentation-link");
+  await expect(presentationLink).toHaveCount(0);
+
+  await page.getByLabel("PIN").fill(pin);
+  await expect(presentationLink).toHaveAttribute("href", presentationPath);
+  await expect(presentationLink).toHaveAttribute("target", "_blank");
+
+  await page.goto(`/j?pin=${pin}`);
+  await expect(presentationLink).toHaveAttribute("href", presentationPath);
+  await captureEvidence(page, testInfo, "13-join-screen.png");
+});
+
 test(
   "keeps a player's nickname and seat after reload",
   { tag: "@visual" },
@@ -119,32 +153,37 @@ test(
         .getByRole("button", { name: "Join", exact: true })
         .click();
 
-      await expect(player.page.getByTestId("lobby")).toContainText("Mai");
+      await expect(player.page.getByTestId("player-lobby")).toBeVisible();
+      await expect(
+        player.page.getByTestId("nickname-form").getByLabel("Nickname"),
+      ).toHaveValue("Mai");
+      await expect(player.page.getByTestId("lobby")).toHaveCount(0);
+      const presentationLink = player.page.getByRole("link", {
+        name: "Presentation screen",
+      });
+      await expect(presentationLink).toHaveAttribute("href", /^\/p\/[^/]+$/);
+      await expect(presentationLink).toHaveAttribute("target", "_blank");
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
-      await expect(player.page.getByTestId("player-row")).toHaveCount(2);
       await expect(player.page).toHaveScreenshot("player-lobby.png", {
         fullPage: true,
       });
       await captureEvidence(player.page, testInfo, "04-player-lobby.png");
 
-      const row = player.page
-        .getByTestId("player-row")
-        .filter({ hasText: "Mai" });
+      await openHostTab(page, "participants");
+      const row = page.getByTestId("player-row").filter({ hasText: "Mai" });
       const playerId = await row.getAttribute("data-player-id");
 
       await player.page.reload();
 
-      await expect(player.page.getByTestId("lobby")).toContainText("Mai");
-      await expect(player.page.getByLabel("PIN")).toHaveCount(0);
+      await expect(player.page.getByTestId("player-lobby")).toBeVisible();
       await expect(
-        player.page
-          .getByTestId("player-row")
-          .filter({ hasText: "Mai" })
-          .first(),
-      ).toHaveAttribute("data-player-id", playerId ?? "");
-
-      await openHostTab(page, "participants");
+        player.page.getByTestId("nickname-form").getByLabel("Nickname"),
+      ).toHaveValue("Mai");
+      await expect(player.page.getByLabel("PIN")).toHaveCount(0);
       await expect(page.getByTestId("player-row")).toHaveCount(2);
+      await expect(
+        page.getByTestId("player-row").filter({ hasText: "Mai" }),
+      ).toHaveAttribute("data-player-id", playerId ?? "");
     } finally {
       await player.context.close();
     }
