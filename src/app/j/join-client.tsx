@@ -65,7 +65,12 @@ export function JoinClient() {
   const [codePending, setCodePending] = useState(false);
   const [codeClaiming, setCodeClaiming] = useState(false);
   const [codeError, setCodeError] = useState<TranslationKey | null>(null);
+  const [lookup, setLookup] = useState<{
+    pin: string;
+    sessionId: string;
+  } | null>(null);
   const codeInputId = useId();
+  const effectivePin = normalizePin(pinOverride ?? queryPin);
 
   const lastNickname = useRef("");
   const lastPin = useRef<string | null>(null);
@@ -134,6 +139,33 @@ export function JoinClient() {
   );
 
   const socket = useSessionSocket(connection, handleClose);
+
+  useEffect(() => {
+    const state = socket.state;
+    if (
+      state?.role === "player" ||
+      state?.role === "spectator" ||
+      effectivePin.length !== 6
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(`${gameHttpUrl()}/sessions?pin=${effectivePin}`, {
+      signal: controller.signal,
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: unknown) => {
+        if (typeof body !== "object" || body === null) return;
+        const sessionId = (body as { sessionId?: unknown }).sessionId;
+        if (typeof sessionId === "string") {
+          setLookup({ pin: effectivePin, sessionId });
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [effectivePin, socket.state]);
 
   useEffect(() => {
     const state = socket.state;
@@ -277,7 +309,7 @@ export function JoinClient() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const pin = normalizePin(pinOverride ?? queryPin);
+    const pin = effectivePin;
     const name = nickname.trim();
 
     setNotice(null);
@@ -360,7 +392,9 @@ export function JoinClient() {
   const presentationHref =
     state?.role === "player" || state?.role === "spectator"
       ? `/p/${state.sessionId}`
-      : null;
+      : effectivePin.length === 6 && lookup?.pin === effectivePin
+        ? `/p/${lookup.sessionId}`
+        : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">

@@ -115,6 +115,28 @@ test(
   },
 );
 
+test("shows the presentation link on the join screen before joining", async ({
+  page,
+  request,
+}) => {
+  const pin = await createHost(page, request);
+  const hostPresentationHref = await page
+    .getByTestId("presentation-link")
+    .getAttribute("href");
+  const presentationPath = new URL(hostPresentationHref ?? "").pathname;
+
+  await page.goto("/j");
+  const presentationLink = page.getByTestId("player-presentation-link");
+  await expect(presentationLink).toHaveCount(0);
+
+  await page.getByLabel("PIN").fill(pin);
+  await expect(presentationLink).toHaveAttribute("href", presentationPath);
+  await expect(presentationLink).toHaveAttribute("target", "_blank");
+
+  await page.goto(`/j?pin=${pin}`);
+  await expect(presentationLink).toHaveAttribute("href", presentationPath);
+});
+
 test(
   "keeps a player's nickname and seat after reload",
   { tag: "@visual" },
