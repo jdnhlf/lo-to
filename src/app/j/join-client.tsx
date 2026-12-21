@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
@@ -11,7 +12,6 @@ import {
   type FormEvent,
 } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
-import { LobbyList } from "@/components/lobby-list";
 import { PlayerGame } from "@/components/player-game";
 import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
@@ -38,8 +38,6 @@ import { useStoredPlayerSession } from "@/lib/use-stored-session";
 import type {
   ClaimRejectedMessage,
   ClientMessage,
-  LobbyPlayer,
-  RoleState,
   TicketOption,
   TicketPreviewMessage,
 } from "../../../shared/protocol";
@@ -68,6 +66,11 @@ export function JoinClient() {
   const [codePending, setCodePending] = useState(false);
   const [codeClaiming, setCodeClaiming] = useState(false);
   const [codeError, setCodeError] = useState<TranslationKey | null>(null);
+  const [lookup, setLookup] = useState<{
+    pin: string;
+    sessionId: string;
+  } | null>(null);
+  const effectivePin = normalizePin(pinOverride ?? queryPin);
 
   const lastNickname = useRef("");
   const lastPin = useRef<string | null>(null);
@@ -136,6 +139,33 @@ export function JoinClient() {
   );
 
   const socket = useSessionSocket(connection, handleClose);
+
+  useEffect(() => {
+    const state = socket.state;
+    if (
+      state?.role === "player" ||
+      state?.role === "spectator" ||
+      effectivePin.length !== 6
+    ) {
+      return;
+    }
+
+    const controller = new AbortController();
+    fetch(`${gameHttpUrl()}/sessions?pin=${effectivePin}`, {
+      signal: controller.signal,
+    })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((body: unknown) => {
+        if (typeof body !== "object" || body === null) return;
+        const sessionId = (body as { sessionId?: unknown }).sessionId;
+        if (typeof sessionId === "string") {
+          setLookup({ pin: effectivePin, sessionId });
+        }
+      })
+      .catch(() => {});
+
+    return () => controller.abort();
+  }, [effectivePin, socket.state]);
 
   useEffect(() => {
     const state = socket.state;
@@ -279,7 +309,7 @@ export function JoinClient() {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const pin = normalizePin(pinOverride ?? queryPin);
+    const pin = effectivePin;
     const name = nickname.trim();
 
     setNotice(null);
@@ -340,8 +370,6 @@ export function JoinClient() {
   const waiting = joining && state === null && !errorKey;
   const resuming =
     !joining && connection !== null && state === null && !errorKey;
-  const players = state ? lobbyPlayers(state) : null;
-  const currentPlayerId = state?.role === "player" ? state.me.id : null;
   const codeTicket =
     codePreview?.status === "available" ? codePreview.ticket : null;
   const codeTicketOwned =
@@ -361,6 +389,12 @@ export function JoinClient() {
       : state?.role === "spectator"
         ? state.public.sessionName
         : "";
+  const presentationHref =
+    state?.role === "player" || state?.role === "spectator"
+      ? `/p/${state.sessionId}`
+      : effectivePin.length === 6 && lookup?.pin === effectivePin
+        ? `/p/${lookup.sessionId}`
+        : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -372,6 +406,17 @@ export function JoinClient() {
           {sessionName || t("joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
+          {presentationHref ? (
+            <Link
+              href={presentationHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="player-presentation-link"
+              className="text-sm underline"
+            >
+              {t("hostPresentationLink")}
+            </Link>
+          ) : null}
           <LanguageToggle />
         </div>
       </div>
@@ -417,7 +462,10 @@ export function JoinClient() {
           />
         </section>
       ) : state ? (
-        <section className="flex flex-col gap-3">
+        <section
+          data-testid={state.role === "player" ? "player-lobby" : undefined}
+          className="flex flex-col gap-3"
+        >
           <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
           {state.role === "player" ? (
             <ClaimPanel
@@ -453,8 +501,6 @@ export function JoinClient() {
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
               {t("joinedCount", { count: state.public.joinedCount })}
             </p>
-          ) : players ? (
-            <LobbyList players={players} currentPlayerId={currentPlayerId} />
           ) : null}
         </section>
       ) : waiting || resuming ? (
@@ -730,13 +776,5 @@ function codePreviewMessage(
   if (preview.status === "revoked") return t("claimRevoked");
   if (preview.status === "closed") return t("claimClosed");
   if (preview.status === "not-found") return t("claimNotFound");
-  return null;
-}
-
-function lobbyPlayers(state: RoleState): LobbyPlayer[] | null {
-  if (state.role === "player") return state.lobby;
-  if (state.role === "host" || state.role === "cohost") {
-    return state.session.players;
-  }
   return null;
 }

@@ -16,7 +16,10 @@ test("a promoted player lands on the host screen", async ({
     await player.goto(`/j?pin=${pin}`);
     await player.getByLabel("Nickname").fill("Mai");
     await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("lobby")).toContainText("Mai");
+    await expect(player.getByTestId("player-lobby")).toBeVisible();
+    await expect(
+      player.getByTestId("nickname-form").getByLabel("Nickname"),
+    ).toHaveValue("Mai");
 
     const row = page.getByTestId("player-row").filter({ hasText: "Mai" });
     await row.getByRole("button", { name: "Make co-host" }).click();
