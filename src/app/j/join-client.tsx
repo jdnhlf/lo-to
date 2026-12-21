@@ -369,7 +369,7 @@ export function JoinClient() {
           data-testid="player-session-title"
           className="text-3xl font-semibold tracking-tight"
         >
-          {sessionName || t("joinTitle")}
+          {sessionName || t(state ? "lobbyTitle" : "joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
           <LanguageToggle />
@@ -398,7 +398,9 @@ export function JoinClient() {
         <PlayerGame state={liveState} send={socket.send} />
       ) : state ? (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
+          {sessionName ? (
+            <h2 className="text-lg font-medium">{t("lobbyTitle")}</h2>
+          ) : null}
           {state.role === "player" ? (
             <div className="flex flex-col gap-3">
               <button

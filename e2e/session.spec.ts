@@ -122,6 +122,16 @@ test(
       await expect(player.page.getByTestId("lobby")).toContainText("Mai");
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
       await expect(player.page.getByTestId("player-row")).toHaveCount(2);
+      await expect(player.page.getByTestId("player-session-title")).toHaveText(
+        "In the session",
+      );
+
+      await openHostTab(page, "settings");
+      await page.getByTestId("settings-name").fill("Saturday night");
+      await page.getByTestId("settings-save").click();
+      await expect(player.page.getByTestId("player-session-title")).toHaveText(
+        "Saturday night",
+      );
       await expect(player.page).toHaveScreenshot("player-lobby.png", {
         fullPage: true,
       });
