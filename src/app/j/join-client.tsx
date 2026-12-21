@@ -376,7 +376,7 @@ export function JoinClient() {
             <Link
               href={presentationHref}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               data-testid="player-presentation-link"
               className="text-sm underline"
             >

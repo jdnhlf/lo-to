@@ -103,9 +103,17 @@ test(
           await expect(player.getByTestId("player-session-title")).toHaveText(
             "Saturday night",
           );
-          await expect(
-            player.getByTestId("player-presentation-link"),
-          ).toHaveAttribute("href", presentationPath);
+          const playerPresentationLink = player.getByTestId(
+            "player-presentation-link",
+          );
+          await expect(playerPresentationLink).toHaveAttribute(
+            "href",
+            presentationPath,
+          );
+          await expect(playerPresentationLink).toHaveAttribute(
+            "target",
+            "_blank",
+          );
           await expect(
             presentation.getByTestId("present-joined"),
           ).toContainText("1 joined");

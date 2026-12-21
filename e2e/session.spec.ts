@@ -42,6 +42,10 @@ test(
 
     expect(pin).toMatch(/^\d{6}$/);
     await expect(page.getByTestId("pin-display")).toHaveText(pin);
+    await expect(page.getByTestId("presentation-link")).toHaveAttribute(
+      "target",
+      "_blank",
+    );
     await expect(page.getByTestId("host-join-qr")).toHaveAttribute(
       "src",
       /^data:image\/png/,
@@ -131,9 +135,11 @@ test(
         player.page.getByTestId("nickname-form").getByLabel("Nickname"),
       ).toHaveValue("Mai");
       await expect(player.page.getByTestId("lobby")).toHaveCount(0);
-      await expect(
-        player.page.getByRole("link", { name: "Presentation screen" }),
-      ).toHaveAttribute("href", /^\/p\/[^/]+$/);
+      const presentationLink = player.page.getByRole("link", {
+        name: "Presentation screen",
+      });
+      await expect(presentationLink).toHaveAttribute("href", /^\/p\/[^/]+$/);
+      await expect(presentationLink).toHaveAttribute("target", "_blank");
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
       await expect(player.page).toHaveScreenshot("player-lobby.png", {
         fullPage: true,
