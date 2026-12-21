@@ -646,10 +646,9 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    const role: Role =
-      session.status === "lobby" || session.status === "claiming"
-        ? "player"
-        : "spectator";
+    const role: Role = claimingOpen(session.status as SessionStatus)
+      ? "player"
+      : "spectator";
 
     const playerId = randomId();
     this.createPlayer(playerId, nickname, role, true);
@@ -1170,7 +1169,7 @@ export class SessionServer extends Server<Env> {
     }
 
     const ticket = await this.resolveTicket(message);
-    const closed = session.status !== "lobby" && session.status !== "claiming";
+    const closed = !claimingOpen(session.status as SessionStatus);
 
     if (closed || ticket === "invalid" || ticket === "missing") {
       this.send(connection, {
@@ -1242,7 +1241,7 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (session.status !== "lobby" && session.status !== "claiming") {
+    if (!claimingOpen(session.status as SessionStatus)) {
       this.claimRejected(connection, "closed", null, []);
       return;
     }
@@ -2414,6 +2413,15 @@ export class SessionServer extends Server<Env> {
       unclaimed,
     });
   }
+}
+
+function claimingOpen(status: SessionStatus): boolean {
+  return (
+    status === "lobby" ||
+    status === "claiming" ||
+    status === "playing" ||
+    status === "paused"
+  );
 }
 
 function connectionPlayerId(connection: Connection): string | null {

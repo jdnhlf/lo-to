@@ -107,6 +107,75 @@ test("claims a ticket by typing its code in the lobby", async ({
   }
 });
 
+test("claims tickets after the game has started", async ({
+  page,
+  request,
+  browser,
+}, testInfo) => {
+  const pin = await createHost(page, request);
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many tickets").fill("2");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const rows = page.getByTestId("ticket-row");
+  await expect(rows).toHaveCount(2);
+
+  const first = rows.first();
+  const second = rows.nth(1);
+  const firstToken = await first.getAttribute("data-ticket-token");
+  const firstCode =
+    (await first.getByTestId("ticket-code").textContent())?.trim() ?? "";
+  const secondCode =
+    (await second.getByTestId("ticket-code").textContent())?.trim() ?? "";
+  expect(firstToken).toBeTruthy();
+  expect(firstCode).toMatch(/^[A-Z0-9]{6}$/);
+  expect(secondCode).toMatch(/^[A-Z0-9]{6}$/);
+
+  const earlyContext = await browser.newContext();
+  const lateContext = await browser.newContext();
+  const early = await earlyContext.newPage();
+  const late = await lateContext.newPage();
+
+  try {
+    await early.goto(`/j?pin=${pin}`);
+    await early.getByLabel("Nickname").fill("Mai");
+    await early.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(early.getByTestId("lobby")).toContainText("Mai");
+
+    await openHostTab(page, "general");
+    await page.getByRole("button", { name: "Start game" }).click();
+    await expect(page.getByRole("button", { name: "Start game" })).toHaveCount(
+      0,
+    );
+
+    const game = early.getByTestId("player-game");
+    await expect(game).toBeVisible();
+    await early.getByLabel("Have a ticket code?").fill(secondCode);
+    await early.getByRole("button", { name: "Find ticket" }).click();
+    const codePreview = early.getByTestId("ticket-code-preview");
+    await expect(codePreview).toContainText(secondCode);
+    await codePreview.getByTestId("ticket-code-claim").click();
+    await expect(game.getByTestId("player-ticket")).toContainText(secondCode);
+
+    await late.goto(`/t/${firstToken}`);
+    await late.getByLabel("Nickname").fill("Tuan");
+    await late.getByRole("button", { name: "Join", exact: true }).click();
+    const linkPreview = late.getByTestId("ticket-preview");
+    await expect(linkPreview).toContainText(firstCode);
+    await late.getByTestId("claim-button").click();
+    await expect(late).toHaveURL(`/j?pin=${pin}`);
+    const lateGame = late.getByTestId("player-game");
+    await expect(lateGame).toBeVisible();
+    await expect(lateGame.getByTestId("player-ticket")).toContainText(
+      firstCode,
+    );
+    await captureEvidence(late, testInfo, "07-player-claimed-during-game.png");
+  } finally {
+    await earlyContext.close();
+    await lateContext.close();
+  }
+});
+
 test("refuses a claimed ticket and offers an unclaimed one", async ({
   page,
   request,
