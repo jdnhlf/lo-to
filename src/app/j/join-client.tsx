@@ -48,7 +48,6 @@ export function JoinClient() {
   const { t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
   const storedSession = useStoredPlayerSession(queryPin);
-  const storedNickname = storedSession?.nickname ?? null;
 
   const [pinOverride, setPinOverride] = useState<string | null>(null);
   const [nickname, setNickname] = useState("");
@@ -72,7 +71,6 @@ export function JoinClient() {
   } | null>(null);
   const effectivePin = normalizePin(pinOverride ?? queryPin);
 
-  const lastNickname = useRef("");
   const lastPin = useRef<string | null>(null);
   const attempts = useRef(0);
   const savedSeat = useRef<string | null>(null);
@@ -142,11 +140,7 @@ export function JoinClient() {
 
   useEffect(() => {
     const state = socket.state;
-    if (
-      state?.role === "player" ||
-      state?.role === "spectator" ||
-      effectivePin.length !== 6
-    ) {
+    if (state?.role === "player" || effectivePin.length !== 6) {
       return;
     }
 
@@ -172,30 +166,16 @@ export function JoinClient() {
     const token = socket.token;
     if (!state || !token) return;
 
-    let session: PlayerSession;
-    let seat: string;
+    if (state.role !== "player") return;
 
-    if (state.role === "player") {
-      session = {
-        sessionId: state.sessionId,
-        pin: state.pin,
-        token,
-        nickname: state.me.nickname,
-        playerId: state.me.id,
-      };
-      seat = `player:${state.sessionId}:${state.me.id}:${state.me.nickname}`;
-    } else if (state.role === "spectator") {
-      session = {
-        sessionId: state.sessionId,
-        pin: state.public.pin,
-        token,
-        nickname: lastNickname.current || storedNickname || "",
-        playerId: null,
-      };
-      seat = `spectator:${state.sessionId}:${session.nickname}`;
-    } else {
-      return;
-    }
+    const session: PlayerSession = {
+      sessionId: state.sessionId,
+      pin: state.pin,
+      token,
+      nickname: state.me.nickname,
+      playerId: state.me.id,
+    };
+    const seat = `player:${state.sessionId}:${state.me.id}:${state.me.nickname}`;
 
     if (savedSeat.current !== seat) {
       savedSeat.current = seat;
@@ -210,7 +190,7 @@ export function JoinClient() {
       stored.nickname === session.nickname;
 
     if (!unchanged) writePlayerSession(session);
-  }, [socket.state, socket.token, storedNickname]);
+  }, [socket.state, socket.token]);
 
   useEffect(() => {
     const preview = socket.ticketPreview;
@@ -325,7 +305,6 @@ export function JoinClient() {
     }
 
     setJoining(true);
-    lastNickname.current = name;
     lastPin.current = pin;
     setClosed(false);
 
@@ -384,13 +363,9 @@ export function JoinClient() {
   const finishedState =
     state?.role === "player" && state.status === "finished" ? state : null;
   const sessionName =
-    state?.role === "player"
-      ? state.settings.sessionName
-      : state?.role === "spectator"
-        ? state.public.sessionName
-        : "";
+    state?.role === "player" ? state.settings.sessionName : "";
   const presentationHref =
-    state?.role === "player" || state?.role === "spectator"
+    state?.role === "player"
       ? `/p/${state.sessionId}`
       : effectivePin.length === 6 && lookup?.pin === effectivePin
         ? `/p/${lookup.sessionId}`
@@ -496,11 +471,6 @@ export function JoinClient() {
               nickname={state.me.nickname}
               send={socket.send}
             />
-          ) : null}
-          {state.role === "spectator" ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {t("joinedCount", { count: state.public.joinedCount })}
-            </p>
           ) : null}
         </section>
       ) : waiting || resuming ? (

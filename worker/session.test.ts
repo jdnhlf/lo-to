@@ -625,7 +625,7 @@ describe("presentation screen", () => {
     expect(state.currentNumber).toBe(state.drawn[0]);
   });
 
-  it("lists players but not hosts, co-hosts or spectators", async () => {
+  it("lists players but not hosts or co-hosts", async () => {
     const { session, host } = await startSession();
     const presenter = await connectPresentation(session);
     const initial = (await presenter.next("public-state")).state;
@@ -1046,7 +1046,7 @@ describe("ticket desk", () => {
     });
   });
 
-  it("refuses a claim from a spectator after the game finishes", async () => {
+  it("closes claiming for a late joiner after the game finishes", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
     const ticket = generated.session.tickets[0];
@@ -1060,12 +1060,17 @@ describe("ticket desk", () => {
 
     const client = await connect(session.sessionId, { pin: session.pin });
     client.send({ type: "join", pin: session.pin, nickname: "Late" });
-    const state = (await client.next("joined")).state;
-    expect(state.role).toBe("spectator");
+    const state = playerStateOf((await client.next("joined")).state);
+    expect(state.me.role).toBe("player");
+    expect(state.tickets).toEqual([]);
 
-    client.send({ type: "claim-ticket", ticketId: ticket.id });
-    await expect(client.next("error")).resolves.toMatchObject({
-      code: "not-allowed",
+    await expect(
+      claimRejected(client, { ticketId: ticket.id }),
+    ).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "closed",
+      ownerNickname: null,
+      unclaimed: [],
     });
   });
 
@@ -1917,22 +1922,25 @@ describe("Kinh and results", () => {
     const tuanState = playerStateOf((await tuanResult).state);
     expect(tuanState.result).toEqual({ won: false, winningRow: null });
 
-    const spectator = await connect(session.sessionId, { pin: session.pin });
-    spectator.send({ type: "join", pin: session.pin, nickname: "Watcher" });
-    const seen = (await spectator.next("joined")).state;
-    if (seen.role !== "spectator") {
-      throw new Error(`Expected spectator, got ${seen.role}`);
-    }
-    expect(seen.public.result).toEqual({
+    const presenter = await connectPresentation(session);
+    const publicResult = (await presenter.next("public-state")).state.result;
+    expect(publicResult).toEqual({
       outcome: "win",
       winningRow: row,
       stats: hostState.session.game.result?.stats,
     });
-    expect(Object.keys(seen.public.result ?? {}).sort()).toEqual([
+    expect(Object.keys(publicResult ?? {}).sort()).toEqual([
       "outcome",
       "stats",
       "winningRow",
     ]);
+
+    const late = await connect(session.sessionId, { pin: session.pin });
+    late.send({ type: "join", pin: session.pin, nickname: "Watcher" });
+    const lateState = playerStateOf((await late.next("joined")).state);
+    expect(lateState.status).toBe("finished");
+    expect(lateState.tickets).toEqual([]);
+    expect(lateState.result).toEqual({ won: false, winningRow: null });
     expect(tuanTicket.id).not.toBe(maiTicket.id);
   });
 
@@ -2255,7 +2263,7 @@ describe("Kinh and results", () => {
     });
   });
 
-  it("lists player nicknames but keeps ids, host, spectators and ticket codes out of the public payload", async () => {
+  it("lists player nicknames but keeps ids, host and ticket codes out of the public payload", async () => {
     const {
       session,
       host,
@@ -2281,18 +2289,13 @@ describe("Kinh and results", () => {
     mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
     const result = hostStateOf((await hostResult).state).session.game.result;
 
-    const spectator = await connect(session.sessionId, { pin: session.pin });
-    spectator.send({ type: "join", pin: session.pin, nickname: "Watcher" });
-    const seen = (await spectator.next("joined")).state;
-    if (seen.role !== "spectator") {
-      throw new Error(`Expected spectator, got ${seen.role}`);
-    }
+    const presenter = await connectPresentation(session);
+    const state = (await presenter.next("public-state")).state;
 
-    expect(seen.public.playerNames).toEqual(["Mai", "Tuan"]);
-    const payload = JSON.stringify(seen.public);
+    expect(state.playerNames).toEqual(["Mai", "Tuan"]);
+    const payload = JSON.stringify(state);
     for (const secret of [
       "Host",
-      "Watcher",
       winnerId,
       tuanId,
       maiTicket.code,
@@ -2300,7 +2303,7 @@ describe("Kinh and results", () => {
     ]) {
       expect(payload).not.toContain(secret);
     }
-    expect(seen.public.result).toEqual({
+    expect(state.result).toEqual({
       outcome: "win",
       winningRow: row,
       stats: result?.stats,

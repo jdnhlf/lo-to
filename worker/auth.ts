@@ -188,7 +188,7 @@ function isTokenPayload(value: unknown): value is TokenPayload {
   return (
     typeof candidate.sid === "string" &&
     typeof candidate.role === "string" &&
-    ["host", "cohost", "player", "spectator"].includes(candidate.role) &&
+    ["host", "cohost", "player"].includes(candidate.role) &&
     typeof candidate.sub === "string" &&
     typeof candidate.iat === "number" &&
     (candidate.pin === undefined || typeof candidate.pin === "string")

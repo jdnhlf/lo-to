@@ -40,8 +40,8 @@ Done when tests prove two simultaneous uses create one session, revoked and used
 
 ### 4. Join, lobby and identity
 
-- Join by PIN or link, unique nickname, resume by token, spectator when joining mid-game.
-- Roles: host, co-host, player, spectator. Host control shows the lobby list; the player lobby hides other players, and the presentation screen shows them as a word cloud.
+- Join by PIN or link, unique nickname, resume by token; late joiners become players with an empty ticket list.
+- Roles: host, co-host, player. Host control shows the lobby list; the player lobby hides other players, and the presentation screen shows them as a word cloud.
 - Co-host appointment by promoting a joined player and by a one-seat invite link.
 - i18n plumbing with English and Vietnamese dictionaries, language stored on the device.
 
