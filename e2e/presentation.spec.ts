@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { captureEvidence } from "./evidence";
 import { createHost, openHostTab } from "./host-session";
 import { visualContext } from "./visual";
@@ -6,6 +6,14 @@ import { visualContext } from "./visual";
 const PRESENTATION_VIEWPORT = { width: 1280, height: 800 };
 const PRESENTATION_JOIN_LINK_STYLE =
   '[data-testid="present-player-link"] { display: block; width: 30rem; white-space: nowrap; }';
+const PRESENTATION_PLAYERS = [
+  "Mai",
+  "Tuan",
+  "Linh",
+  "Bao",
+  "Ngoc Anh",
+  "Phuong",
+];
 
 test.use(visualContext());
 
@@ -51,7 +59,7 @@ test(
       visualContext(PRESENTATION_VIEWPORT),
     );
     const presentation = await presentationContext.newPage();
-    const playerContext = await browser.newContext();
+    const playerContexts: BrowserContext[] = [];
 
     try {
       await presentation.goto(href ?? "");
@@ -77,27 +85,39 @@ test(
         new RegExp(`/j\\?pin=${pin}$`),
       );
 
-      const player = await playerContext.newPage();
-      await player.goto(`/j?pin=${pin}`);
-      await player.getByLabel("Nickname").fill("Mai");
-      await player.getByRole("button", { name: "Join", exact: true }).click();
-      await expect(player.getByTestId("player-lobby")).toBeVisible();
-      await expect(
-        player.getByTestId("nickname-form").getByLabel("Nickname"),
-      ).toHaveValue("Mai");
-      await expect(player.getByTestId("lobby")).toHaveCount(0);
-      await expect(player.getByTestId("player-session-title")).toHaveText(
-        "Saturday night",
-      );
+      const wordCloud = presentation.getByTestId("player-word-cloud");
+      for (const [index, name] of PRESENTATION_PLAYERS.entries()) {
+        const playerContext = await browser.newContext();
+        playerContexts.push(playerContext);
+        const player = await playerContext.newPage();
+        await player.goto(`/j?pin=${pin}`);
+        await player.getByLabel("Nickname").fill(name);
+        await player.getByRole("button", { name: "Join", exact: true }).click();
+        await expect(player.getByTestId("player-lobby")).toBeVisible();
+        await expect(
+          player.getByTestId("nickname-form").getByLabel("Nickname"),
+        ).toHaveValue(name);
+        if (index === 0) {
+          await expect(player.getByTestId("lobby")).toHaveCount(0);
+          await expect(player.getByTestId("player-session-title")).toHaveText(
+            "Saturday night",
+          );
+          await expect(
+            presentation.getByTestId("present-joined"),
+          ).toContainText("1 joined");
+          await expect(wordCloud).toBeVisible();
+          await expect(wordCloud.getByTestId("word-cloud-name")).toHaveText([
+            name,
+          ]);
+        }
+      }
 
       await expect(presentation.getByTestId("present-joined")).toContainText(
-        "1 joined",
+        `${PRESENTATION_PLAYERS.length} joined`,
       );
-      const wordCloud = presentation.getByTestId("player-word-cloud");
-      await expect(wordCloud).toBeVisible();
-      await expect(wordCloud.getByTestId("word-cloud-name")).toHaveText([
-        "Mai",
-      ]);
+      await expect(wordCloud.getByTestId("word-cloud-name")).toHaveText(
+        PRESENTATION_PLAYERS,
+      );
       await captureEvidence(
         presentation,
         testInfo,
@@ -178,7 +198,7 @@ test(
       await expect(presentation.getByTestId("present-stat")).toHaveCount(3);
     } finally {
       await presentationContext.close();
-      await playerContext.close();
+      await Promise.all(playerContexts.map((context) => context.close()));
     }
   },
 );
