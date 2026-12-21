@@ -29,7 +29,7 @@ test("a promoted player lands on the host screen", async ({
     await expect(player.getByTestId("pin-display")).toHaveText(pin);
     await expect(
       player.getByTestId("host-session-title").filter({ visible: true }),
-    ).toHaveText("In the session");
+    ).toHaveText("Saturday night");
     await expect(player.getByText("Start a session")).toHaveCount(0);
   } finally {
     await context.close();
