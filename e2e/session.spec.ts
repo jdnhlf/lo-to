@@ -131,6 +131,9 @@ test(
         player.page.getByTestId("nickname-form").getByLabel("Nickname"),
       ).toHaveValue("Mai");
       await expect(player.page.getByTestId("lobby")).toHaveCount(0);
+      await expect(
+        player.page.getByRole("link", { name: "Presentation screen" }),
+      ).toHaveAttribute("href", /^\/p\/[^/]+$/);
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
       await expect(player.page).toHaveScreenshot("player-lobby.png", {
         fullPage: true,

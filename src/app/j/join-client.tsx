@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   useCallback,
@@ -356,6 +357,10 @@ export function JoinClient() {
       : state?.role === "spectator"
         ? state.public.sessionName
         : "";
+  const presentationHref =
+    state?.role === "player" || state?.role === "spectator"
+      ? `/p/${state.sessionId}`
+      : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -367,6 +372,17 @@ export function JoinClient() {
           {sessionName || t("joinTitle")}
         </h1>
         <div className="flex items-center gap-2">
+          {presentationHref ? (
+            <Link
+              href={presentationHref}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="player-presentation-link"
+              className="text-sm underline"
+            >
+              {t("hostPresentationLink")}
+            </Link>
+          ) : null}
           <LanguageToggle />
         </div>
       </div>

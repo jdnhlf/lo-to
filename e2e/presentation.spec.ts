@@ -5,7 +5,7 @@ import { visualContext } from "./visual";
 
 const PRESENTATION_VIEWPORT = { width: 1280, height: 800 };
 const PRESENTATION_JOIN_LINK_STYLE =
-  '[data-testid="present-player-link"] { display: block; width: 30rem; white-space: nowrap; }';
+  '[data-testid="present-player-link"] { display: block; width: 22rem; white-space: nowrap; }';
 const PRESENTATION_PLAYERS = [
   "Mai",
   "Tuan",
@@ -47,6 +47,7 @@ test(
       .getByTestId("presentation-link")
       .getAttribute("href");
     expect(href).toBeTruthy();
+    const presentationPath = new URL(href ?? "").pathname;
 
     await openHostTab(page, "tickets");
     await page.getByLabel("How many tickets").fill("1");
@@ -102,6 +103,9 @@ test(
           await expect(player.getByTestId("player-session-title")).toHaveText(
             "Saturday night",
           );
+          await expect(
+            player.getByTestId("player-presentation-link"),
+          ).toHaveAttribute("href", presentationPath);
           await expect(
             presentation.getByTestId("present-joined"),
           ).toContainText("1 joined");

@@ -72,54 +72,62 @@ function Lobby({
           {state.sessionName}
         </p>
       ) : null}
-      <div className="festive-card flex flex-col items-center gap-1 rounded-[2rem] px-8 py-5 sm:px-12">
-        <p className="text-accent-red text-base font-semibold tracking-[0.5em] uppercase">
-          {t("pinLabel")}
-        </p>
-        <p
-          data-testid="present-pin"
-          className="festive-title font-mono text-[clamp(5rem,13vw,10rem)] leading-none font-semibold tracking-[0.12em]"
-        >
-          {state.pin}
-        </p>
-      </div>
 
-      <div className="flex flex-col items-center gap-8 sm:flex-row sm:items-center">
-        {qrUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            data-testid="present-qr"
-            src={qrUrl}
-            alt={t("presentQrAlt")}
-            className="border-accent-gold h-56 w-56 rounded-2xl border-4 bg-white p-3 shadow-xl"
-          />
-        ) : null}
-        <div className="flex max-w-xl flex-col gap-3 text-center sm:text-left">
-          <p className="text-accent-red text-2xl font-semibold sm:text-3xl">
-            {t("presentJoinTitle")}
+      <div className="flex w-full flex-col items-center justify-center gap-6 sm:flex-row sm:items-center">
+        <div className="festive-card flex shrink-0 flex-col items-center gap-1 rounded-[2rem] px-6 py-4">
+          <p className="text-accent-red text-sm font-semibold tracking-[0.4em] uppercase">
+            {t("pinLabel")}
           </p>
-          <div className="flex flex-col gap-1">
-            <p className="text-muted-foreground text-sm font-medium tracking-widest uppercase">
-              {t("hostJoinLinkLabel")}
-            </p>
-            <a
-              data-testid="present-player-link"
-              href={joinLink}
-              aria-label={t("hostJoinLinkText")}
-              className="text-foreground/80 hover:text-accent-red text-xl break-all underline decoration-2 underline-offset-4 sm:text-2xl"
-            >
-              {joinLink}
-            </a>
-          </div>
           <p
-            data-testid="present-joined"
-            className="festive-card rounded-2xl px-5 py-2 text-3xl font-semibold"
+            data-testid="present-pin"
+            className="festive-title font-mono text-[clamp(3.5rem,7vw,6rem)] leading-none font-semibold tracking-[0.12em]"
           >
-            {t("joinedCount", { count: state.joinedCount })}
+            {state.pin}
           </p>
-          <PlayerWordCloud names={state.playerNames} />
+        </div>
+
+        <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-5">
+          {qrUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              data-testid="present-qr"
+              src={qrUrl}
+              alt={t("presentQrAlt")}
+              className="border-accent-gold h-48 w-48 rounded-2xl border-4 bg-white p-3 shadow-xl"
+            />
+          ) : null}
+          <div className="flex max-w-sm flex-col gap-2 text-center sm:text-left">
+            <p className="text-accent-red text-xl font-semibold sm:text-2xl">
+              {t("presentJoinTitle")}
+            </p>
+            <div className="flex flex-col gap-1">
+              <p className="text-muted-foreground text-sm font-medium tracking-widest uppercase">
+                {t("hostJoinLinkLabel")}
+              </p>
+              <a
+                data-testid="present-player-link"
+                href={joinLink}
+                aria-label={t("hostJoinLinkText")}
+                className="text-foreground/80 hover:text-accent-red text-base break-all underline decoration-2 underline-offset-4"
+              >
+                {joinLink}
+              </a>
+            </div>
+            <p
+              data-testid="present-joined"
+              className="festive-card rounded-2xl px-4 py-2 text-2xl font-semibold"
+            >
+              {t("joinedCount", { count: state.joinedCount })}
+            </p>
+          </div>
         </div>
       </div>
+
+      {state.playerNames.length > 0 ? (
+        <div className="flex w-full flex-1 items-center justify-center">
+          <PlayerWordCloud names={state.playerNames} />
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -131,7 +139,7 @@ function PlayerWordCloud({ names }: { names: string[] }) {
     <ul
       data-testid="player-word-cloud"
       aria-label={t("presentPlayersLabel")}
-      className="flex max-w-xl flex-wrap items-center justify-center gap-x-4 gap-y-2"
+      className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-x-5 gap-y-3"
     >
       {names.map((name) => {
         const hash = hashName(name);
