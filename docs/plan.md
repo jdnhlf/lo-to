@@ -40,8 +40,8 @@ Done when tests prove two simultaneous uses create one session, revoked and used
 
 ### 4. Join, lobby and identity
 
-- Join by PIN or link, unique nickname, resume by token, spectator when joining mid-game.
-- Roles: host, co-host, player, spectator. Host control shows the lobby list; the player lobby hides other players, and the presentation screen shows them as a word cloud.
+- Join by PIN or link, unique nickname, resume by token; late joiners become players with an empty ticket list.
+- Roles: host, co-host, player. Host control shows the lobby list; the player lobby hides other players, and the presentation screen shows them as a word cloud.
 - Co-host appointment by promoting a joined player and by a one-seat invite link.
 - i18n plumbing with English and Vietnamese dictionaries, language stored on the device.
 
@@ -62,7 +62,7 @@ Done when generated equals claimed plus unclaimed plus revoked after every actio
 
 - Claim page shows the ticket, then claims it. Not joined yet: nickname, join, claim.
 - One owner per ticket. A second scan names the owner and offers unclaimed tickets.
-- Per-player limit, unlimited by default. Claiming closes when the host starts.
+- Per-player limit, unlimited by default. Claiming stays open after the host starts, and late joiners become players.
 
 Done when a second scan is refused, the join-then-claim flow works from a QR URL, and the limit message names the limit.
 
@@ -70,7 +70,7 @@ Done when a second scan is refused, the join-then-claim flow works from a QR URL
 
 ### 7. Start, draw and mark
 
-- Start freezes tickets and owners. Unclaimed tickets sit out.
+- Start closes ticket generation and revocation. Existing owners stay frozen, while unclaimed tickets remain claimable during play.
 - Game draw from the server pool, and physical entry validated for range and duplicates.
 - Current number large, drawn board in draw order, pause and resume.
 - Player overview of all tickets, detail view for marking only, warning when marking an uncalled number.

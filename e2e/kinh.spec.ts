@@ -54,6 +54,7 @@ async function claimedTicket(
   return {
     context,
     player,
+    pin,
     firstRow: numbers.slice(0, 5),
     secondRow: numbers.slice(5, 10),
   };
@@ -197,7 +198,9 @@ test("ending the game without a claim finishes it as a draw", async ({
   request,
   browser,
 }) => {
-  const { context, player } = await claimedTicket(page, browser, request);
+  const { context, player, pin } = await claimedTicket(page, browser, request);
+  const lateContext = await browser.newContext();
+  const late = await lateContext.newPage();
 
   try {
     await page.getByRole("button", { name: "End game" }).click();
@@ -214,7 +217,16 @@ test("ending the game without a claim finishes it as a draw", async ({
     const playerResult = player.getByTestId("player-result");
     await expect(playerResult).toBeVisible();
     await expect(playerResult).toContainText("The game has ended.");
+
+    await late.goto(`/j?pin=${pin}`);
+    await late.getByLabel("Nickname").fill("Watcher");
+    await late.getByRole("button", { name: "Join", exact: true }).click();
+    const lateResult = late.getByTestId("player-result");
+    await expect(lateResult).toBeVisible();
+    await expect(lateResult).toContainText("The game has ended.");
+    await expect(late.getByTestId("player-ticket")).toHaveCount(0);
   } finally {
+    await lateContext.close();
     await context.close();
   }
 });

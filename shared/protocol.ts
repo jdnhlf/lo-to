@@ -1,6 +1,6 @@
 import type { GameStats, TicketStatus } from "./game/rules";
 
-export type Role = "host" | "cohost" | "player" | "spectator";
+export type Role = "host" | "cohost" | "player";
 
 export type SessionStatus =
   "lobby" | "claiming" | "playing" | "paused" | "checking" | "finished";
@@ -149,13 +149,7 @@ export type PlayerState = {
   hostOffer: boolean;
 };
 
-export type SpectatorState = {
-  role: "spectator";
-  sessionId: string;
-  public: PublicState;
-};
-
-export type RoleState = HostState | CohostState | PlayerState | SpectatorState;
+export type RoleState = HostState | CohostState | PlayerState;
 
 export type JoinMessage = {
   type: "join";

@@ -38,6 +38,7 @@ import { useStoredPlayerSession } from "@/lib/use-stored-session";
 import type {
   ClaimRejectedMessage,
   ClientMessage,
+  TicketOption,
   TicketPreviewMessage,
 } from "../../../shared/protocol";
 
@@ -47,7 +48,6 @@ export function JoinClient() {
   const { t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
   const storedSession = useStoredPlayerSession(queryPin);
-  const storedNickname = storedSession?.nickname ?? null;
 
   const [pinOverride, setPinOverride] = useState<string | null>(null);
   const [nickname, setNickname] = useState("");
@@ -69,10 +69,8 @@ export function JoinClient() {
     pin: string;
     sessionId: string;
   } | null>(null);
-  const codeInputId = useId();
   const effectivePin = normalizePin(pinOverride ?? queryPin);
 
-  const lastNickname = useRef("");
   const lastPin = useRef<string | null>(null);
   const attempts = useRef(0);
   const savedSeat = useRef<string | null>(null);
@@ -142,11 +140,7 @@ export function JoinClient() {
 
   useEffect(() => {
     const state = socket.state;
-    if (
-      state?.role === "player" ||
-      state?.role === "spectator" ||
-      effectivePin.length !== 6
-    ) {
+    if (state?.role === "player" || effectivePin.length !== 6) {
       return;
     }
 
@@ -172,30 +166,16 @@ export function JoinClient() {
     const token = socket.token;
     if (!state || !token) return;
 
-    let session: PlayerSession;
-    let seat: string;
+    if (state.role !== "player") return;
 
-    if (state.role === "player") {
-      session = {
-        sessionId: state.sessionId,
-        pin: state.pin,
-        token,
-        nickname: state.me.nickname,
-        playerId: state.me.id,
-      };
-      seat = `player:${state.sessionId}:${state.me.id}:${state.me.nickname}`;
-    } else if (state.role === "spectator") {
-      session = {
-        sessionId: state.sessionId,
-        pin: state.public.pin,
-        token,
-        nickname: lastNickname.current || storedNickname || "",
-        playerId: null,
-      };
-      seat = `spectator:${state.sessionId}:${session.nickname}`;
-    } else {
-      return;
-    }
+    const session: PlayerSession = {
+      sessionId: state.sessionId,
+      pin: state.pin,
+      token,
+      nickname: state.me.nickname,
+      playerId: state.me.id,
+    };
+    const seat = `player:${state.sessionId}:${state.me.id}:${state.me.nickname}`;
 
     if (savedSeat.current !== seat) {
       savedSeat.current = seat;
@@ -210,7 +190,7 @@ export function JoinClient() {
       stored.nickname === session.nickname;
 
     if (!unchanged) writePlayerSession(session);
-  }, [socket.state, socket.token, storedNickname]);
+  }, [socket.state, socket.token]);
 
   useEffect(() => {
     const preview = socket.ticketPreview;
@@ -325,7 +305,6 @@ export function JoinClient() {
     }
 
     setJoining(true);
-    lastNickname.current = name;
     lastPin.current = pin;
     setClosed(false);
 
@@ -384,13 +363,9 @@ export function JoinClient() {
   const finishedState =
     state?.role === "player" && state.status === "finished" ? state : null;
   const sessionName =
-    state?.role === "player"
-      ? state.settings.sessionName
-      : state?.role === "spectator"
-        ? state.public.sessionName
-        : "";
+    state?.role === "player" ? state.settings.sessionName : "";
   const presentationHref =
-    state?.role === "player" || state?.role === "spectator"
+    state?.role === "player"
       ? `/p/${state.sessionId}`
       : effectivePin.length === 6 && lookup?.pin === effectivePin
         ? `/p/${lookup.sessionId}`
@@ -440,118 +415,51 @@ export function JoinClient() {
           send={socket.send}
         />
       ) : liveState ? (
-        <PlayerGame state={liveState} send={socket.send} />
+        <section className="flex flex-col gap-4">
+          <PlayerGame state={liveState} send={socket.send} />
+          <ClaimPanel
+            ticketCode={ticketCode}
+            onTicketCodeChange={(value) => {
+              setTicketCode(value);
+              setCodeError(null);
+            }}
+            onCodeSubmit={handleCodeSubmit}
+            codePending={codePending}
+            codeError={codeError}
+            reconnecting={socket.reconnecting}
+            codePreview={codePreview}
+            codeTicket={codeTicket}
+            codeTicketOwned={codeTicketOwned}
+            codeClaiming={codeClaiming}
+            onCodeClaim={handleCodeClaim}
+            onClearCode={clearTicketCode}
+            onScan={() => setScanning(true)}
+          />
+        </section>
       ) : state ? (
         <section
           data-testid={state.role === "player" ? "player-lobby" : undefined}
           className="flex flex-col gap-3"
         >
           {state.role === "player" ? (
-            <div className="flex flex-col gap-3">
-              <button
-                type="button"
-                data-testid="scan-qr-button"
-                onClick={() => setScanning(true)}
-                className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
-              >
-                {t("scanButton")}
-              </button>
-              <form
-                onSubmit={handleCodeSubmit}
-                data-testid="ticket-code-form"
-                className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
-              >
-                <label htmlFor={codeInputId} className="text-sm font-medium">
-                  {t("ticketCodeLabel")}
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    id={codeInputId}
-                    name="ticket-code"
-                    autoComplete="off"
-                    autoCapitalize="characters"
-                    spellCheck={false}
-                    maxLength={6}
-                    value={ticketCode}
-                    onChange={(event) => {
-                      setTicketCode(
-                        event.target.value
-                          .toUpperCase()
-                          .replace(/[^A-Z0-9]/g, "")
-                          .slice(0, 6),
-                      );
-                      setCodeError(null);
-                    }}
-                    placeholder={t("ticketCodePlaceholder")}
-                    className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 font-mono text-lg tracking-widest uppercase dark:border-zinc-700 dark:bg-zinc-900"
-                  />
-                  <button
-                    type="submit"
-                    disabled={codePending || socket.reconnecting}
-                    className="festive-cta min-h-11 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60"
-                  >
-                    {t("ticketCodeButton")}
-                  </button>
-                </div>
-                {codePending ? (
-                  <p
-                    role="status"
-                    className="text-sm text-zinc-500 dark:text-zinc-400"
-                  >
-                    {t("ticketCodeSearching")}
-                  </p>
-                ) : null}
-                {codeError ? (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 dark:text-red-300"
-                  >
-                    {t(codeError)}
-                  </p>
-                ) : null}
-              </form>
-              {codePreview ? (
-                <section
-                  data-testid="ticket-code-preview"
-                  className="ticket-paper flex flex-col gap-3 rounded-xl p-4"
-                >
-                  {codeTicket && !codeTicketOwned ? (
-                    <>
-                      <p className="text-center font-mono text-3xl tracking-widest">
-                        {codeTicket.code}
-                      </p>
-                      <TicketGrid rows={codeTicket.rows} />
-                      <p className="text-sm font-medium">
-                        {t("claimPreviewHeading")}
-                      </p>
-                      <button
-                        type="button"
-                        data-testid="ticket-code-claim"
-                        onClick={handleCodeClaim}
-                        disabled={codeClaiming || socket.reconnecting}
-                        className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60"
-                      >
-                        {t(codeClaiming ? "claiming" : "claimButton")}
-                      </button>
-                    </>
-                  ) : (
-                    <p className="text-sm font-medium">
-                      {codeTicketOwned
-                        ? t("claimSuccess")
-                        : (codePreviewMessage(codePreview, t) ??
-                          t("claimNotFound"))}
-                    </p>
-                  )}
-                  <button
-                    type="button"
-                    onClick={clearTicketCode}
-                    className="self-start text-sm underline"
-                  >
-                    {t("scanClose")}
-                  </button>
-                </section>
-              ) : null}
-            </div>
+            <ClaimPanel
+              ticketCode={ticketCode}
+              onTicketCodeChange={(value) => {
+                setTicketCode(value);
+                setCodeError(null);
+              }}
+              onCodeSubmit={handleCodeSubmit}
+              codePending={codePending}
+              codeError={codeError}
+              reconnecting={socket.reconnecting}
+              codePreview={codePreview}
+              codeTicket={codeTicket}
+              codeTicketOwned={codeTicketOwned}
+              codeClaiming={codeClaiming}
+              onCodeClaim={handleCodeClaim}
+              onClearCode={clearTicketCode}
+              onScan={() => setScanning(true)}
+            />
           ) : null}
           {state.role === "player" && state.tickets.length > 0 ? (
             <PlayerTickets tickets={state.tickets} />
@@ -562,11 +470,6 @@ export function JoinClient() {
               nickname={state.me.nickname}
               send={socket.send}
             />
-          ) : null}
-          {state.role === "spectator" ? (
-            <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              {t("joinedCount", { count: state.public.joinedCount })}
-            </p>
           ) : null}
         </section>
       ) : waiting || resuming ? (
@@ -637,6 +540,137 @@ export function JoinClient() {
 
 function normalizePin(value: string | null): string {
   return (value ?? "").replace(/\D/g, "").slice(0, 6);
+}
+
+function ClaimPanel({
+  ticketCode,
+  onTicketCodeChange,
+  onCodeSubmit,
+  codePending,
+  codeError,
+  reconnecting,
+  codePreview,
+  codeTicket,
+  codeTicketOwned,
+  codeClaiming,
+  onCodeClaim,
+  onClearCode,
+  onScan,
+}: {
+  ticketCode: string;
+  onTicketCodeChange: (value: string) => void;
+  onCodeSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  codePending: boolean;
+  codeError: TranslationKey | null;
+  reconnecting: boolean;
+  codePreview: TicketPreviewMessage | null;
+  codeTicket: TicketOption | null;
+  codeTicketOwned: boolean;
+  codeClaiming: boolean;
+  onCodeClaim: () => void;
+  onClearCode: () => void;
+  onScan: () => void;
+}) {
+  const { t } = useLanguage();
+  const codeInputId = useId();
+
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        data-testid="scan-qr-button"
+        onClick={onScan}
+        className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+      >
+        {t("scanButton")}
+      </button>
+      <form
+        onSubmit={onCodeSubmit}
+        data-testid="ticket-code-form"
+        className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
+      >
+        <label htmlFor={codeInputId} className="text-sm font-medium">
+          {t("ticketCodeLabel")}
+        </label>
+        <div className="flex gap-2">
+          <input
+            id={codeInputId}
+            name="ticket-code"
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            maxLength={6}
+            value={ticketCode}
+            onChange={(event) =>
+              onTicketCodeChange(
+                event.target.value
+                  .toUpperCase()
+                  .replace(/[^A-Z0-9]/g, "")
+                  .slice(0, 6),
+              )
+            }
+            placeholder={t("ticketCodePlaceholder")}
+            className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 font-mono text-lg tracking-widest uppercase dark:border-zinc-700 dark:bg-zinc-900"
+          />
+          <button
+            type="submit"
+            disabled={codePending || reconnecting}
+            className="festive-cta min-h-11 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60"
+          >
+            {t("ticketCodeButton")}
+          </button>
+        </div>
+        {codePending ? (
+          <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">
+            {t("ticketCodeSearching")}
+          </p>
+        ) : null}
+        {codeError ? (
+          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+            {t(codeError)}
+          </p>
+        ) : null}
+      </form>
+      {codePreview ? (
+        <section
+          data-testid="ticket-code-preview"
+          className="ticket-paper flex flex-col gap-3 rounded-xl p-4"
+        >
+          {codeTicket && !codeTicketOwned ? (
+            <>
+              <p className="text-center font-mono text-3xl tracking-widest">
+                {codeTicket.code}
+              </p>
+              <TicketGrid rows={codeTicket.rows} />
+              <p className="text-sm font-medium">{t("claimPreviewHeading")}</p>
+              <button
+                type="button"
+                data-testid="ticket-code-claim"
+                onClick={onCodeClaim}
+                disabled={codeClaiming || reconnecting}
+                className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60"
+              >
+                {t(codeClaiming ? "claiming" : "claimButton")}
+              </button>
+            </>
+          ) : (
+            <p className="text-sm font-medium">
+              {codeTicketOwned
+                ? t("claimSuccess")
+                : (codePreviewMessage(codePreview, t) ?? t("claimNotFound"))}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={onClearCode}
+            className="self-start text-sm underline"
+          >
+            {t("scanClose")}
+          </button>
+        </section>
+      ) : null}
+    </div>
+  );
 }
 
 function NicknameForm({

@@ -23,7 +23,6 @@ import type {
   SessionState,
   SessionStatus,
   Settings,
-  SpectatorState,
   Ticket,
   TicketDesk,
   TicketOption,
@@ -645,19 +644,14 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    const role: Role =
-      session.status === "lobby" || session.status === "claiming"
-        ? "player"
-        : "spectator";
-
     const playerId = randomId();
-    this.createPlayer(playerId, nickname, role, true);
+    this.createPlayer(playerId, nickname, "player", true);
     connection.setState({ playerId });
 
     const token = await signToken(
       {
         sid: this.name,
-        role,
+        role: "player",
         sub: playerId,
         iat: Date.now(),
         pin: session.pin,
@@ -1169,7 +1163,7 @@ export class SessionServer extends Server<Env> {
     }
 
     const ticket = await this.resolveTicket(message);
-    const closed = session.status !== "lobby" && session.status !== "claiming";
+    const closed = !claimingOpen(session.status as SessionStatus);
 
     if (closed || ticket === "invalid" || ticket === "missing") {
       this.send(connection, {
@@ -1241,7 +1235,7 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (session.status !== "lobby" && session.status !== "claiming") {
+    if (!claimingOpen(session.status as SessionStatus)) {
       this.claimRejected(connection, "closed", null, []);
       return;
     }
@@ -2108,27 +2102,19 @@ export class SessionServer extends Server<Env> {
         : ({ role: "cohost", ...state } satisfies CohostState);
     }
 
-    if (player.role === "player") {
-      const game = this.gameState();
-      return {
-        role: "player",
-        sessionId: session.id,
-        pin: session.pin,
-        status,
-        settings,
-        me: toPlayer(player),
-        tickets: this.playerTickets(player.id, game.drawn),
-        drawn: game.drawn,
-        result: ownResult(game.result, player.id),
-        hostOffer: this.timersRow().offered_player_id === player.id,
-      } satisfies PlayerState;
-    }
-
+    const game = this.gameState();
     return {
-      role: "spectator",
+      role: "player",
       sessionId: session.id,
-      public: this.publicState(session, status),
-    } satisfies SpectatorState;
+      pin: session.pin,
+      status,
+      settings,
+      me: toPlayer(player),
+      tickets: this.playerTickets(player.id, game.drawn),
+      drawn: game.drawn,
+      result: ownResult(game.result, player.id),
+      hostOffer: this.timersRow().offered_player_id === player.id,
+    } satisfies PlayerState;
   }
 
   private sessionState(
@@ -2406,6 +2392,15 @@ export class SessionServer extends Server<Env> {
       unclaimed,
     });
   }
+}
+
+function claimingOpen(status: SessionStatus): boolean {
+  return (
+    status === "lobby" ||
+    status === "claiming" ||
+    status === "playing" ||
+    status === "paused"
+  );
 }
 
 function connectionPlayerId(connection: Connection): string | null {
