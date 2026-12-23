@@ -439,7 +439,6 @@ export function HostClient({ credential }: { credential: string }) {
                 session={hostState.session}
                 desk={hostState.desk}
                 send={socket.send}
-                readOnly={hostState.session.status !== "lobby"}
               />
             </section>
           ) : (

@@ -265,6 +265,42 @@ test("plays a different reveal sound on each draw", async ({
   }
 });
 
+test("sorts drawn numbers ascending on the presentation", async ({
+  page,
+  request,
+  browser,
+}) => {
+  await createHost(page, request);
+
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  const presentationContext = await browser.newContext();
+  const presentation = await presentationContext.newPage();
+
+  try {
+    await presentation.goto(href ?? "");
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
+
+    await openHostTab(page, "general");
+    await page.getByRole("button", { name: "Start game" }).click();
+    await drawPhysical(page, "42");
+    await drawPhysical(page, "7");
+    await drawPhysical(page, "15");
+
+    await expect(presentation.getByTestId("drawn-chip")).toHaveText([
+      "7",
+      "15",
+      "42",
+    ]);
+    await expect(
+      presentation.locator('[data-testid="drawn-chip"][data-latest="true"]'),
+    ).toHaveText("15");
+  } finally {
+    await presentationContext.close();
+  }
+});
+
 test("reveals automatically after five seconds when the button is off", async ({
   page,
   request,
