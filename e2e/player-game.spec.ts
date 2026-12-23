@@ -76,7 +76,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
     );
 
     await overviewCell(game, firstRow[1]).click();
-    await expect(game.getByTestId("uncalled-warning")).toHaveText(
+    await expect(ticketCard.getByTestId("uncalled-warning")).toHaveText(
       `Number ${firstRow[1]} has not been called.`,
     );
     await expect(overviewCell(game, firstRow[1])).toHaveAttribute(
@@ -86,7 +86,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
 
     await player.reload();
     await expect(game).toBeVisible();
-    await expect(game.getByTestId("uncalled-warning")).toHaveCount(0);
+    await expect(ticketCard.getByTestId("uncalled-warning")).toHaveCount(0);
     await expect(overviewCell(game, firstRow[0])).toHaveAttribute(
       "aria-pressed",
       "true",
