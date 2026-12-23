@@ -149,6 +149,9 @@ const en = {
   playerPaused: "Game paused",
   playerUncalledWarning: "Number {number} has not been called.",
   kinh: "Kinh",
+  kinhConfirmPrompt: "Call Kinh on this ticket?",
+  kinhConfirm: "Call Kinh",
+  kinhCancel: "Cancel",
   playerSitOut: "Sitting out: {count} more draws before you can claim.",
   playerHostOffer:
     "The host has gone quiet. Take over the host controls to keep the game running.",
@@ -347,6 +350,9 @@ const vi: Record<TranslationKey, string> = {
   playerPaused: "Ván chơi đang tạm dừng",
   playerUncalledWarning: "Số {number} chưa được gọi.",
   kinh: "Kinh",
+  kinhConfirmPrompt: "Hô Kinh tấm vé này?",
+  kinhConfirm: "Hô Kinh",
+  kinhCancel: "Huỷ",
   playerSitOut: "Đang bị phạt: còn {count} lượt rút nữa mới được hô Kinh.",
   playerHostOffer:
     "Chủ phòng đã mất kết nối. Hãy nhận quyền chủ phòng để ván chơi tiếp tục.",

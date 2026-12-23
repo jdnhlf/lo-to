@@ -91,6 +91,8 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     const kinh = player.getByTestId("kinh-button");
     await expect(kinh).toBeEnabled();
     await kinh.click();
+    await expect(player.getByTestId("kinh-confirm")).toBeVisible();
+    await player.getByTestId("kinh-confirm").click();
 
     const result = player.getByTestId("player-result");
     await expect(result).toBeVisible();
@@ -166,6 +168,12 @@ test("a false claim sits the player out until enough draws pass", async ({
     const kinh = player.getByTestId("kinh-button");
     await expect(kinh).toBeEnabled();
     await kinh.click();
+    await expect(player.getByTestId("kinh-confirm")).toBeVisible();
+    await player.getByTestId("kinh-cancel").click();
+    await expect(player.getByTestId("kinh-confirm")).toHaveCount(0);
+    await expect(player.getByTestId("sit-out")).toHaveCount(0);
+    await kinh.click();
+    await player.getByTestId("kinh-confirm").click();
 
     const sitOut = player.getByTestId("sit-out");
     await expect(sitOut).toContainText("3 more draws");
@@ -181,6 +189,7 @@ test("a false claim sits the player out until enough draws pass", async ({
     await expect(kinh).toBeEnabled();
     await expect(sitOut).toHaveCount(0);
     await kinh.click();
+    await player.getByTestId("kinh-confirm").click();
 
     await expect(player.getByTestId("player-result")).toContainText(
       "Your claim won",
