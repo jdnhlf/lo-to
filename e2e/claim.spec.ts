@@ -97,8 +97,8 @@ test("claims a ticket by typing its code in the lobby", async ({
 
     const mine = player.getByTestId("my-tickets");
     await expect(mine).toContainText(code);
-    await expect(preview).toContainText("This ticket is yours");
-    await expect(preview.getByTestId("ticket-code-claim")).toHaveCount(0);
+    await expect(preview).toHaveCount(0);
+    await expect(player.getByLabel("Have a ticket code?")).toHaveValue("");
     await expect(player.getByTestId("lobby")).toHaveCount(0);
   } finally {
     await context.close();
