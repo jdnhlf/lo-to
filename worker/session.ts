@@ -1166,7 +1166,6 @@ export class SessionServer extends Server<Env> {
         ticket: null,
         status: closed ? "closed" : "not-found",
         ownerNickname: null,
-        unclaimed: [],
       });
       return;
     }
@@ -1177,7 +1176,6 @@ export class SessionServer extends Server<Env> {
         ticket: null,
         status: "revoked",
         ownerNickname: null,
-        unclaimed: this.unclaimedTickets(),
       });
       return;
     }
@@ -1188,7 +1186,6 @@ export class SessionServer extends Server<Env> {
         ticket: toTicketOption(ticket),
         status: "owned",
         ownerNickname: player.nickname,
-        unclaimed: [],
       });
       return;
     }
@@ -1200,7 +1197,6 @@ export class SessionServer extends Server<Env> {
         ticket: null,
         status: "claimed",
         ownerNickname: owner?.nickname ?? null,
-        unclaimed: this.unclaimedTickets(),
       });
       return;
     }
@@ -1210,7 +1206,6 @@ export class SessionServer extends Server<Env> {
       ticket: toTicketOption(ticket),
       status: "available",
       ownerNickname: null,
-      unclaimed: [],
     });
   }
 
@@ -1231,33 +1226,28 @@ export class SessionServer extends Server<Env> {
     }
 
     if (!claimingOpen(session.status as SessionStatus)) {
-      this.claimRejected(connection, "closed", null, []);
+      this.claimRejected(connection, "closed", null);
       return;
     }
 
     const ticket = await this.resolveTicket(message);
     if (ticket === "invalid" || ticket === "missing") {
-      this.claimRejected(connection, "not-found", null, []);
+      this.claimRejected(connection, "not-found", null);
       return;
     }
     if (ticket.revoked === 1) {
-      this.claimRejected(connection, "revoked", null, this.unclaimedTickets());
+      this.claimRejected(connection, "revoked", null);
       return;
     }
     if (ticket.owner_id !== null) {
       const owner = this.playerRow(ticket.owner_id);
-      this.claimRejected(
-        connection,
-        "claimed",
-        owner?.nickname ?? null,
-        this.unclaimedTickets(),
-      );
+      this.claimRejected(connection, "claimed", owner?.nickname ?? null);
       return;
     }
 
     const limit = session.max_tickets_per_player;
     if (limit !== null && this.ticketCount(player.id) >= limit) {
-      this.claimRejected(connection, "limit", null, []);
+      this.claimRejected(connection, "limit", null);
       return;
     }
 
@@ -2294,16 +2284,6 @@ export class SessionServer extends Server<Env> {
       .toArray();
   }
 
-  private unclaimedTickets(): TicketOption[] {
-    return this.ctx.storage.sql
-      .exec<TicketRow>(
-        "SELECT * FROM tickets " +
-          "WHERE owner_id IS NULL AND revoked = 0 ORDER BY rowid",
-      )
-      .toArray()
-      .map(toTicketOption);
-  }
-
   private playerTickets(
     playerId: string,
     drawn: readonly number[],
@@ -2378,13 +2358,11 @@ export class SessionServer extends Server<Env> {
     connection: Connection,
     reason: ClaimRejectedMessage["reason"],
     ownerNickname: string | null,
-    unclaimed: TicketOption[],
   ): void {
     this.send(connection, {
       type: "claim-rejected",
       reason,
       ownerNickname,
-      unclaimed,
     });
   }
 }

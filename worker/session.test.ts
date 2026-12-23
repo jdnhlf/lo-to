@@ -1070,7 +1070,6 @@ describe("ticket desk", () => {
       type: "claim-rejected",
       reason: "closed",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 
@@ -1154,7 +1153,7 @@ describe("claiming", () => {
     expect(playerStateOf(tuan.state).tickets).toEqual([]);
   });
 
-  it("names the owner and lists the still-unclaimed tickets on a second claim", async () => {
+  it("names the owner on a second claim without listing other tickets", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 3);
     const ticket = generated.session.tickets[0];
@@ -1172,11 +1171,6 @@ describe("claiming", () => {
         type: "claim-rejected",
         reason: "claimed",
         ownerNickname: "Mai",
-        unclaimed: generated.session.tickets.slice(1).map((entry) => ({
-          id: entry.id,
-          code: entry.code,
-          rows: entry.rows,
-        })),
       },
     );
   });
@@ -1192,7 +1186,6 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "not-found",
       ownerNickname: null,
-      unclaimed: [],
     });
     await expect(
       claimRejected(client, { ticketId: "missing-ticket" }),
@@ -1221,7 +1214,6 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "limit",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 
@@ -1275,7 +1267,6 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "closed",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 });
@@ -1294,7 +1285,6 @@ describe("ticket preview", () => {
       ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
       status: "available",
       ownerNickname: null,
-      unclaimed: [],
     });
 
     await joinPlayer(session, "Tuan");
@@ -1307,7 +1297,7 @@ describe("ticket preview", () => {
     });
   });
 
-  it("names the owner and lists unclaimed tickets for a claimed one", async () => {
+  it("names the owner for a claimed ticket without listing other tickets", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 3);
     const ticket = generated.session.tickets[0];
@@ -1325,11 +1315,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "claimed",
       ownerNickname: "Mai",
-      unclaimed: generated.session.tickets.slice(1).map((entry) => ({
-        id: entry.id,
-        code: entry.code,
-        rows: entry.rows,
-      })),
     });
   });
 
@@ -1348,11 +1333,10 @@ describe("ticket preview", () => {
       ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
       status: "owned",
       ownerNickname: "Mai",
-      unclaimed: [],
     });
   });
 
-  it("reports a revoked ticket and lists the others", async () => {
+  it("reports a revoked ticket without listing other tickets", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 3);
     const ticket = generated.session.tickets[0];
@@ -1368,11 +1352,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "revoked",
       ownerNickname: null,
-      unclaimed: generated.session.tickets.slice(1).map((entry) => ({
-        id: entry.id,
-        code: entry.code,
-        rows: entry.rows,
-      })),
     });
   });
 
@@ -1393,7 +1372,6 @@ describe("ticket preview", () => {
       ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
       status: "available",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 
@@ -1415,7 +1393,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "closed",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 
@@ -1451,7 +1428,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "not-found",
       ownerNickname: null,
-      unclaimed: [],
     });
 
     await expect(
@@ -1461,7 +1437,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "not-found",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 });

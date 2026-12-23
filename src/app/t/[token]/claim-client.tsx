@@ -14,6 +14,11 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { useLanguage } from "@/components/language-provider";
 import { ReconnectNotice } from "@/components/reconnect-notice";
 import { TicketGrid } from "@/components/ticket-grid";
+import {
+  claimFailureHref,
+  claimFailureMessage,
+  type ClaimFailure,
+} from "@/lib/claim-failure";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
 import { errorTranslationKey } from "@/lib/session-errors";
@@ -28,12 +33,7 @@ import {
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredPlayerSession } from "@/lib/use-stored-session";
-import type {
-  ClaimRejectedMessage,
-  PlayerState,
-  TicketOption,
-  TicketPreviewMessage,
-} from "../../../../shared/protocol";
+import type { TicketPreviewMessage } from "../../../../shared/protocol";
 
 export function ClaimClient({ token }: { token: string }) {
   const router = useRouter();
@@ -49,13 +49,13 @@ export function ClaimClient({ token }: { token: string }) {
   const [joining, setJoining] = useState(false);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
   const [submitError, setSubmitError] = useState<TranslationKey | null>(null);
-  const [chosenTicketId, setChosenTicketId] = useState<string | null>(null);
   const [claiming, setClaiming] = useState(false);
 
   const attempts = useRef(0);
   const sentPreview = useRef<string | null>(null);
   const claimedRef = useRef(false);
   const claimedHere = useRef(false);
+  const redirected = useRef(false);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
     if (!storedSession) return null;
@@ -110,7 +110,7 @@ export function ClaimClient({ token }: { token: string }) {
   const state = socket.state;
   const player = state?.role === "player" ? state : null;
   const preview = socket.ticketPreview;
-  const targetId = chosenTicketId ?? link?.ticketId ?? null;
+  const targetId = link?.ticketId ?? null;
   const claimedTicket =
     player && targetId
       ? (player.tickets.find((ticket) => ticket.id === targetId) ?? null)
@@ -119,6 +119,16 @@ export function ClaimClient({ token }: { token: string }) {
     claimedTicket ?? (preview?.status === "owned" ? preview.ticket : null);
   const claimPending =
     claiming && !ownTicket && !socket.claimRejection && !socket.error;
+  const failure = useMemo<ClaimFailure | null>(() => {
+    if (!player) return null;
+    if (socket.claimRejection) {
+      return {
+        reason: socket.claimRejection.reason,
+        ownerNickname: socket.claimRejection.ownerNickname,
+      };
+    }
+    return previewFailure(preview);
+  }, [player, preview, socket.claimRejection]);
 
   useEffect(() => {
     claimedRef.current = ownTicket !== null;
@@ -128,6 +138,12 @@ export function ClaimClient({ token }: { token: string }) {
     if (!ownTicket || !claimedHere.current || !pin) return;
     router.replace(`/j?pin=${pin}`);
   }, [ownTicket, pin, router]);
+
+  useEffect(() => {
+    if (!failure || !pin || redirected.current) return;
+    redirected.current = true;
+    window.location.replace(claimFailureHref(pin, failure));
+  }, [failure, pin]);
 
   useEffect(() => {
     if (socket.reconnecting) queueMicrotask(() => setClaiming(false));
@@ -212,12 +228,6 @@ export function ClaimClient({ token }: { token: string }) {
     }
   }
 
-  function handleClaimOption(option: TicketOption) {
-    claimedHere.current = true;
-    setChosenTicketId(option.id);
-    send({ type: "claim-ticket", ticketId: option.id });
-  }
-
   function handleClaim() {
     if (socket.reconnecting) return;
     claimedHere.current = true;
@@ -245,8 +255,6 @@ export function ClaimClient({ token }: { token: string }) {
   const errorKey = ownTicket ? null : (notice ?? submitError ?? socketError);
   const waiting =
     joining || (connection !== null && state === null && !errorKey);
-  const rejection = socket.claimRejection;
-  const previewNotice = preview ? previewMessage(preview, t) : null;
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -288,11 +296,10 @@ export function ClaimClient({ token }: { token: string }) {
             {t("claimLobbyLink")}
           </Link>
         </section>
-      ) : rejection && player ? (
+      ) : failure ? (
         <ClaimProblem
-          message={rejectionMessage(rejection, player, t)}
-          unclaimed={rejection.unclaimed}
-          onClaim={handleClaimOption}
+          message={claimFailureMessage(failure, t)}
+          backHref={`/j?pin=${link.pin}`}
           t={t}
         />
       ) : player && preview?.status === "available" && preview.ticket ? (
@@ -318,13 +325,6 @@ export function ClaimClient({ token }: { token: string }) {
             {t("claimButton")}
           </button>
         </section>
-      ) : player && preview && previewNotice ? (
-        <ClaimProblem
-          message={previewNotice}
-          unclaimed={preview.unclaimed}
-          onClaim={handleClaimOption}
-          t={t}
-        />
       ) : player ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {t("loading")}
@@ -373,28 +373,21 @@ export function ClaimClient({ token }: { token: string }) {
 
 type Translate = ReturnType<typeof useLanguage>["t"];
 
-function previewMessage(
-  preview: TicketPreviewMessage,
-  t: Translate,
-): string | null {
-  if (preview.status === "claimed") {
-    return t("claimClaimedBy", { nickname: preview.ownerNickname ?? "?" });
-  }
-  if (preview.status === "revoked") return t("claimRevoked");
-  if (preview.status === "closed") return t("claimClosed");
-  if (preview.status === "not-found") return t("claimNotFound");
-  return null;
+function previewFailure(
+  preview: TicketPreviewMessage | null,
+): ClaimFailure | null {
+  if (!preview) return null;
+  if (preview.status === "available" || preview.status === "owned") return null;
+  return { reason: preview.status, ownerNickname: preview.ownerNickname };
 }
 
 function ClaimProblem({
   message,
-  unclaimed,
-  onClaim,
+  backHref,
   t,
 }: {
   message: string;
-  unclaimed: TicketOption[];
-  onClaim: (option: TicketOption) => void;
+  backHref: string;
   t: Translate;
 }) {
   return (
@@ -405,49 +398,12 @@ function ClaimProblem({
       >
         {message}
       </p>
-      {unclaimed.length > 0 ? (
-        <ul className="flex flex-col gap-2">
-          {unclaimed.map((option) => (
-            <li
-              key={option.id}
-              data-testid="unclaimed-option"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span className="font-mono text-lg tracking-widest">
-                  {option.code}
-                </span>
-                <TicketGrid rows={option.rows} />
-              </div>
-              <button
-                type="button"
-                onClick={() => onClaim(option)}
-                className="festive-cta min-h-10 rounded-lg px-4 py-2 text-sm font-medium"
-              >
-                {t("claimButton")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
+      <Link
+        href={backHref}
+        className="festive-cta inline-flex min-h-12 items-center justify-center rounded-lg px-5 py-3 text-base font-medium"
+      >
+        {t("claimLobbyLink")}
+      </Link>
     </section>
   );
-}
-
-function rejectionMessage(
-  rejection: ClaimRejectedMessage,
-  player: PlayerState,
-  t: Translate,
-): string {
-  if (rejection.reason === "claimed") {
-    return t("claimClaimedBy", { nickname: rejection.ownerNickname ?? "?" });
-  }
-  if (rejection.reason === "revoked") return t("claimRevoked");
-  if (rejection.reason === "limit") {
-    return t("claimLimit", {
-      limit: player.settings.maxTicketsPerPlayer ?? 0,
-    });
-  }
-  if (rejection.reason === "closed") return t("claimClosed");
-  return t("claimNotFound");
 }
