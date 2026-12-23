@@ -1051,11 +1051,6 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (!claimingOpen(session.status as SessionStatus)) {
-      this.sendError(connection, "claiming-closed");
-      return;
-    }
-
     const count = message.count;
     if (
       typeof count !== "number" ||

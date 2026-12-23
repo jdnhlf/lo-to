@@ -1253,7 +1253,7 @@ describe("claiming", () => {
     );
   });
 
-  it("closes claiming once the session is finished", async () => {
+  it("keeps generation open but closes claiming once the session is finished", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
 
@@ -1263,6 +1263,9 @@ describe("claiming", () => {
     await runInDurableObject(sessionStub(session), (_instance, state) => {
       state.storage.sql.exec("UPDATE session SET status = 'finished'");
     });
+
+    const extra = await generateTickets(host, 1);
+    expect(extra.desk.generated).toBe(2);
 
     await expect(
       claimRejected(client, {
