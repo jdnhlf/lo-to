@@ -19,6 +19,11 @@ import { QrScanner } from "@/components/qr-scanner";
 import { ReconnectNotice } from "@/components/reconnect-notice";
 import { TicketGrid } from "@/components/ticket-grid";
 import { useLanguage } from "@/components/language-provider";
+import {
+  claimFailureMessage,
+  readClaimFailure,
+  type ClaimFailure,
+} from "@/lib/claim-failure";
 import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
 import { readScanTarget } from "@/lib/scan-target";
@@ -65,6 +70,9 @@ export function JoinClient() {
   const [codePending, setCodePending] = useState(false);
   const [codeClaiming, setCodeClaiming] = useState(false);
   const [codeError, setCodeError] = useState<TranslationKey | null>(null);
+  const [claimFailure, setClaimFailure] = useState<ClaimFailure | null>(() =>
+    readClaimFailure(searchParams),
+  );
   const [lookup, setLookup] = useState<{
     pin: string;
     sessionId: string;
@@ -261,6 +269,7 @@ export function JoinClient() {
 
     codeLookup.current = true;
     setTicketCode(code);
+    setClaimFailure(null);
     setCodeError(null);
     setCodePreview(null);
     setCodeClaiming(false);
@@ -272,6 +281,7 @@ export function JoinClient() {
     const ticket = codePreview?.ticket;
     if (!ticket) return;
 
+    setClaimFailure(null);
     setCodeError(null);
     setCodeClaiming(true);
     socket.send({ type: "claim-ticket", code: ticket.code });
@@ -345,6 +355,11 @@ export function JoinClient() {
     ? errorTranslationKey(socket.error.code)
     : null;
   const errorKey = notice ?? submitError ?? socketError;
+  const alertMessage = errorKey
+    ? t(errorKey)
+    : claimFailure
+      ? claimFailureMessage(claimFailure, t)
+      : null;
   const state = socket.state;
   const waiting = joining && state === null && !errorKey;
   const resuming =
@@ -398,13 +413,13 @@ export function JoinClient() {
 
       <ReconnectNotice reconnecting={socket.reconnecting} />
 
-      {errorKey ? (
+      {alertMessage ? (
         <p
           data-testid="error-message"
           role="alert"
           className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
         >
-          {t(errorKey)}
+          {alertMessage}
         </p>
       ) : null}
 

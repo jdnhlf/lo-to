@@ -181,7 +181,7 @@ test("claims tickets after the game has started", async ({
   }
 });
 
-test("refuses a claimed ticket and offers an unclaimed one", async ({
+test("shows a claimed ticket error in the lobby without listing other tickets", async ({
   page,
   request,
   browser,
@@ -224,16 +224,18 @@ test("refuses a claimed ticket and offers an unclaimed one", async ({
     await other.getByLabel("Nickname").fill("Tuan");
     await other.getByRole("button", { name: "Join", exact: true }).click();
 
+    await expect(other).toHaveURL(`/j?pin=${pin}`);
+    await expect(other.getByTestId("player-lobby")).toBeVisible();
     await expect(
       other.getByText("Already claimed by Mai. Pick another ticket."),
     ).toBeVisible();
+    await expect(other.getByTestId("unclaimed-option")).toHaveCount(0);
 
-    const options = other.getByTestId("unclaimed-option");
-    await expect(options).toHaveCount(1);
-    await expect(options.first()).toContainText(otherCode);
-    await options.first().getByRole("button", { name: "Claim" }).click();
-
-    await expect(other).toHaveURL(`/j?pin=${pin}`);
+    await other.getByLabel("Have a ticket code?").fill(otherCode);
+    await other.getByRole("button", { name: "Find ticket" }).click();
+    const preview = other.getByTestId("ticket-code-preview");
+    await expect(preview).toContainText(otherCode);
+    await preview.getByTestId("ticket-code-claim").click();
     await expect(other.getByTestId("my-tickets")).toContainText(otherCode);
 
     await expect(page.getByTestId("ticket-row")).toHaveCount(0);

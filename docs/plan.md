@@ -61,7 +61,7 @@ Done when generated equals claimed plus unclaimed plus revoked after every actio
 ### 6. Claim and My tickets
 
 - Claim page shows the ticket, then claims it. Not joined yet: nickname, join, claim.
-- One owner per ticket. A second scan names the owner and offers unclaimed tickets.
+- One owner per ticket. A second scan names the owner and shows the error in the player lobby.
 - Per-player limit, unlimited by default. Claiming stays open after the host starts, and late joiners become players.
 
 Done when a second scan is refused, the join-then-claim flow works from a QR URL, and the limit message names the limit.

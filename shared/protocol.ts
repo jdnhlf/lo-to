@@ -344,7 +344,6 @@ export type ClaimRejectedMessage = {
   type: "claim-rejected";
   reason: "claimed" | "revoked" | "limit" | "closed" | "not-found";
   ownerNickname: string | null;
-  unclaimed: TicketOption[];
 };
 
 export type TicketPreviewMessage = {
@@ -353,7 +352,6 @@ export type TicketPreviewMessage = {
   status:
     "available" | "owned" | "claimed" | "revoked" | "closed" | "not-found";
   ownerNickname: string | null;
-  unclaimed: TicketOption[];
 };
 
 export type ErrorMessage = {
