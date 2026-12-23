@@ -85,6 +85,19 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
       "true",
     );
 
+    await overviewCell(game, firstRow[2]).click();
+    await expect(ticketCard.getByTestId("uncalled-warning")).toHaveText(
+      `Numbers ${firstRow[1]}, ${firstRow[2]} have not been called.`,
+    );
+    await overviewCell(game, firstRow[2]).click();
+    await expect(ticketCard.getByTestId("uncalled-warning")).toHaveText(
+      `Number ${firstRow[1]} has not been called.`,
+    );
+    await overviewCell(game, firstRow[2]).click();
+    await expect(ticketCard.getByTestId("uncalled-warning")).toHaveText(
+      `Numbers ${firstRow[1]}, ${firstRow[2]} have not been called.`,
+    );
+
     await player.reload();
     await expect(game).toBeVisible();
     await expect(ticketCard.getByTestId("uncalled-warning")).toHaveCount(0);
@@ -111,6 +124,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
     for (const number of firstRow.slice(1, 4)) {
       await drawPhysical(page, number);
     }
+    await expect(ticketCard.getByTestId("uncalled-warning")).toHaveCount(0);
     await expect(game.getByTestId("current-number")).toHaveCount(0);
     await expect(player.getByTestId("player-ticket")).toContainText(
       "One away on a row",

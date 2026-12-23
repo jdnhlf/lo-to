@@ -16,9 +16,9 @@ type PlayerGameProps = {
 
 export function PlayerGame({ state, send }: PlayerGameProps) {
   const { t } = useLanguage();
-  const [warningNumbers, setWarningNumbers] = useState<Record<string, number>>(
-    {},
-  );
+  const [warningNumbers, setWarningNumbers] = useState<
+    Record<string, number[]>
+  >({});
   const [confirmingTicketId, setConfirmingTicketId] = useState<string | null>(
     null,
   );
@@ -27,10 +27,16 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
     const marked = ticket.marks.includes(number);
     const uncalled = !marked && !state.drawn.includes(number);
     setWarningNumbers((current) => {
-      if (uncalled) return { ...current, [ticket.id]: number };
-      if (!(ticket.id in current)) return current;
+      const existing = current[ticket.id] ?? [];
+      if (uncalled) {
+        if (existing.includes(number)) return current;
+        return { ...current, [ticket.id]: [...existing, number] };
+      }
+      if (!existing.includes(number)) return current;
+      const remaining = existing.filter((entry) => entry !== number);
       const next = { ...current };
-      delete next[ticket.id];
+      if (remaining.length === 0) delete next[ticket.id];
+      else next[ticket.id] = remaining;
       return next;
     });
 
@@ -92,6 +98,9 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
         <ul className="flex flex-col gap-3">
           {state.tickets.map((ticket) => {
             const status = statusLabel(ticket.status, t);
+            const uncalledNumbers = (warningNumbers[ticket.id] ?? []).filter(
+              (number) => !state.drawn.includes(number),
+            );
             return (
               <li
                 key={ticket.id}
@@ -178,15 +187,19 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                   </button>
                 )}
 
-                {warningNumbers[ticket.id] !== undefined ? (
+                {uncalledNumbers.length > 0 ? (
                   <p
                     data-testid="uncalled-warning"
                     role="alert"
                     className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
                   >
-                    {t("playerUncalledWarning", {
-                      number: warningNumbers[ticket.id],
-                    })}
+                    {uncalledNumbers.length === 1
+                      ? t("playerUncalledWarning", {
+                          number: uncalledNumbers[0],
+                        })
+                      : t("playerUncalledWarningMultiple", {
+                          numbers: uncalledNumbers.join(", "),
+                        })}
                   </p>
                 ) : null}
               </li>
