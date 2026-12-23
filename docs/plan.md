@@ -40,8 +40,8 @@ Done when tests prove two simultaneous uses create one session, revoked and used
 
 ### 4. Join, lobby and identity
 
-- Join by PIN or link, unique nickname, resume by token, spectator when joining mid-game.
-- Roles: host, co-host, player, spectator. Host control shows the lobby list; the presentation screen shows a count only.
+- Join by PIN or link, unique nickname, resume by token; late joiners become players with an empty ticket list.
+- Roles: host, co-host, player. Host control shows the lobby list; the player lobby hides other players, and the presentation screen shows them as a word cloud.
 - Co-host appointment by promoting a joined player and by a one-seat invite link.
 - i18n plumbing with English and Vietnamese dictionaries, language stored on the device.
 
@@ -61,8 +61,8 @@ Done when generated equals claimed plus unclaimed plus revoked after every actio
 ### 6. Claim and My tickets
 
 - Claim page shows the ticket, then claims it. Not joined yet: nickname, join, claim.
-- One owner per ticket. A second scan names the owner and offers unclaimed tickets.
-- Per-player limit, unlimited by default. Claiming closes when the host starts.
+- One owner per ticket. A second scan names the owner and shows the error in the player lobby.
+- Per-player limit, unlimited by default. Claiming stays open after the host starts, and late joiners become players.
 
 Done when a second scan is refused, the join-then-claim flow works from a QR URL, and the limit message names the limit.
 
@@ -70,7 +70,7 @@ Done when a second scan is refused, the join-then-claim flow works from a QR URL
 
 ### 7. Start, draw and mark
 
-- Start freezes tickets and owners. Unclaimed tickets sit out.
+- Start closes ticket generation and revocation. Existing owners stay frozen, while unclaimed tickets remain claimable during play.
 - Game draw from the server pool, and physical entry validated for range and duplicates.
 - Current number large, drawn board in draw order, pause and resume.
 - Player overview of all tickets, detail view for marking only, warning when marking an uncalled number.
@@ -99,12 +99,12 @@ Done when auto-draw keeps calling across hibernation, and a rematch leaves no st
 
 ### 10. Presentation screen
 
-- Lobby: PIN, join QR, join link, joined count.
+- Lobby: PIN, join QR, join link to the player screen, joined count and player word cloud.
 - Live: current number, drawn board, anonymous one-away and row-complete counts.
 - Results: anonymous stats only.
-- Read-only connection. No settings, controls, nicknames or ticket codes.
+- Read-only connection. No settings, controls, player ids, host nickname or ticket codes.
 
-Done when the public payload contains no identity and a presentation connection cannot mutate state.
+Done when the public payload contains only the player word cloud names as identity and a presentation connection cannot mutate state.
 
 ### 11. Visual direction and language
 
@@ -157,7 +157,7 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 | Uncalled mark            | Warn but allow                                                                          |
 | Range                    | Top is 20 to 90, default 90                                                             |
 | PIN                      | 6 digits, unique among live sessions, released on close                                 |
-| Language                 | Device choice, English default, Vietnamese supported                                    |
+| Language                 | Device choice, Vietnamese default, English supported                                    |
 | End of game              | Host taps End game; a verified claim before it wins, otherwise a draw                   |
 | Scoreboard               | Host-local archive only, no UI                                                          |
 | Auto-mark, rhymes, voice | v1.1 or later                                                                           |

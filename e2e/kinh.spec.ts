@@ -5,6 +5,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
+import { captureEvidence } from "./evidence";
 import { claimFromLink, createHost, openHostTab } from "./host-session";
 
 async function drawPhysical(host: Page, number: string) {
@@ -53,6 +54,7 @@ async function claimedTicket(
   return {
     context,
     player,
+    pin,
     firstRow: numbers.slice(0, 5),
     secondRow: numbers.slice(5, 10),
   };
@@ -62,7 +64,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
   page,
   request,
   browser,
-}) => {
+}, testInfo) => {
   const { context, player, firstRow } = await claimedTicket(
     page,
     browser,
@@ -78,7 +80,9 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
 
   try {
     await presentation.goto(presentationHref ?? "");
-    await expect(presentation.getByTestId("presentation")).toBeVisible();
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
 
     for (const number of firstRow) {
       await drawPhysical(page, number);
@@ -87,6 +91,8 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     const kinh = player.getByTestId("kinh-button");
     await expect(kinh).toBeEnabled();
     await kinh.click();
+    await expect(player.getByTestId("kinh-confirm")).toBeVisible();
+    await player.getByTestId("kinh-confirm").click();
 
     const result = player.getByTestId("player-result");
     await expect(result).toBeVisible();
@@ -114,6 +120,10 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
       "5",
     );
     await expect(hostResult).toContainText("Draws taken");
+
+    await captureEvidence(player, testInfo, "10-player-win.png");
+    await captureEvidence(page, testInfo, "11-host-win.png");
+    await captureEvidence(presentation, testInfo, "12-presentation-win.png");
 
     await page.getByTestId("reject-claim-button").click();
     await expect(page.getByTestId("reject-claim-confirm")).toBeVisible();
@@ -158,6 +168,12 @@ test("a false claim sits the player out until enough draws pass", async ({
     const kinh = player.getByTestId("kinh-button");
     await expect(kinh).toBeEnabled();
     await kinh.click();
+    await expect(player.getByTestId("kinh-confirm")).toBeVisible();
+    await player.getByTestId("kinh-cancel").click();
+    await expect(player.getByTestId("kinh-confirm")).toHaveCount(0);
+    await expect(player.getByTestId("sit-out")).toHaveCount(0);
+    await kinh.click();
+    await player.getByTestId("kinh-confirm").click();
 
     const sitOut = player.getByTestId("sit-out");
     await expect(sitOut).toContainText("3 more draws");
@@ -173,6 +189,7 @@ test("a false claim sits the player out until enough draws pass", async ({
     await expect(kinh).toBeEnabled();
     await expect(sitOut).toHaveCount(0);
     await kinh.click();
+    await player.getByTestId("kinh-confirm").click();
 
     await expect(player.getByTestId("player-result")).toContainText(
       "Your claim won",
@@ -190,7 +207,9 @@ test("ending the game without a claim finishes it as a draw", async ({
   request,
   browser,
 }) => {
-  const { context, player } = await claimedTicket(page, browser, request);
+  const { context, player, pin } = await claimedTicket(page, browser, request);
+  const lateContext = await browser.newContext();
+  const late = await lateContext.newPage();
 
   try {
     await page.getByRole("button", { name: "End game" }).click();
@@ -207,7 +226,16 @@ test("ending the game without a claim finishes it as a draw", async ({
     const playerResult = player.getByTestId("player-result");
     await expect(playerResult).toBeVisible();
     await expect(playerResult).toContainText("The game has ended.");
+
+    await late.goto(`/j?pin=${pin}`);
+    await late.getByLabel("Nickname").fill("Watcher");
+    await late.getByRole("button", { name: "Join", exact: true }).click();
+    const lateResult = late.getByTestId("player-result");
+    await expect(lateResult).toBeVisible();
+    await expect(lateResult).toContainText("The game has ended.");
+    await expect(late.getByTestId("player-ticket")).toHaveCount(0);
   } finally {
+    await lateContext.close();
     await context.close();
   }
 });

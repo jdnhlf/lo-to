@@ -1,6 +1,6 @@
 import type { GameStats, TicketStatus } from "./game/rules";
 
-export type Role = "host" | "cohost" | "player" | "spectator";
+export type Role = "host" | "cohost" | "player";
 
 export type SessionStatus =
   "lobby" | "claiming" | "playing" | "paused" | "checking" | "finished";
@@ -27,14 +27,6 @@ export type Player = {
   ticketCount: number;
   claimLockedUntilDrawCount: number | null;
   joinedAt: number;
-};
-
-export type LobbyPlayer = {
-  id: string;
-  nickname: string;
-  role: Role;
-  connected: boolean;
-  ticketCount: number;
 };
 
 export type Ticket = {
@@ -118,6 +110,7 @@ export type PublicState = {
   sessionName: string;
   status: SessionStatus;
   joinedCount: number;
+  playerNames: string[];
   drawn: number[];
   currentNumber: number | null;
   revealed: boolean;
@@ -150,20 +143,13 @@ export type PlayerState = {
   status: SessionStatus;
   settings: Settings;
   me: Player;
-  lobby: LobbyPlayer[];
   tickets: PlayerTicket[];
   drawn: number[];
   result: OwnResult | null;
   hostOffer: boolean;
 };
 
-export type SpectatorState = {
-  role: "spectator";
-  sessionId: string;
-  public: PublicState;
-};
-
-export type RoleState = HostState | CohostState | PlayerState | SpectatorState;
+export type RoleState = HostState | CohostState | PlayerState;
 
 export type JoinMessage = {
   type: "join";
@@ -358,7 +344,6 @@ export type ClaimRejectedMessage = {
   type: "claim-rejected";
   reason: "claimed" | "revoked" | "limit" | "closed" | "not-found";
   ownerNickname: string | null;
-  unclaimed: TicketOption[];
 };
 
 export type TicketPreviewMessage = {
@@ -367,7 +352,6 @@ export type TicketPreviewMessage = {
   status:
     "available" | "owned" | "claimed" | "revoked" | "closed" | "not-found";
   ownerNickname: string | null;
-  unclaimed: TicketOption[];
 };
 
 export type ErrorMessage = {

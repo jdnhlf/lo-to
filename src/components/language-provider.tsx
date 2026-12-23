@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  DEFAULT_LANGUAGE,
   isLanguage,
   translate,
   type Language,
@@ -20,7 +21,7 @@ import {
 const LANGUAGE_STORAGE_KEY = "loto:language";
 const listeners = new Set<() => void>();
 
-let languageMemory: Language = "en";
+let languageMemory: Language = DEFAULT_LANGUAGE;
 
 type LanguageContextValue = {
   language: Language;
@@ -97,5 +98,5 @@ function getLanguageSnapshot(): Language {
 }
 
 function getLanguageServerSnapshot(): Language {
-  return "en";
+  return DEFAULT_LANGUAGE;
 }

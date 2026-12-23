@@ -39,6 +39,12 @@ test("reconnects the player and host after the network drops", async ({
     await expect(player.getByTestId("reconnecting")).toBeVisible();
     await expect(game.getByTestId("player-ticket")).toHaveCount(1);
 
+    await openHostTab(page, "participants");
+    await expect(
+      page.getByTestId("player-row").filter({ hasText: "Mai" }),
+    ).toContainText("Away");
+    await openHostTab(page, "play");
+
     await context.setOffline(false);
     await expect(player.getByTestId("reconnecting")).toHaveCount(0);
     await expect(game.getByTestId("player-ticket")).toHaveCount(1);

@@ -2,6 +2,8 @@ export const LANGUAGES = ["en", "vi"] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 
+export const DEFAULT_LANGUAGE: Language = "vi";
+
 const en = {
   homeTagline: "Vietnamese fairground bingo, played live with friends",
   homeIntro: "Join with a PIN, or bring your own group with an owner link.",
@@ -31,11 +33,9 @@ const en = {
   scanFailed: "The camera could not start.",
   scanClose: "Close",
   lobbyTitle: "In the session",
-  youMarker: "You",
   roleHost: "Host",
   roleCohost: "Co-host",
   rolePlayer: "Player",
-  roleSpectator: "Spectator",
   connected: "Connected",
   disconnected: "Away",
   ticketsOne: "{count} ticket",
@@ -62,6 +62,7 @@ const en = {
   hostPresentationLink: "Presentation screen",
   presentJoinTitle: "Scan to join",
   presentQrAlt: "QR code to join the game",
+  presentPlayersLabel: "Players",
   hostMakeCohost: "Make co-host",
   hostRemove: "Remove",
   hostCredentialUsed: "This host link has already been used.",
@@ -149,6 +150,9 @@ const en = {
   playerUncalledWarning: "Number {number} has not been called.",
   playerUncalledWarningMultiple: "Numbers {numbers} have not been called.",
   kinh: "Kinh",
+  kinhConfirmPrompt: "Call Kinh on this ticket?",
+  kinhConfirm: "Call Kinh",
+  kinhCancel: "Cancel",
   playerSitOut: "Sitting out: {count} more draws before you can claim.",
   playerHostOffer:
     "The host has gone quiet. Take over the host controls to keep the game running.",
@@ -231,11 +235,9 @@ const vi: Record<TranslationKey, string> = {
   scanFailed: "Không mở được camera.",
   scanClose: "Đóng",
   lobbyTitle: "Trong phòng",
-  youMarker: "Bạn",
   roleHost: "Chủ phòng",
   roleCohost: "Phó phòng",
   rolePlayer: "Người chơi",
-  roleSpectator: "Khán giả",
   connected: "Trực tuyến",
   disconnected: "Vắng mặt",
   ticketsOne: "{count} vé",
@@ -262,6 +264,7 @@ const vi: Record<TranslationKey, string> = {
   hostPresentationLink: "Màn hình trình chiếu",
   presentJoinTitle: "Quét mã để vào chơi",
   presentQrAlt: "Mã QR để vào phòng",
+  presentPlayersLabel: "Người chơi",
   hostMakeCohost: "Đặt làm phó phòng",
   hostRemove: "Mời ra khỏi phòng",
   hostCredentialUsed: "Liên kết chủ phòng này đã được dùng.",
@@ -349,6 +352,9 @@ const vi: Record<TranslationKey, string> = {
   playerUncalledWarning: "Số {number} chưa được gọi.",
   playerUncalledWarningMultiple: "Các số {numbers} chưa được gọi.",
   kinh: "Kinh",
+  kinhConfirmPrompt: "Hô Kinh tấm vé này?",
+  kinhConfirm: "Hô Kinh",
+  kinhCancel: "Huỷ",
   playerSitOut: "Đang bị phạt: còn {count} lượt rút nữa mới được hô Kinh.",
   playerHostOffer:
     "Chủ phòng đã mất kết nối. Hãy nhận quyền chủ phòng để ván chơi tiếp tục.",

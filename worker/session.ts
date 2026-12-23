@@ -11,7 +11,6 @@ import type {
   Game,
   GameResult,
   HostState,
-  LobbyPlayer,
   OwnResult,
   Player,
   PlayerState,
@@ -24,7 +23,6 @@ import type {
   SessionState,
   SessionStatus,
   Settings,
-  SpectatorState,
   Ticket,
   TicketDesk,
   TicketOption,
@@ -646,19 +644,14 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    const role: Role =
-      session.status === "lobby" || session.status === "claiming"
-        ? "player"
-        : "spectator";
-
     const playerId = randomId();
-    this.createPlayer(playerId, nickname, role, true);
+    this.createPlayer(playerId, nickname, "player", true);
     connection.setState({ playerId });
 
     const token = await signToken(
       {
         sid: this.name,
-        role,
+        role: "player",
         sub: playerId,
         iat: Date.now(),
         pin: session.pin,
@@ -1058,11 +1051,6 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (session.status !== "lobby" && session.status !== "claiming") {
-      this.sendError(connection, "claiming-closed");
-      return;
-    }
-
     const count = message.count;
     if (
       typeof count !== "number" ||
@@ -1170,7 +1158,7 @@ export class SessionServer extends Server<Env> {
     }
 
     const ticket = await this.resolveTicket(message);
-    const closed = session.status !== "lobby" && session.status !== "claiming";
+    const closed = !claimingOpen(session.status as SessionStatus);
 
     if (closed || ticket === "invalid" || ticket === "missing") {
       this.send(connection, {
@@ -1178,7 +1166,6 @@ export class SessionServer extends Server<Env> {
         ticket: null,
         status: closed ? "closed" : "not-found",
         ownerNickname: null,
-        unclaimed: [],
       });
       return;
     }
@@ -1189,7 +1176,6 @@ export class SessionServer extends Server<Env> {
         ticket: null,
         status: "revoked",
         ownerNickname: null,
-        unclaimed: this.unclaimedTickets(),
       });
       return;
     }
@@ -1200,7 +1186,6 @@ export class SessionServer extends Server<Env> {
         ticket: toTicketOption(ticket),
         status: "owned",
         ownerNickname: player.nickname,
-        unclaimed: [],
       });
       return;
     }
@@ -1212,7 +1197,6 @@ export class SessionServer extends Server<Env> {
         ticket: null,
         status: "claimed",
         ownerNickname: owner?.nickname ?? null,
-        unclaimed: this.unclaimedTickets(),
       });
       return;
     }
@@ -1222,7 +1206,6 @@ export class SessionServer extends Server<Env> {
       ticket: toTicketOption(ticket),
       status: "available",
       ownerNickname: null,
-      unclaimed: [],
     });
   }
 
@@ -1242,34 +1225,29 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (session.status !== "lobby" && session.status !== "claiming") {
-      this.claimRejected(connection, "closed", null, []);
+    if (!claimingOpen(session.status as SessionStatus)) {
+      this.claimRejected(connection, "closed", null);
       return;
     }
 
     const ticket = await this.resolveTicket(message);
     if (ticket === "invalid" || ticket === "missing") {
-      this.claimRejected(connection, "not-found", null, []);
+      this.claimRejected(connection, "not-found", null);
       return;
     }
     if (ticket.revoked === 1) {
-      this.claimRejected(connection, "revoked", null, this.unclaimedTickets());
+      this.claimRejected(connection, "revoked", null);
       return;
     }
     if (ticket.owner_id !== null) {
       const owner = this.playerRow(ticket.owner_id);
-      this.claimRejected(
-        connection,
-        "claimed",
-        owner?.nickname ?? null,
-        this.unclaimedTickets(),
-      );
+      this.claimRejected(connection, "claimed", owner?.nickname ?? null);
       return;
     }
 
     const limit = session.max_tickets_per_player;
     if (limit !== null && this.ticketCount(player.id) >= limit) {
-      this.claimRejected(connection, "limit", null, []);
+      this.claimRejected(connection, "limit", null);
       return;
     }
 
@@ -1660,7 +1638,7 @@ export class SessionServer extends Server<Env> {
         session.id,
       );
       this.ctx.storage.sql.exec(
-        "UPDATE game SET finished_at = ? WHERE id = 1",
+        "UPDATE game SET finished_at = ?, revealed = 1, reveal_at = NULL WHERE id = 1",
         finishedAt,
       );
       this.ctx.storage.sql.exec(
@@ -1727,7 +1705,7 @@ export class SessionServer extends Server<Env> {
         session.id,
       );
       this.ctx.storage.sql.exec(
-        "UPDATE game SET finished_at = ? WHERE id = 1",
+        "UPDATE game SET finished_at = ?, revealed = 1, reveal_at = NULL WHERE id = 1",
         finishedAt,
       );
       this.ctx.storage.sql.exec(
@@ -2109,28 +2087,19 @@ export class SessionServer extends Server<Env> {
         : ({ role: "cohost", ...state } satisfies CohostState);
     }
 
-    if (player.role === "player") {
-      const game = this.gameState();
-      return {
-        role: "player",
-        sessionId: session.id,
-        pin: session.pin,
-        status,
-        settings,
-        me: toPlayer(player),
-        lobby: this.lobby(),
-        tickets: this.playerTickets(player.id, game.drawn),
-        drawn: game.drawn,
-        result: ownResult(game.result, player.id),
-        hostOffer: this.timersRow().offered_player_id === player.id,
-      } satisfies PlayerState;
-    }
-
+    const game = this.gameState();
     return {
-      role: "spectator",
+      role: "player",
       sessionId: session.id,
-      public: this.publicState(session, status),
-    } satisfies SpectatorState;
+      pin: session.pin,
+      status,
+      settings,
+      me: toPlayer(player),
+      tickets: this.playerTickets(player.id, game.drawn),
+      drawn: game.drawn,
+      result: ownResult(game.result, player.id),
+      hostOffer: this.timersRow().offered_player_id === player.id,
+    } satisfies PlayerState;
   }
 
   private sessionState(
@@ -2152,16 +2121,20 @@ export class SessionServer extends Server<Env> {
   private publicState(session: SessionRow, status: SessionStatus): PublicState {
     const game = this.gameState();
     const result = game.result;
+    const playerNames = this.playerRows()
+      .filter(
+        (row) =>
+          row.role === "player" ||
+          (row.role === "cohost" && session.cohosts_can_play === 1),
+      )
+      .map((row) => row.nickname);
 
     return {
       pin: session.pin,
       sessionName: session.session_name,
       status,
-      joinedCount: this.playerRows().filter(
-        (row) =>
-          row.role === "player" ||
-          (row.role === "cohost" && session.cohosts_can_play === 1),
-      ).length,
+      joinedCount: playerNames.length,
+      playerNames,
       drawn: game.drawn,
       currentNumber: game.currentNumber,
       revealed: game.revealed,
@@ -2182,16 +2155,6 @@ export class SessionServer extends Server<Env> {
       type: "public-state",
       state: this.publicState(session, session.status as SessionStatus),
     });
-  }
-
-  private lobby(): LobbyPlayer[] {
-    return this.playerRows().map((row) => ({
-      id: row.id,
-      nickname: row.nickname,
-      role: row.role as Role,
-      connected: row.connected === 1,
-      ticketCount: row.ticket_count,
-    }));
   }
 
   private createSession(payload: TokenPayload): void {
@@ -2321,16 +2284,6 @@ export class SessionServer extends Server<Env> {
       .toArray();
   }
 
-  private unclaimedTickets(): TicketOption[] {
-    return this.ctx.storage.sql
-      .exec<TicketRow>(
-        "SELECT * FROM tickets " +
-          "WHERE owner_id IS NULL AND revoked = 0 ORDER BY rowid",
-      )
-      .toArray()
-      .map(toTicketOption);
-  }
-
   private playerTickets(
     playerId: string,
     drawn: readonly number[],
@@ -2405,15 +2358,22 @@ export class SessionServer extends Server<Env> {
     connection: Connection,
     reason: ClaimRejectedMessage["reason"],
     ownerNickname: string | null,
-    unclaimed: TicketOption[],
   ): void {
     this.send(connection, {
       type: "claim-rejected",
       reason,
       ownerNickname,
-      unclaimed,
     });
   }
+}
+
+function claimingOpen(status: SessionStatus): boolean {
+  return (
+    status === "lobby" ||
+    status === "claiming" ||
+    status === "playing" ||
+    status === "paused"
+  );
 }
 
 function connectionPlayerId(connection: Connection): string | null {

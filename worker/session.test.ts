@@ -424,10 +424,6 @@ describe("joining", () => {
       }),
     );
     expect(state.pin).toBe(session.pin);
-    expect(state.lobby.map((player) => player.nickname)).toEqual([
-      "Host",
-      "Mai",
-    ]);
     expect(state.tickets).toEqual([]);
 
     const hostState = hostStateOf((await host.next("state")).state);
@@ -522,8 +518,8 @@ describe("resuming", () => {
 });
 
 describe("mid-game joins", () => {
-  it("makes a late joiner a spectator with no identity in public state", async () => {
-    const { session } = await startSession();
+  it("adds a late joiner as a player", async () => {
+    const { session, host } = await startSession();
 
     await runInDurableObject(
       env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
@@ -534,19 +530,22 @@ describe("mid-game joins", () => {
 
     const client = await connect(session.sessionId, { pin: session.pin });
     client.send({ type: "join", pin: session.pin, nickname: "Late" });
-    const state = (await client.next("joined")).state;
+    const state = playerStateOf((await client.next("joined")).state);
 
-    expect(state.role).toBe("spectator");
-    if (state.role !== "spectator") return;
-    expect(state.public.joinedCount).toBe(0);
-    expect(state.public.status).toBe("playing");
-    expect(JSON.stringify(state)).not.toContain("Host");
-    expect(JSON.stringify(state)).not.toContain("Late");
+    expect(state.me.nickname).toBe("Late");
+    expect(state.me.role).toBe("player");
+    expect(state.status).toBe("playing");
+
+    const hostState = hostStateOf((await host.next("state")).state);
+    expect(hostState.session.players.map((player) => player.nickname)).toEqual([
+      "Host",
+      "Late",
+    ]);
   });
 });
 
 describe("presentation screen", () => {
-  it("sends the public state on connect without identity fields", async () => {
+  it("sends the public state on connect", async () => {
     const { session } = await startSession("Chu Nha");
     const presenter = await connectPresentation(session);
     const state = (await presenter.next("public-state")).state;
@@ -556,6 +555,7 @@ describe("presentation screen", () => {
       sessionName: "",
       status: "lobby",
       joinedCount: 0,
+      playerNames: [],
       drawn: [],
       currentNumber: null,
       revealed: true,
@@ -575,6 +575,7 @@ describe("presentation screen", () => {
         "joinedCount",
         "manualReveal",
         "pin",
+        "playerNames",
         "result",
         "revealed",
         "sessionName",
@@ -611,6 +612,7 @@ describe("presentation screen", () => {
     await host.next("state");
     const joined = (await presenter.next("public-state")).state;
     expect(joined.joinedCount).toBe(1);
+    expect(joined.playerNames).toEqual(["Mai"]);
 
     await startGame(host);
     await presenter.next("public-state");
@@ -623,33 +625,43 @@ describe("presentation screen", () => {
     expect(state.currentNumber).toBe(state.drawn[0]);
   });
 
-  it("counts players but not hosts, co-hosts or spectators", async () => {
+  it("lists players but not hosts or co-hosts", async () => {
     const { session, host } = await startSession();
     const presenter = await connectPresentation(session);
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(0);
+    const initial = (await presenter.next("public-state")).state;
+    expect(initial.joinedCount).toBe(0);
+    expect(initial.playerNames).toEqual([]);
 
     const { client: mai, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const joinedState = (await presenter.next("public-state")).state;
+    expect(joinedState.joinedCount).toBe(1);
+    expect(joinedState.playerNames).toEqual(["Mai"]);
 
     host.send({ type: "appoint-cohost", playerId: maiId });
     await host.next("state");
     await mai.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(0);
+    const cohostState = (await presenter.next("public-state")).state;
+    expect(cohostState.joinedCount).toBe(0);
+    expect(cohostState.playerNames).toEqual([]);
 
     await updateSettings(host, { cohostsCanPlay: true });
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const playingCohost = (await presenter.next("public-state")).state;
+    expect(playingCohost.joinedCount).toBe(1);
+    expect(playingCohost.playerNames).toEqual(["Mai"]);
   });
 
-  it("does not add a late spectator to the count", async () => {
+  it("adds a late joiner to the count", async () => {
     const { session, host } = await startSession();
     const presenter = await connectPresentation(session);
     await presenter.next("public-state");
 
     await joinPlayer(session, "Mai");
     await host.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const before = (await presenter.next("public-state")).state;
+    expect(before.joinedCount).toBe(1);
+    expect(before.playerNames).toEqual(["Mai"]);
 
     await runInDurableObject(sessionStub(session), (_instance, state) => {
       state.storage.sql.exec("UPDATE session SET status = 'playing'");
@@ -658,9 +670,11 @@ describe("presentation screen", () => {
     const late = await connect(session.sessionId, { pin: session.pin });
     late.send({ type: "join", pin: session.pin, nickname: "Late" });
     const lateState = (await late.next("joined")).state;
-    expect(lateState.role).toBe("spectator");
+    expect(lateState.role).toBe("player");
     await host.next("state");
-    expect((await presenter.next("public-state")).state.joinedCount).toBe(1);
+    const after = (await presenter.next("public-state")).state;
+    expect(after.joinedCount).toBe(2);
+    expect(after.playerNames).toEqual(["Mai", "Late"]);
   });
 
   it("ignores any client message from a presentation connection", async () => {
@@ -703,7 +717,7 @@ describe("presentation screen", () => {
     });
   });
 
-  it("publishes a win result without nicknames, player ids or ticket codes", async () => {
+  it("publishes a win result without player ids, host or ticket codes", async () => {
     const { session, host, mai, maiJoined, tuanJoined, maiTicket, tuanTicket } =
       await twoPlayerGame();
     const presenter = await connectPresentation(session);
@@ -730,11 +744,10 @@ describe("presentation screen", () => {
       stats: hostState.session.game.result?.stats,
     });
 
+    expect(state.playerNames).toEqual(["Mai", "Tuan"]);
     const payload = JSON.stringify(state);
     for (const secret of [
       "Host",
-      "Mai",
-      "Tuan",
       playerStateOf(maiJoined.state).me.id,
       playerStateOf(tuanJoined.state).me.id,
       maiTicket.code,
@@ -958,9 +971,6 @@ describe("ticket desk", () => {
 
     const claimed = await claimTicket(mai, { ticketId: ticket.id });
     expect(claimed.me.ticketCount).toBe(1);
-    expect(claimed.lobby.find((entry) => entry.id === maiId)?.ticketCount).toBe(
-      1,
-    );
 
     const hostState = hostStateOf((await host.next("state")).state);
     expect(hostState.desk).toEqual({
@@ -1036,7 +1046,7 @@ describe("ticket desk", () => {
     });
   });
 
-  it("refuses a claim from a spectator", async () => {
+  it("closes claiming for a late joiner after the game finishes", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
     const ticket = generated.session.tickets[0];
@@ -1044,18 +1054,22 @@ describe("ticket desk", () => {
     await runInDurableObject(
       env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
       (_instance, state) => {
-        state.storage.sql.exec("UPDATE session SET status = 'playing'");
+        state.storage.sql.exec("UPDATE session SET status = 'finished'");
       },
     );
 
     const client = await connect(session.sessionId, { pin: session.pin });
     client.send({ type: "join", pin: session.pin, nickname: "Late" });
-    const state = (await client.next("joined")).state;
-    expect(state.role).toBe("spectator");
+    const state = playerStateOf((await client.next("joined")).state);
+    expect(state.me.role).toBe("player");
+    expect(state.tickets).toEqual([]);
 
-    client.send({ type: "claim-ticket", ticketId: ticket.id });
-    await expect(client.next("error")).resolves.toMatchObject({
-      code: "not-allowed",
+    await expect(
+      claimRejected(client, { ticketId: ticket.id }),
+    ).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "closed",
+      ownerNickname: null,
     });
   });
 
@@ -1139,7 +1153,7 @@ describe("claiming", () => {
     expect(playerStateOf(tuan.state).tickets).toEqual([]);
   });
 
-  it("names the owner and lists the still-unclaimed tickets on a second claim", async () => {
+  it("names the owner on a second claim without listing other tickets", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 3);
     const ticket = generated.session.tickets[0];
@@ -1157,11 +1171,6 @@ describe("claiming", () => {
         type: "claim-rejected",
         reason: "claimed",
         ownerNickname: "Mai",
-        unclaimed: generated.session.tickets.slice(1).map((entry) => ({
-          id: entry.id,
-          code: entry.code,
-          rows: entry.rows,
-        })),
       },
     );
   });
@@ -1177,7 +1186,6 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "not-found",
       ownerNickname: null,
-      unclaimed: [],
     });
     await expect(
       claimRejected(client, { ticketId: "missing-ticket" }),
@@ -1206,23 +1214,50 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "limit",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 
-  it("closes claiming once the session is playing", async () => {
+  it("allows claiming while the game is playing and paused", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec("UPDATE session SET status = 'playing'");
+    });
+    const playing = await claimTicket(client, {
+      ticketId: generated.session.tickets[0].id,
+    });
+    expect(playing.tickets.map((ticket) => ticket.id)).toEqual([
+      generated.session.tickets[0].id,
+    ]);
+
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec("UPDATE session SET status = 'paused'");
+    });
+    const paused = await claimTicket(client, {
+      ticketId: generated.session.tickets[1].id,
+    });
+    expect(paused.tickets.map((ticket) => ticket.id)).toEqual(
+      generated.session.tickets.map((ticket) => ticket.id),
+    );
+  });
+
+  it("keeps generation open but closes claiming once the session is finished", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
 
     const { client } = await joinPlayer(session, "Mai");
     await host.next("state");
 
-    await runInDurableObject(
-      env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
-      (_instance, state) => {
-        state.storage.sql.exec("UPDATE session SET status = 'playing'");
-      },
-    );
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec("UPDATE session SET status = 'finished'");
+    });
+
+    const extra = await generateTickets(host, 1);
+    expect(extra.desk.generated).toBe(2);
 
     await expect(
       claimRejected(client, {
@@ -1232,7 +1267,6 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "closed",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 });
@@ -1251,7 +1285,6 @@ describe("ticket preview", () => {
       ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
       status: "available",
       ownerNickname: null,
-      unclaimed: [],
     });
 
     await joinPlayer(session, "Tuan");
@@ -1264,7 +1297,7 @@ describe("ticket preview", () => {
     });
   });
 
-  it("names the owner and lists unclaimed tickets for a claimed one", async () => {
+  it("names the owner for a claimed ticket without listing other tickets", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 3);
     const ticket = generated.session.tickets[0];
@@ -1282,11 +1315,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "claimed",
       ownerNickname: "Mai",
-      unclaimed: generated.session.tickets.slice(1).map((entry) => ({
-        id: entry.id,
-        code: entry.code,
-        rows: entry.rows,
-      })),
     });
   });
 
@@ -1305,11 +1333,10 @@ describe("ticket preview", () => {
       ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
       status: "owned",
       ownerNickname: "Mai",
-      unclaimed: [],
     });
   });
 
-  it("reports a revoked ticket and lists the others", async () => {
+  it("reports a revoked ticket without listing other tickets", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 3);
     const ticket = generated.session.tickets[0];
@@ -1325,15 +1352,30 @@ describe("ticket preview", () => {
       ticket: null,
       status: "revoked",
       ownerNickname: null,
-      unclaimed: generated.session.tickets.slice(1).map((entry) => ({
-        id: entry.id,
-        code: entry.code,
-        rows: entry.rows,
-      })),
     });
   });
 
-  it("reports a closed game", async () => {
+  it("previews an available ticket while the game is playing", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const ticket = generated.session.tickets[0];
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec("UPDATE session SET status = 'playing'");
+    });
+
+    await expect(previewTicket(client, ticket.token)).resolves.toEqual({
+      type: "ticket-preview",
+      ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
+      status: "available",
+      ownerNickname: null,
+    });
+  });
+
+  it("reports a closed game once the session is finished", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
 
@@ -1341,7 +1383,7 @@ describe("ticket preview", () => {
     await host.next("state");
 
     await runInDurableObject(sessionStub(session), (_instance, state) => {
-      state.storage.sql.exec("UPDATE session SET status = 'playing'");
+      state.storage.sql.exec("UPDATE session SET status = 'finished'");
     });
 
     await expect(
@@ -1351,7 +1393,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "closed",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 
@@ -1387,7 +1428,6 @@ describe("ticket preview", () => {
       ticket: null,
       status: "not-found",
       ownerNickname: null,
-      unclaimed: [],
     });
 
     await expect(
@@ -1397,13 +1437,12 @@ describe("ticket preview", () => {
       ticket: null,
       status: "not-found",
       ownerNickname: null,
-      unclaimed: [],
     });
   });
 });
 
 describe("game loop", () => {
-  it("starts from the lobby, host only, and closes claiming and generation", async () => {
+  it("starts from the lobby, host only, and keeps generating and claiming open while the game runs", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 2);
 
@@ -1422,19 +1461,30 @@ describe("game loop", () => {
     const playing = playerStateOf((await mai.next("state")).state);
     expect(playing.status).toBe("playing");
 
-    await expect(
-      claimRejected(mai, { ticketId: generated.session.tickets[1].id }),
-    ).resolves.toEqual({
-      type: "claim-rejected",
-      reason: "closed",
-      ownerNickname: null,
-      unclaimed: [],
+    const claimed = await claimTicket(mai, {
+      ticketId: generated.session.tickets[1].id,
     });
+    expect(claimed.tickets.map((ticket) => ticket.id)).toEqual(
+      generated.session.tickets.map((ticket) => ticket.id),
+    );
+    await host.next("state");
 
-    host.send({ type: "generate-tickets", count: 1 });
-    await expect(host.next("error")).resolves.toMatchObject({
-      code: "claiming-closed",
-    });
+    const playingBatch = await generateTickets(host, 1);
+    expect(playingBatch.desk.generated).toBe(3);
+    expect(playingBatch.session.tickets).toHaveLength(3);
+    await mai.next("state");
+
+    const paused = host.next("state");
+    host.send({ type: "pause" });
+    expect(hostStateOf((await paused).state).session.status).toBe("paused");
+    expect(playerStateOf((await mai.next("state")).state).status).toBe(
+      "paused",
+    );
+
+    const pausedBatch = await generateTickets(host, 1);
+    expect(pausedBatch.desk.generated).toBe(4);
+    expect(pausedBatch.session.tickets).toHaveLength(4);
+    await mai.next("state");
 
     host.send({
       type: "revoke-ticket",
@@ -1695,7 +1745,7 @@ describe("game loop", () => {
     expect(playerStateOf((await unmarked).state).tickets[0].marks).toEqual([]);
   });
 
-  it("refuses marks on a foreign ticket, a missing number, a spectator and a non-integer", async () => {
+  it("refuses marks on a foreign ticket, a missing number, a non-player and a non-integer", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 2);
     const [maiTicket, tuanTicket] = generated.session.tickets;
@@ -1736,17 +1786,12 @@ describe("game loop", () => {
       code: "invalid-message",
     });
 
-    const late = await connect(session.sessionId, { pin: session.pin });
-    late.send({ type: "join", pin: session.pin, nickname: "Late" });
-    const lateState = (await late.next("joined")).state;
-    expect(lateState.role).toBe("spectator");
-
-    late.send({
+    host.send({
       type: "mark",
       ticketId: maiTicket.id,
       number: maiTicket.rows[0][0],
     });
-    await expect(late.next("error")).resolves.toMatchObject({
+    await expect(host.next("error")).resolves.toMatchObject({
       code: "not-allowed",
     });
   });
@@ -1846,6 +1891,7 @@ describe("Kinh and results", () => {
     const hostState = hostStateOf((await hostResult).state);
     expect(hostState.session.status).toBe("finished");
     expect(hostState.session.game.finishedAt).toEqual(expect.any(Number));
+    expect(hostState.session.game.revealed).toBe(true);
     expect(hostState.session.game.result).toEqual({
       outcome: "win",
       winnerPlayerId: maiId,
@@ -1867,22 +1913,25 @@ describe("Kinh and results", () => {
     const tuanState = playerStateOf((await tuanResult).state);
     expect(tuanState.result).toEqual({ won: false, winningRow: null });
 
-    const spectator = await connect(session.sessionId, { pin: session.pin });
-    spectator.send({ type: "join", pin: session.pin, nickname: "Watcher" });
-    const seen = (await spectator.next("joined")).state;
-    if (seen.role !== "spectator") {
-      throw new Error(`Expected spectator, got ${seen.role}`);
-    }
-    expect(seen.public.result).toEqual({
+    const presenter = await connectPresentation(session);
+    const publicResult = (await presenter.next("public-state")).state.result;
+    expect(publicResult).toEqual({
       outcome: "win",
       winningRow: row,
       stats: hostState.session.game.result?.stats,
     });
-    expect(Object.keys(seen.public.result ?? {}).sort()).toEqual([
+    expect(Object.keys(publicResult ?? {}).sort()).toEqual([
       "outcome",
       "stats",
       "winningRow",
     ]);
+
+    const late = await connect(session.sessionId, { pin: session.pin });
+    late.send({ type: "join", pin: session.pin, nickname: "Watcher" });
+    const lateState = playerStateOf((await late.next("joined")).state);
+    expect(lateState.status).toBe("finished");
+    expect(lateState.tickets).toEqual([]);
+    expect(lateState.result).toEqual({ won: false, winningRow: null });
     expect(tuanTicket.id).not.toBe(maiTicket.id);
   });
 
@@ -2019,19 +2068,24 @@ describe("Kinh and results", () => {
     expect(locks).toBe(0);
   });
 
-  it("refuses Kinh for a spectator, a foreign ticket, a bad row index, a paused game and a finished game", async () => {
+  it("refuses Kinh for a non-player, a foreign ticket, a bad row index, a paused game and a finished game", async () => {
     const { session, host, mai, tuan, maiTicket, tuanTicket } =
       await twoPlayerGame();
 
     const late = await connect(session.sessionId, { pin: session.pin });
     late.send({ type: "join", pin: session.pin, nickname: "Late" });
-    expect((await late.next("joined")).state.role).toBe("spectator");
+    expect((await late.next("joined")).state.role).toBe("player");
     await host.next("state");
     await mai.next("state");
     await tuan.next("state");
 
     late.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
     await expect(late.next("error")).resolves.toMatchObject({
+      code: "ticket-not-found",
+    });
+
+    host.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await expect(host.next("error")).resolves.toMatchObject({
       code: "not-allowed",
     });
 
@@ -2200,7 +2254,7 @@ describe("Kinh and results", () => {
     });
   });
 
-  it("keeps nicknames, player ids and ticket codes out of the public payload", async () => {
+  it("lists player nicknames but keeps ids, host and ticket codes out of the public payload", async () => {
     const {
       session,
       host,
@@ -2226,19 +2280,13 @@ describe("Kinh and results", () => {
     mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
     const result = hostStateOf((await hostResult).state).session.game.result;
 
-    const spectator = await connect(session.sessionId, { pin: session.pin });
-    spectator.send({ type: "join", pin: session.pin, nickname: "Watcher" });
-    const seen = (await spectator.next("joined")).state;
-    if (seen.role !== "spectator") {
-      throw new Error(`Expected spectator, got ${seen.role}`);
-    }
+    const presenter = await connectPresentation(session);
+    const state = (await presenter.next("public-state")).state;
 
-    const payload = JSON.stringify(seen.public);
+    expect(state.playerNames).toEqual(["Mai", "Tuan"]);
+    const payload = JSON.stringify(state);
     for (const secret of [
       "Host",
-      "Mai",
-      "Tuan",
-      "Watcher",
       winnerId,
       tuanId,
       maiTicket.code,
@@ -2246,7 +2294,7 @@ describe("Kinh and results", () => {
     ]) {
       expect(payload).not.toContain(secret);
     }
-    expect(seen.public.result).toEqual({
+    expect(state.result).toEqual({
       outcome: "win",
       winningRow: row,
       stats: result?.stats,
@@ -2427,6 +2475,7 @@ describe("reveal", () => {
 
     const ended = await endGame(host);
     expect(ended.session.status).toBe("finished");
+    expect(ended.session.game.revealed).toBe(true);
     expect(await alarmAt(session)).toBeNull();
   });
 });

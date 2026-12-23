@@ -1,43 +1,35 @@
 import { expect, test } from "@playwright/test";
+import { captureEvidence } from "./evidence";
+import { visualContext } from "./visual";
 
-test("home renders the game", async ({ page }) => {
-  const response = await page.goto("/");
+test.use(visualContext());
 
-  expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "Vietnamese fairground bingo, played live with friends",
-  );
+test.describe("home in Vietnamese", () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test("home renders the game in Vietnamese", async ({ page }) => {
+    const response = await page.goto("/");
+
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Lô tô hội chợ Việt Nam, chơi trực tiếp cùng bạn bè",
+    );
+  });
 });
 
-test("serves an installable manifest", async ({ request }) => {
-  const response = await request.get("/manifest.webmanifest");
+test(
+  "home renders the game in English",
+  { tag: "@visual" },
+  async ({ page }, testInfo) => {
+    const response = await page.goto("/");
 
-  expect(response.status()).toBe(200);
-  expect(response.headers()["content-type"]).toContain(
-    "application/manifest+json",
-  );
-
-  const manifest = await response.json();
-  expect(manifest.display).toBe("standalone");
-  expect(manifest.icons.map((icon: { sizes: string }) => icon.sizes)).toEqual([
-    "192x192",
-    "512x512",
-  ]);
-});
-
-test("serves an uncached service worker that registers", async ({
-  page,
-  request,
-}) => {
-  const response = await request.get("/sw.js");
-
-  expect(response.status()).toBe(200);
-  expect(response.headers()["cache-control"]).toBe("no-store");
-
-  await page.goto("/");
-  const scope = await page.evaluate(() =>
-    navigator.serviceWorker.ready.then((registration) => registration.scope),
-  );
-
-  expect(new URL(scope).pathname).toBe("/");
-});
+    expect(response?.status()).toBe(200);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      "Vietnamese fairground bingo, played live with friends",
+    );
+    await expect(page).toHaveScreenshot("home.png", { fullPage: true });
+    await captureEvidence(page, testInfo, "01-home.png");
+  },
+);

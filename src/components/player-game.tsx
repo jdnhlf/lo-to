@@ -19,6 +19,9 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
   const [warningNumbers, setWarningNumbers] = useState<
     Record<string, number[]>
   >({});
+  const [confirmingTicketId, setConfirmingTicketId] = useState<string | null>(
+    null,
+  );
 
   function toggleMark(ticket: PlayerTicket, number: number) {
     const marked = ticket.marks.includes(number);
@@ -144,15 +147,45 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  data-testid="kinh-button"
-                  disabled={state.status !== "playing" || sitOutDraws > 0}
-                  onClick={() => claim(ticket)}
-                  className="bg-accent-gold text-accent-gold-ink min-h-12 w-full rounded-lg px-5 py-3 text-lg font-semibold disabled:opacity-60"
-                >
-                  {t("kinh")}
-                </button>
+                {confirmingTicketId === ticket.id ? (
+                  <div className="flex flex-col gap-2">
+                    <p className="text-sm font-medium">
+                      {t("kinhConfirmPrompt")}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        data-testid="kinh-confirm"
+                        disabled={state.status !== "playing" || sitOutDraws > 0}
+                        onClick={() => {
+                          setConfirmingTicketId(null);
+                          claim(ticket);
+                        }}
+                        className="bg-accent-gold text-accent-gold-ink min-h-12 flex-1 rounded-lg px-5 py-3 text-lg font-semibold disabled:opacity-60"
+                      >
+                        {t("kinhConfirm")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="kinh-cancel"
+                        onClick={() => setConfirmingTicketId(null)}
+                        className="min-h-12 flex-1 rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+                      >
+                        {t("kinhCancel")}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="kinh-button"
+                    disabled={state.status !== "playing" || sitOutDraws > 0}
+                    onClick={() => setConfirmingTicketId(ticket.id)}
+                    className="bg-accent-gold text-accent-gold-ink min-h-12 w-full rounded-lg px-5 py-3 text-lg font-semibold disabled:opacity-60"
+                  >
+                    {t("kinh")}
+                  </button>
+                )}
 
                 {uncalledNumbers.length > 0 ? (
                   <p
