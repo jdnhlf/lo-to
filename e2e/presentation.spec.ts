@@ -215,6 +215,56 @@ test(
   },
 );
 
+test("plays a different reveal sound on each draw", async ({
+  page,
+  request,
+  browser,
+}) => {
+  await createHost(page, request);
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  const presentationContext = await browser.newContext();
+  const presentation = await presentationContext.newPage();
+  const playedSounds = () =>
+    presentation.evaluate(
+      () =>
+        (window as unknown as { __playedSounds: string[] }).__playedSounds ??
+        [],
+    );
+
+  await presentation.addInitScript(() => {
+    const played: string[] = [];
+    (window as unknown as { __playedSounds: string[] }).__playedSounds = played;
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      played.push(new URL(this.currentSrc || this.src, location.href).pathname);
+      return play.call(this);
+    };
+  });
+
+  try {
+    await presentation.goto(href ?? "");
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
+
+    await page.getByRole("button", { name: "Start game" }).click();
+    await drawPhysical(page, "7", false);
+    await expect.poll(playedSounds).toHaveLength(1);
+    const first = (await playedSounds())[0];
+    expect(first).toMatch(/^\/sounds\/.+\.mp3$/);
+
+    await page.getByTestId("reveal-button").click();
+    await expect(page.getByTestId("reveal-button")).toHaveCount(0);
+    await drawPhysical(page, "8", false);
+    await expect.poll(playedSounds).toHaveLength(2);
+    const second = (await playedSounds())[1];
+    expect(second).toMatch(/^\/sounds\/.+\.mp3$/);
+    expect(second).not.toBe(first);
+  } finally {
+    await presentationContext.close();
+  }
+});
+
 test("sorts drawn numbers ascending on the presentation", async ({
   page,
   request,
