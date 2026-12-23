@@ -220,6 +220,19 @@ test("plays a different reveal sound on each draw", async ({
   request,
   browser,
 }) => {
+  const sounds = [
+    "/sounds/sparkle.mp3",
+    "/sounds/siren.mp3",
+    "/sounds/ticking-clock.mp3",
+    "/sounds/level-up.mp3",
+    "/sounds/glitch.mp3",
+    "/sounds/heartbeat.mp3",
+  ];
+  for (const sound of sounds) {
+    const response = await request.get(sound);
+    expect(response.ok()).toBe(true);
+  }
+
   await createHost(page, request);
   const href = await page.getByTestId("presentation-link").getAttribute("href");
   const presentationContext = await browser.newContext();
@@ -251,14 +264,14 @@ test("plays a different reveal sound on each draw", async ({
     await drawPhysical(page, "7", false);
     await expect.poll(playedSounds).toHaveLength(1);
     const first = (await playedSounds())[0];
-    expect(first).toMatch(/^\/sounds\/.+\.mp3$/);
+    expect(sounds).toContain(first);
 
     await page.getByTestId("reveal-button").click();
     await expect(page.getByTestId("reveal-button")).toHaveCount(0);
     await drawPhysical(page, "8", false);
     await expect.poll(playedSounds).toHaveLength(2);
     const second = (await playedSounds())[1];
-    expect(second).toMatch(/^\/sounds\/.+\.mp3$/);
+    expect(sounds).toContain(second);
     expect(second).not.toBe(first);
   } finally {
     await presentationContext.close();

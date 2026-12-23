@@ -14,7 +14,8 @@ const REVEAL_SOUNDS = [
   "/sounds/siren.mp3",
   "/sounds/ticking-clock.mp3",
   "/sounds/level-up.mp3",
-  "/sounds/drum-roll.mp3",
+  "/sounds/glitch.mp3",
+  "/sounds/heartbeat.mp3",
 ] as const;
 const REVEAL_SOUND_VOLUME = 0.9;
 const GESTURE_EVENTS = ["pointerdown", "touchend", "keydown", "click"] as const;
