@@ -147,6 +147,7 @@ const en = {
   playerOneAway: "One away on a row",
   playerPaused: "Game paused",
   playerUncalledWarning: "Number {number} has not been called.",
+  playerUncalledWarningMultiple: "Numbers {numbers} have not been called.",
   kinh: "Kinh",
   playerSitOut: "Sitting out: {count} more draws before you can claim.",
   playerHostOffer:
@@ -346,6 +347,7 @@ const vi: Record<TranslationKey, string> = {
   playerOneAway: "Còn một số nữa là đủ một hàng",
   playerPaused: "Ván chơi đang tạm dừng",
   playerUncalledWarning: "Số {number} chưa được gọi.",
+  playerUncalledWarningMultiple: "Các số {numbers} chưa được gọi.",
   kinh: "Kinh",
   playerSitOut: "Đang bị phạt: còn {count} lượt rút nữa mới được hô Kinh.",
   playerHostOffer:
