@@ -10,7 +10,8 @@ import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
 const DRUMROLL_SRC = "/sounds/drumroll.wav";
-const DRUMROLL_VOLUME = 0.6;
+const DRUMROLL_VOLUME = 0.9;
+const GESTURE_EVENTS = ["pointerdown", "touchend", "keydown", "click"] as const;
 
 const WORD_CLOUD_STYLES = [
   { className: "text-accent-red", size: "1.75rem" },
@@ -178,18 +179,29 @@ function Live({ state }: { state: PublicState }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    if (!drawing) return;
-    const audio = audioRef.current ?? new Audio(DRUMROLL_SRC);
+    const audio = new Audio(DRUMROLL_SRC);
+    audio.preload = "auto";
     audio.loop = true;
     audio.volume = DRUMROLL_VOLUME;
     audioRef.current = audio;
+
+    return () => {
+      audio.pause();
+      if (audioRef.current === audio) audioRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!drawing || !audio) return;
 
     let cancelled = false;
     let retry: (() => void) | null = null;
     const detachRetry = () => {
       if (!retry) return;
-      window.removeEventListener("pointerdown", retry);
-      window.removeEventListener("keydown", retry);
+      for (const event of GESTURE_EVENTS) {
+        window.removeEventListener(event, retry);
+      }
       retry = null;
     };
     const start = () => {
@@ -200,8 +212,9 @@ function Live({ state }: { state: PublicState }) {
           detachRetry();
           start();
         };
-        window.addEventListener("pointerdown", retry, { once: true });
-        window.addEventListener("keydown", retry, { once: true });
+        for (const event of GESTURE_EVENTS) {
+          window.addEventListener(event, retry, { once: true });
+        }
       });
     };
     start();
