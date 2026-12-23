@@ -16,11 +16,20 @@ type PlayerGameProps = {
 
 export function PlayerGame({ state, send }: PlayerGameProps) {
   const { t } = useLanguage();
-  const [warningNumber, setWarningNumber] = useState<number | null>(null);
+  const [warningNumbers, setWarningNumbers] = useState<Record<string, number>>(
+    {},
+  );
 
   function toggleMark(ticket: PlayerTicket, number: number) {
     const marked = ticket.marks.includes(number);
-    setWarningNumber(!marked && !state.drawn.includes(number) ? number : null);
+    const uncalled = !marked && !state.drawn.includes(number);
+    setWarningNumbers((current) => {
+      if (uncalled) return { ...current, [ticket.id]: number };
+      if (!(ticket.id in current)) return current;
+      const next = { ...current };
+      delete next[ticket.id];
+      return next;
+    });
 
     send(
       marked
@@ -135,21 +144,23 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                 >
                   {t("kinh")}
                 </button>
+
+                {warningNumbers[ticket.id] !== undefined ? (
+                  <p
+                    data-testid="uncalled-warning"
+                    role="alert"
+                    className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+                  >
+                    {t("playerUncalledWarning", {
+                      number: warningNumbers[ticket.id],
+                    })}
+                  </p>
+                ) : null}
               </li>
             );
           })}
         </ul>
       )}
-
-      {warningNumber !== null ? (
-        <p
-          data-testid="uncalled-warning"
-          role="alert"
-          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
-        >
-          {t("playerUncalledWarning", { number: warningNumber })}
-        </p>
-      ) : null}
     </section>
   );
 }
