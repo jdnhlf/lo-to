@@ -1051,7 +1051,7 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (session.status !== "lobby" && session.status !== "claiming") {
+    if (!claimingOpen(session.status as SessionStatus)) {
       this.sendError(connection, "claiming-closed");
       return;
     }

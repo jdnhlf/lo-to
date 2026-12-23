@@ -16,18 +16,12 @@ type TicketDeskProps = {
   session: SessionState;
   desk: DeskCounts;
   send: (message: ClientMessage) => void;
-  readOnly?: boolean;
 };
 
 const MIN_BATCH = 1;
 const MAX_BATCH = 200;
 
-export function TicketDesk({
-  session,
-  desk,
-  send,
-  readOnly = false,
-}: TicketDeskProps) {
+export function TicketDesk({ session, desk, send }: TicketDeskProps) {
   const { t } = useLanguage();
   const origin = useOrigin();
   const [count, setCount] = useState("10");
@@ -36,6 +30,12 @@ export function TicketDesk({
   const visibleTickets = session.tickets.filter(
     (ticket) => ticket.ownerId === null,
   );
+  const canGenerate =
+    session.status === "lobby" ||
+    session.status === "claiming" ||
+    session.status === "playing" ||
+    session.status === "paused";
+  const canRevoke = session.status === "lobby" || session.status === "claiming";
 
   function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -62,7 +62,7 @@ export function TicketDesk({
         <Counter label={t("deskRevoked")} value={desk.revoked} />
       </dl>
 
-      {readOnly ? null : (
+      {canGenerate ? (
         <form
           onSubmit={handleGenerate}
           className="flex flex-wrap items-end gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
@@ -96,14 +96,14 @@ export function TicketDesk({
             </p>
           ) : null}
         </form>
-      )}
+      ) : null}
 
       {session.tickets.length === 0 ? (
-        readOnly ? null : (
+        canGenerate ? (
           <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700">
             {t("deskEmpty")}
           </p>
-        )
+        ) : null
       ) : visibleTickets.length === 0 ? (
         <p
           data-testid="desk-all-claimed"
@@ -141,7 +141,7 @@ export function TicketDesk({
                 >
                   {t("deskShowQr")}
                 </button>
-                {!readOnly && !ticket.revoked && ticket.ownerId === null ? (
+                {canRevoke && !ticket.revoked && ticket.ownerId === null ? (
                   <button
                     type="button"
                     onClick={() =>

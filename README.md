@@ -26,7 +26,7 @@ The host screen keeps one session connection while five tabs switch beneath the 
 - `/h/<credential>` and `/h/<credential>/general` show the PIN, join link, join QR and presentation link, plus the start control in the lobby.
 - `/h/<credential>/play` holds the current number, draw controls, the Reveal control and its automatic notice, pause and resume, end game, and the result with rematch. Starting the game from General opens it, and a rematch returns to General.
 - `/h/<credential>/participants` lists players with their roles, co-host promotion and removal.
-- `/h/<credential>/tickets` is the ticket desk with counts, generation, revocation and QR printing.
+- `/h/<credential>/tickets` is the ticket desk with counts, generation, revocation and QR printing; generation stays open while the game runs and revocation closes when it starts.
 - `/h/<credential>/settings` holds the session settings.
 
 An unknown tab name renders the general tab.
