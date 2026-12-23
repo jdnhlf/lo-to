@@ -355,6 +355,14 @@ export function JoinClient() {
     codeTicket !== null &&
     state?.role === "player" &&
     state.tickets.some((ticket) => ticket.id === codeTicket.id);
+  if (codeTicketOwned) {
+    setTicketCode("");
+    setCodePreview(null);
+    setCodeError(null);
+    setCodePending(false);
+    setCodeClaiming(false);
+  }
+
   const liveState =
     state?.role === "player" &&
     (state.status === "playing" || state.status === "paused")
