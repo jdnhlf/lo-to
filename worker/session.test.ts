@@ -1253,7 +1253,7 @@ describe("claiming", () => {
     );
   });
 
-  it("closes claiming once the session is finished", async () => {
+  it("keeps generation open but closes claiming once the session is finished", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
 
@@ -1263,6 +1263,9 @@ describe("claiming", () => {
     await runInDurableObject(sessionStub(session), (_instance, state) => {
       state.storage.sql.exec("UPDATE session SET status = 'finished'");
     });
+
+    const extra = await generateTickets(host, 1);
+    expect(extra.desk.generated).toBe(2);
 
     await expect(
       claimRejected(client, {
@@ -1464,7 +1467,7 @@ describe("ticket preview", () => {
 });
 
 describe("game loop", () => {
-  it("starts from the lobby, host only, and closes generation while claims stay open", async () => {
+  it("starts from the lobby, host only, and keeps generating and claiming open while the game runs", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 2);
 
@@ -1489,11 +1492,24 @@ describe("game loop", () => {
     expect(claimed.tickets.map((ticket) => ticket.id)).toEqual(
       generated.session.tickets.map((ticket) => ticket.id),
     );
+    await host.next("state");
 
-    host.send({ type: "generate-tickets", count: 1 });
-    await expect(host.next("error")).resolves.toMatchObject({
-      code: "claiming-closed",
-    });
+    const playingBatch = await generateTickets(host, 1);
+    expect(playingBatch.desk.generated).toBe(3);
+    expect(playingBatch.session.tickets).toHaveLength(3);
+    await mai.next("state");
+
+    const paused = host.next("state");
+    host.send({ type: "pause" });
+    expect(hostStateOf((await paused).state).session.status).toBe("paused");
+    expect(playerStateOf((await mai.next("state")).state).status).toBe(
+      "paused",
+    );
+
+    const pausedBatch = await generateTickets(host, 1);
+    expect(pausedBatch.desk.generated).toBe(4);
+    expect(pausedBatch.session.tickets).toHaveLength(4);
+    await mai.next("state");
 
     host.send({
       type: "revoke-ticket",
