@@ -175,6 +175,7 @@ function Live({ state }: { state: PublicState }) {
   const { t } = useLanguage();
   const drawing = state.currentNumber !== null && !state.revealed;
   const visibleDrawn = drawing ? state.drawn.slice(0, -1) : state.drawn;
+  const sortedDrawn = visibleDrawn.toSorted((left, right) => left - right);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
@@ -269,19 +270,23 @@ function Live({ state }: { state: PublicState }) {
           </p>
         ) : (
           <ul className="flex flex-wrap gap-3">
-            {visibleDrawn.map((number, index) => (
-              <li
-                key={number}
-                data-testid="drawn-chip"
-                className={
-                  index === visibleDrawn.length - 1 && !drawing
-                    ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
-                    : "border-accent-gold/60 bg-card text-foreground rounded-xl border-2 px-5 py-2 font-mono text-4xl"
-                }
-              >
-                {number}
-              </li>
-            ))}
+            {sortedDrawn.map((number) => {
+              const latest = number === state.currentNumber && !drawing;
+              return (
+                <li
+                  key={number}
+                  data-testid="drawn-chip"
+                  data-latest={latest ? "true" : "false"}
+                  className={
+                    latest
+                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
+                      : "border-accent-gold/60 bg-card text-foreground rounded-xl border-2 px-5 py-2 font-mono text-4xl"
+                  }
+                >
+                  {number}
+                </li>
+              );
+            })}
             {drawing ? (
               <li
                 data-testid="pending-chip"
