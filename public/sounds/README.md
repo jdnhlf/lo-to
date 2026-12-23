@@ -1,3 +1,9 @@
 # Sounds
 
-- `drumroll.wav` is the Drum roll sound effect from https://slapalert.com/sounds/drum-roll, released under CC0 1.0.
+These files are released under CC0 1.0 from Slap Alert:
+
+- `sparkle.mp3` - https://slapalert.com/sounds/sparkle
+- `siren.mp3` - https://slapalert.com/sounds/siren
+- `ticking-clock.mp3` - https://slapalert.com/sounds/ticking-clock
+- `level-up.mp3` - https://slapalert.com/sounds/level-up
+- `drum-roll.mp3` - https://slapalert.com/sounds/drum-roll
