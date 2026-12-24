@@ -175,6 +175,7 @@ test(
       await expect(presentation.getByTestId("drawn-chip")).toHaveText("7");
       await expect(page).toHaveScreenshot("host-play.png", { fullPage: true });
       await captureEvidence(page, testInfo, "08-host-play.png");
+      await captureEvidence(presentation, testInfo, "14-presentation-play.png");
 
       await presentation.getByRole("button", { name: "VI" }).click();
       await expect(presentation.getByText("Số hiện tại")).toBeVisible();
