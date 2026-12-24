@@ -278,6 +278,41 @@ test("plays a different reveal sound on each draw", async ({
   }
 });
 
+test("shows the first digit and spins the rest until reveal", async ({
+  page,
+  request,
+  browser,
+}) => {
+  await createHost(page, request);
+
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  const presentationContext = await browser.newContext();
+  const presentation = await presentationContext.newPage();
+
+  try {
+    await presentation.goto(href ?? "");
+    await expect(
+      presentation.getByTestId("presentation").filter({ visible: true }),
+    ).toBeVisible();
+
+    await openHostTab(page, "general");
+    await page.getByRole("button", { name: "Start game" }).click();
+    await drawPhysical(page, "42", false);
+
+    const drawing = presentation.getByTestId("drawing");
+    await expect(drawing).toHaveText(/^4\d$/);
+    const initial = await drawing.textContent();
+    await expect.poll(() => drawing.textContent()).not.toBe(initial);
+    await expect(drawing).toHaveText(/^4\d$/);
+
+    await page.getByTestId("reveal-button").click();
+    await expect(presentation.getByTestId("current-number")).toHaveText("42");
+    await expect(drawing).toHaveCount(0);
+  } finally {
+    await presentationContext.close();
+  }
+});
+
 test("sorts drawn numbers ascending on the presentation", async ({
   page,
   request,
