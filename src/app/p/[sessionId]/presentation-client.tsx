@@ -264,8 +264,8 @@ function Live({ state }: { state: PublicState }) {
           <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
             {t("gameCurrentNumber")}
           </p>
-          {drawing ? (
-            <DrawingNumber />
+          {drawing && state.currentNumber !== null ? (
+            <DrawingNumber number={state.currentNumber} />
           ) : (
             <p
               key={state.currentNumber ?? "none"}
@@ -335,7 +335,7 @@ function Live({ state }: { state: PublicState }) {
   );
 }
 
-function DrawingNumber() {
+function DrawingNumber({ number }: { number: number }) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
@@ -343,14 +343,17 @@ function DrawingNumber() {
     return () => clearInterval(id);
   }, []);
 
-  const shown = ((tick * 37) % 90) + 1;
+  const digits = String(number);
+  const firstDigit = digits.slice(0, 1);
+  const spinning = digits.length > 1;
 
   return (
     <p
       data-testid="drawing"
       className="festive-number min-w-[2ch] animate-pulse text-center font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums"
     >
-      {shown}
+      {firstDigit}
+      {spinning ? String((tick * 7) % 10) : null}
     </p>
   );
 }
