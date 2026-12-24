@@ -216,6 +216,63 @@ test(
   },
 );
 
+test("fits the presentation on a phone and centers the drawn number", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const pin = await createHost(page, request);
+  const href = await page.getByTestId("presentation-link").getAttribute("href");
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many tickets").fill("1");
+  await page.getByRole("button", { name: "Generate" }).click();
+  await expect(page.getByTestId("ticket-row")).toHaveCount(1);
+
+  const presentationContext = await browser.newContext(
+    visualContext({ width: 390, height: 844 }),
+  );
+  const presentation = await presentationContext.newPage();
+  const horizontalOverflow = () =>
+    presentation.evaluate(
+      () =>
+        document.documentElement.scrollWidth -
+        document.documentElement.clientWidth,
+    );
+
+  try {
+    await presentation.goto(href ?? "");
+    await expect(presentation.getByTestId("present-pin")).toHaveText(pin);
+    await expect(presentation.getByTestId("present-qr")).toBeVisible();
+    expect(await horizontalOverflow()).toBeLessThanOrEqual(0);
+
+    await openHostTab(page, "general");
+    await page.getByRole("button", { name: "Start game" }).click();
+    await drawPhysical(page, "42");
+
+    await expect(presentation.getByTestId("current-number")).toHaveText("42");
+    expect(await horizontalOverflow()).toBeLessThanOrEqual(0);
+
+    const viewport = presentation.viewportSize();
+    const numberBox = await presentation
+      .getByTestId("current-number")
+      .boundingBox();
+    expect(numberBox).not.toBeNull();
+    if (viewport && numberBox) {
+      const center = numberBox.x + numberBox.width / 2;
+      expect(Math.abs(center - viewport.width / 2)).toBeLessThanOrEqual(1);
+    }
+
+    await page.getByRole("button", { name: "End game" }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(
+      presentation.getByText("The game ended in a draw"),
+    ).toBeVisible();
+    expect(await horizontalOverflow()).toBeLessThanOrEqual(0);
+  } finally {
+    await presentationContext.close();
+  }
+});
+
 test("plays a different reveal sound on each draw", async ({
   page,
   request,
