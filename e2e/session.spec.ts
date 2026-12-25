@@ -8,9 +8,8 @@ import {
 } from "@playwright/test";
 import { captureEvidence } from "./evidence";
 import { createHost, openHostTab } from "./host-session";
-import { visualContext } from "./visual";
+import { PHONE_VIEWPORT, visualContext } from "./visual";
 
-const PHONE_VIEWPORT = { width: 390, height: 844 };
 const HOST_JOIN_LINK_STYLE =
   'a[href*="/j?pin="] { display: block; width: 16rem; white-space: nowrap; }';
 
@@ -133,6 +132,7 @@ test("shows the presentation link on the join screen before joining", async ({
   await expect(presentationLink).toHaveAttribute("href", presentationPath);
   await expect(presentationLink).toHaveAttribute("target", "_blank");
 
+  await page.setViewportSize(PHONE_VIEWPORT);
   await page.goto(`/j?pin=${pin}`);
   await expect(presentationLink).toHaveAttribute("href", presentationPath);
   await captureEvidence(page, testInfo, "13-join-screen.png");

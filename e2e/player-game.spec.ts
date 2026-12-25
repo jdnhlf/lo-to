@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { captureEvidence } from "./evidence";
 import { claimFromLink, createHost, openHostTab } from "./host-session";
+import { PHONE_VIEWPORT } from "./visual";
 
 async function drawPhysical(page: Page, number: string) {
   await page.getByLabel("Physical number").fill(number);
@@ -33,7 +34,9 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
   const ticketToken = await ticketRow.getAttribute("data-ticket-token");
   expect(ticketToken).toBeTruthy();
 
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const player = await context.newPage();
 
   try {
@@ -45,7 +48,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
     const numbers = await claimed
       .getByTestId("ticket-number")
       .allTextContents();
-    expect(numbers).toHaveLength(20);
+    expect(numbers).toHaveLength(15);
     const firstRow = numbers.slice(0, 5);
 
     await openHostTab(page, "general");

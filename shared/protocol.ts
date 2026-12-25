@@ -11,7 +11,6 @@ export type FalseClaimPenalty =
   { kind: "none" } | { kind: "sit-out"; draws: number };
 
 export type Settings = {
-  rangeTop: number;
   maxTicketsPerPlayer: number | null;
   falseClaimPenalty: FalseClaimPenalty;
   cohostsCanPlay: boolean;

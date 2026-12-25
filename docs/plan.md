@@ -22,12 +22,12 @@ Done in #1: Next.js shell, Worker with PartyServer, DO binding, worker tests, CI
 ### 2. Rules and protocol
 
 - `shared/protocol.ts` with typed client and server messages for join, lobby, tickets, draw, mark, claim, settings and rematch.
-- Ticket generator: 4 rows of 5, 20 unique numbers from the host range, no duplicate tickets.
+- Ticket generator: 3 rows of 5, 15 unique numbers from 1 to 90, at most one number per ten-number column in each row, no duplicate tickets.
 - Claim verification: every number in the claimed row must be drawn on the claimed ticket.
 - Game stats: tickets in play, one away, row complete, draws taken.
 - Draw pool excludes drawn numbers.
 
-Done when unit tests cover range edges of 20 and 90, duplicate generation, true and false claims, and an exhausted pool.
+Done when unit tests cover the ten-number columns including 90, duplicate generation, true and false claims, and an exhausted pool.
 
 ### 3. Registry, credentials and session creation
 
@@ -90,7 +90,7 @@ Done when a true claim ends the game, a false claim resumes and sits the claiman
 ### 9. Auto-draw, settings and rematch
 
 - Auto-draw on DO alarms at 8, 5 and 3 seconds.
-- Settings in one place: range top, draw mode, pace, max tickets, false-claim penalty, co-hosts can play, session name.
+- Settings in one place: max tickets, false-claim penalty, co-hosts can play, session name.
 - Rematch full reset: board, marks, tickets, claims and scores clear, claiming reopens, PIN stays, players keep their seats and can change nicknames.
 
 Done when auto-draw keeps calling across hibernation, and a rematch leaves no state from the previous game.
@@ -155,7 +155,7 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 | Co-hosts                 | Appointed by promotion and by one-seat invite link                                      |
 | Auto-draw pace           | 8, 5 and 3 seconds                                                                      |
 | Uncalled mark            | Warn but allow                                                                          |
-| Range                    | Top is 20 to 90, default 90                                                             |
+| Range                    | Fixed 1 to 90                                                                           |
 | PIN                      | 6 digits, unique among live sessions, released on close                                 |
 | Language                 | Device choice, Vietnamese default, English supported                                    |
 | End of game              | Host taps End game; a verified claim before it wins, otherwise a draw                   |

@@ -382,7 +382,6 @@ export function HostClient({ credential }: { credential: string }) {
                   role={hostState.role}
                   status={hostState.session.status}
                   game={hostState.session.game}
-                  rangeTop={hostState.session.settings.rangeTop}
                   manualReveal={hostState.session.settings.manualReveal}
                   send={sendGameMessage}
                 />
@@ -448,7 +447,6 @@ export function HostClient({ credential }: { credential: string }) {
             >
               <HostSettings
                 settings={hostState.session.settings}
-                status={hostState.session.status}
                 canSave={hostState.role === "host"}
                 send={socket.send}
               />

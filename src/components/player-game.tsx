@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ticketGridRows } from "../../shared/game/ticket";
 import type { TicketStatus } from "../../shared/game/rules";
 import type {
   ClientMessage,
@@ -122,28 +123,33 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                   ) : null}
                 </div>
 
-                <div className="grid grid-cols-5 gap-2">
-                  {ticket.rows.flatMap((row, rowIndex) =>
-                    row.map((number) => {
-                      const marked = ticket.marks.includes(number);
-                      return (
+                <div className="grid grid-cols-9 gap-1 sm:gap-2">
+                  {ticketGridRows(ticket.rows).flatMap((row, rowIndex) =>
+                    row.map((number, columnIndex) =>
+                      number === null ? (
+                        <span
+                          key={`${rowIndex}-${columnIndex}`}
+                          aria-hidden="true"
+                          className="min-h-11"
+                        />
+                      ) : (
                         <button
-                          key={`${rowIndex}-${number}`}
+                          key={`${rowIndex}-${columnIndex}`}
                           type="button"
                           data-testid="overview-cell"
                           data-number={number}
-                          aria-pressed={marked}
+                          aria-pressed={ticket.marks.includes(number)}
                           onClick={() => toggleMark(ticket, number)}
                           className={
-                            marked
-                              ? "bg-accent-red text-background min-h-11 rounded-lg px-1 py-2 font-mono text-lg font-semibold"
-                              : "min-h-11 rounded-lg border border-zinc-300 px-1 py-2 font-mono text-lg font-semibold dark:border-zinc-700"
+                            ticket.marks.includes(number)
+                              ? "bg-accent-red text-background min-h-11 rounded-lg px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg"
+                              : "min-h-11 rounded-lg border border-zinc-300 px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
                           }
                         >
                           {number}
                         </button>
-                      );
-                    }),
+                      ),
+                    ),
                   )}
                 </div>
 

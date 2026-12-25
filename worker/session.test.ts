@@ -313,7 +313,6 @@ describe("SessionServer connection", () => {
     expect(state.session.pin).toBe(session.pin);
     expect(state.session.status).toBe("lobby");
     expect(state.session.settings).toEqual({
-      rangeTop: 90,
       maxTicketsPerPlayer: null,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
@@ -1539,20 +1538,23 @@ describe("game loop", () => {
     }
   });
 
-  it("answers pool-empty once the range is exhausted", async () => {
+  it("answers pool-empty once every number is drawn", async () => {
     const { session, host } = await startSession();
+    await startGame(host);
+
+    const drawn = Array.from({ length: 89 }, (_, index) => index + 1);
     await runInDurableObject(
       env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
       (_instance, state) => {
-        state.storage.sql.exec("UPDATE session SET range_top = 20");
+        state.storage.sql.exec(
+          "UPDATE game SET drawn = ? WHERE id = 1",
+          JSON.stringify(drawn),
+        );
       },
     );
-    await startGame(host);
 
-    for (let index = 0; index < 20; index += 1) {
-      const state = await drawNumber(host);
-      expect(state.session.game.drawn).toHaveLength(index + 1);
-    }
+    const state = await drawNumber(host);
+    expect(state.session.game.drawn).toHaveLength(90);
 
     host.send({ type: "draw" });
     await expect(host.next("error")).resolves.toMatchObject({
@@ -2306,7 +2308,6 @@ describe("settings", () => {
   it("updates every setting and keeps them after a reconnect", async () => {
     const { session, host } = await startSession();
     const settings: Settings = {
-      rangeTop: 60,
       maxTicketsPerPlayer: 4,
       falseClaimPenalty: { kind: "sit-out", draws: 5 },
       cohostsCanPlay: true,
@@ -2331,10 +2332,6 @@ describe("settings", () => {
   it("rejects every invalid value and leaves the row unchanged", async () => {
     const { session, host } = await startSession();
     const invalid: unknown[] = [
-      { rangeTop: 19 },
-      { rangeTop: 91 },
-      { rangeTop: 45.5 },
-      { rangeTop: "60" },
       { maxTicketsPerPlayer: 0 },
       { maxTicketsPerPlayer: 201 },
       { maxTicketsPerPlayer: 1.5 },
@@ -2359,7 +2356,6 @@ describe("settings", () => {
     const back = await connect(session.sessionId, { token: session.hostToken });
     const resumed = hostStateOf((await back.next("resumed")).state);
     expect(resumed.session.settings).toEqual({
-      rangeTop: 90,
       maxTicketsPerPlayer: null,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
@@ -2375,6 +2371,7 @@ describe("settings", () => {
     host.send({
       type: "update-settings",
       settings: {
+        rangeTop: 60,
         drawMode: "physical",
         autoDraw: true,
         pace: "slow",
@@ -2383,6 +2380,7 @@ describe("settings", () => {
     });
     const updated = hostStateOf((await state).state);
     expect(updated.session.settings.sessionName).toBe("Mixed");
+    expect(updated.session.settings).not.toHaveProperty("rangeTop");
     expect(host.pending()).not.toContain("error");
   });
 
@@ -2393,19 +2391,6 @@ describe("settings", () => {
     await expect(
       settingsRejected(client, { sessionName: "Hijack" }),
     ).resolves.toMatchObject({ code: "not-allowed" });
-  });
-
-  it("locks the range top once playing but keeps accepting other settings", async () => {
-    const { host } = await startSession();
-    await startGame(host);
-
-    await expect(
-      settingsRejected(host, { rangeTop: 60 }),
-    ).resolves.toMatchObject({ code: "not-allowed" });
-
-    const state = await updateSettings(host, { maxTicketsPerPlayer: 5 });
-    expect(state.session.settings.rangeTop).toBe(90);
-    expect(state.session.settings.maxTicketsPerPlayer).toBe(5);
   });
 });
 

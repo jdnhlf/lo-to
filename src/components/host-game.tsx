@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import { RANGE_MAX } from "../../shared/game/ticket";
 import type {
   ClientMessage,
   Game,
@@ -13,7 +14,6 @@ type HostGameProps = {
   role: "host" | "cohost";
   status: SessionStatus;
   game: Game;
-  rangeTop: number;
   manualReveal: boolean;
   send: (message: ClientMessage) => void;
 };
@@ -22,7 +22,6 @@ export function HostGame({
   role,
   status,
   game,
-  rangeTop,
   manualReveal,
   send,
 }: HostGameProps) {
@@ -48,7 +47,7 @@ export function HostGame({
     }
 
     const value = Number(physical);
-    if (!Number.isInteger(value) || value < 1 || value > rangeTop) {
+    if (!Number.isInteger(value) || value < 1 || value > RANGE_MAX) {
       setFormError(t("errorOutOfRange"));
       return;
     }
@@ -144,12 +143,12 @@ export function HostGame({
                     type="number"
                     inputMode="numeric"
                     min={1}
-                    max={rangeTop}
+                    max={RANGE_MAX}
                     value={physical}
                     onChange={(event) => setPhysical(event.target.value)}
                     disabled={!playing || awaitingReveal}
                     placeholder={t("gamePhysicalPlaceholder", {
-                      top: rangeTop,
+                      top: RANGE_MAX,
                     })}
                     className="w-28 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
                   />

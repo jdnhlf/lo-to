@@ -35,7 +35,7 @@ import {
   verifyClaim,
   type GameStats,
 } from "../shared/game/rules";
-import { generateTickets, TICKET_ROWS } from "../shared/game/ticket";
+import { generateTickets, RANGE_MAX, TICKET_ROWS } from "../shared/game/ticket";
 import {
   signTicketToken,
   signToken,
@@ -49,7 +49,6 @@ type SessionRow = {
   id: string;
   pin: string;
   status: string;
-  range_top: number;
   max_tickets_per_player: number | null;
   false_claim_penalty_kind: string;
   false_claim_penalty_draws: number;
@@ -156,7 +155,6 @@ export class SessionServer extends Server<Env> {
         "id TEXT PRIMARY KEY, " +
         "pin TEXT NOT NULL, " +
         "status TEXT NOT NULL, " +
-        "range_top INTEGER NOT NULL, " +
         "max_tickets_per_player INTEGER, " +
         "false_claim_penalty_kind TEXT NOT NULL, " +
         "false_claim_penalty_draws INTEGER NOT NULL, " +
@@ -167,7 +165,7 @@ export class SessionServer extends Server<Env> {
     const sessionColumns = this.ctx.storage.sql
       .exec<{ name: string }>("PRAGMA table_info(session)")
       .toArray();
-    for (const column of ["draw_mode", "auto_draw", "pace"]) {
+    for (const column of ["range_top", "draw_mode", "auto_draw", "pace"]) {
       if (sessionColumns.some((entry) => entry.name === column)) {
         this.ctx.storage.sql.exec(`ALTER TABLE session DROP COLUMN ${column}`);
       }
@@ -733,24 +731,8 @@ export class SessionServer extends Server<Env> {
     }
 
     const raw = input as Record<string, unknown>;
-    const current = toSettings(session);
-    const next: Settings = { ...current };
+    const next: Settings = { ...toSettings(session) };
     let recognised = 0;
-
-    if (Object.hasOwn(raw, "rangeTop")) {
-      const value = raw.rangeTop;
-      if (
-        typeof value !== "number" ||
-        !Number.isInteger(value) ||
-        value < 20 ||
-        value > 90
-      ) {
-        this.sendError(connection, "invalid-message");
-        return;
-      }
-      next.rangeTop = value;
-      recognised += 1;
-    }
 
     if (Object.hasOwn(raw, "maxTicketsPerPlayer")) {
       const value = raw.maxTicketsPerPlayer;
@@ -834,18 +816,11 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (next.rangeTop !== current.rangeTop && session.status !== "lobby") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-
     this.ctx.storage.sql.exec(
-      "UPDATE session SET range_top = ?, " +
-        "max_tickets_per_player = ?, " +
+      "UPDATE session SET max_tickets_per_player = ?, " +
         "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
         "cohosts_can_play = ?, manual_reveal = ?, session_name = ? " +
         "WHERE id = ?",
-      next.rangeTop,
       next.maxTicketsPerPlayer,
       next.falseClaimPenalty.kind,
       next.falseClaimPenalty.kind === "sit-out"
@@ -1072,7 +1047,6 @@ export class SessionServer extends Server<Env> {
     this.ctx.storage.transactionSync(() => {
       const existing = this.ticketRows();
       const generated = generateTickets(count, {
-        rangeTop: session.range_top,
         existing: existing.map((row) => parseTicketRows(row.rows)),
       });
       const taken = new Set(existing.map((row) => row.code));
@@ -1334,7 +1308,7 @@ export class SessionServer extends Server<Env> {
     }
 
     const game = this.gameState();
-    const next = drawNext(drawPool(session.range_top, game.drawn));
+    const next = drawNext(drawPool(RANGE_MAX, game.drawn));
     if (!next) {
       this.sendError(connection, "pool-empty");
       return;
@@ -1375,7 +1349,7 @@ export class SessionServer extends Server<Env> {
       typeof number !== "number" ||
       !Number.isInteger(number) ||
       number < 1 ||
-      number > session.range_top
+      number > RANGE_MAX
     ) {
       this.sendError(connection, "out-of-range");
       return;
@@ -2160,11 +2134,11 @@ export class SessionServer extends Server<Env> {
   private createSession(payload: TokenPayload): void {
     this.ctx.storage.sql.exec(
       "INSERT INTO session (" +
-        "id, pin, status, range_top, " +
+        "id, pin, status, " +
         "max_tickets_per_player, false_claim_penalty_kind, " +
         "false_claim_penalty_draws, cohosts_can_play, manual_reveal, " +
         "session_name" +
-        ") VALUES (?, ?, 'lobby', 90, NULL, " +
+        ") VALUES (?, ?, 'lobby', NULL, " +
         "'sit-out', 3, 0, 1, '')",
       payload.sid,
       payload.pin,
@@ -2403,7 +2377,6 @@ function parseMessage(message: WSMessage): Record<string, unknown> | null {
 
 function toSettings(row: SessionRow): Settings {
   return {
-    rangeTop: row.range_top,
     maxTicketsPerPlayer: row.max_tickets_per_player,
     falseClaimPenalty:
       row.false_claim_penalty_kind === "sit-out"
