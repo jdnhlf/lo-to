@@ -69,13 +69,18 @@ async function connect(
   return new TestClient(socket);
 }
 
-async function startSession(nickname = "Host") {
+async function startSession(nickname = "Host", preserveDefaults = false) {
   const session = await createSession();
   const host = await connect(session.sessionId, {
     token: session.hostToken,
     nickname,
   });
   const resumed = await host.next("resumed");
+  if (!preserveDefaults) {
+    const state = host.next("state");
+    host.send({ type: "update-settings", settings: { ticketsPerSet: 1 } });
+    await state;
+  }
   return { session, host, resumed };
 }
 
@@ -307,7 +312,7 @@ function numbersNotOnTicket(rows: number[][], rangeTop = 90): number[] {
 
 describe("SessionServer connection", () => {
   it("initialises the session and host player on first host connect", async () => {
-    const { session, resumed } = await startSession("Chu Nha");
+    const { session, resumed } = await startSession("Chu Nha", true);
     const state = hostStateOf(resumed.state);
 
     expect(state.session.pin).toBe(session.pin);
@@ -315,7 +320,7 @@ describe("SessionServer connection", () => {
     expect(state.session.settings).toEqual({
       rangeTop: 90,
       maxTicketsPerPlayer: null,
-      ticketsPerSet: 1,
+      ticketsPerSet: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
       manualReveal: true,
@@ -1129,6 +1134,23 @@ describe("ticket desk", () => {
 });
 
 describe("ticket sets", () => {
+  it("generates sets of three tickets by default", async () => {
+    const { host } = await startSession("Host", true);
+    const generated = await generateTickets(host, 1);
+
+    expect(generated.session.settings.ticketsPerSet).toBe(3);
+    expect(generated.desk).toEqual({
+      generated: 3,
+      claimed: 0,
+      unclaimed: 3,
+      revoked: 0,
+    });
+    expect(generated.session.tickets).toHaveLength(3);
+    expect(
+      new Set(generated.session.tickets.map((ticket) => ticket.setId)).size,
+    ).toBe(1);
+  });
+
   it("generates sets and claiming adds every ticket in the set to the player", async () => {
     const { session, host } = await startSession();
     await updateSettings(host, { ticketsPerSet: 3 });
@@ -2446,7 +2468,7 @@ describe("settings", () => {
   });
 
   it("rejects every invalid value and leaves the row unchanged", async () => {
-    const { session, host } = await startSession();
+    const { session, host } = await startSession("Host", true);
     const invalid: unknown[] = [
       { rangeTop: 19 },
       { rangeTop: 91 },
@@ -2482,7 +2504,7 @@ describe("settings", () => {
     expect(resumed.session.settings).toEqual({
       rangeTop: 90,
       maxTicketsPerPlayer: null,
-      ticketsPerSet: 1,
+      ticketsPerSet: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
       manualReveal: true,

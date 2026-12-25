@@ -161,7 +161,7 @@ export class SessionServer extends Server<Env> {
         "status TEXT NOT NULL, " +
         "range_top INTEGER NOT NULL, " +
         "max_tickets_per_player INTEGER, " +
-        "tickets_per_set INTEGER NOT NULL DEFAULT 1, " +
+        "tickets_per_set INTEGER NOT NULL DEFAULT 3, " +
         "false_claim_penalty_kind TEXT NOT NULL, " +
         "false_claim_penalty_draws INTEGER NOT NULL, " +
         "cohosts_can_play INTEGER NOT NULL, " +
@@ -183,7 +183,7 @@ export class SessionServer extends Server<Env> {
     }
     if (!sessionColumns.some((entry) => entry.name === "tickets_per_set")) {
       this.ctx.storage.sql.exec(
-        "ALTER TABLE session ADD COLUMN tickets_per_set INTEGER NOT NULL DEFAULT 1",
+        "ALTER TABLE session ADD COLUMN tickets_per_set INTEGER NOT NULL DEFAULT 3",
       );
     }
     this.ctx.storage.sql.exec(
@@ -2222,10 +2222,10 @@ export class SessionServer extends Server<Env> {
     this.ctx.storage.sql.exec(
       "INSERT INTO session (" +
         "id, pin, status, range_top, " +
-        "max_tickets_per_player, false_claim_penalty_kind, " +
+        "max_tickets_per_player, tickets_per_set, false_claim_penalty_kind, " +
         "false_claim_penalty_draws, cohosts_can_play, manual_reveal, " +
         "session_name" +
-        ") VALUES (?, ?, 'lobby', 90, NULL, " +
+        ") VALUES (?, ?, 'lobby', 90, NULL, 3, " +
         "'sit-out', 3, 0, 1, '')",
       payload.sid,
       payload.pin,

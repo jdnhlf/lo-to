@@ -152,6 +152,18 @@ describe("load", () => {
         await host.waitFor((state) => state.role === "host", "host connection");
 
         hostSocket.send(
+          JSON.stringify({
+            type: "update-settings",
+            settings: { ticketsPerSet: 1 },
+          }),
+        );
+        await host.waitFor(
+          (state) =>
+            state.role === "host" && state.session.settings.ticketsPerSet === 1,
+          "single ticket sets",
+        );
+
+        hostSocket.send(
           JSON.stringify({ type: "generate-tickets", count: TICKET_BATCH }),
         );
         await host.waitFor(
