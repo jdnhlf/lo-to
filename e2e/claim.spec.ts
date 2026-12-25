@@ -87,7 +87,7 @@ test("claims a ticket by typing its code in the lobby", async ({
       player.getByTestId("nickname-form").getByLabel("Nickname"),
     ).toHaveValue("Mai");
 
-    await player.getByLabel("Have a ticket code?").fill(code);
+    await player.getByLabel("OR have a ticket code?").fill(code);
     await player.getByRole("button", { name: "Find ticket" }).click();
 
     const preview = player.getByTestId("ticket-code-preview");
@@ -98,7 +98,7 @@ test("claims a ticket by typing its code in the lobby", async ({
     const mine = player.getByTestId("my-tickets");
     await expect(mine).toContainText(code);
     await expect(preview).toHaveCount(0);
-    await expect(player.getByLabel("Have a ticket code?")).toHaveValue("");
+    await expect(player.getByLabel("OR have a ticket code?")).toHaveValue("");
     await expect(player.getByTestId("lobby")).toHaveCount(0);
   } finally {
     await context.close();
@@ -157,7 +157,7 @@ test("claims tickets after the game has started", async ({
 
     const game = early.getByTestId("player-game");
     await expect(game).toBeVisible();
-    await early.getByLabel("Have a ticket code?").fill(secondCode);
+    await early.getByLabel("OR have a ticket code?").fill(secondCode);
     await early.getByRole("button", { name: "Find ticket" }).click();
     const codePreview = early.getByTestId("ticket-code-preview");
     await expect(codePreview).toContainText(secondCode);
@@ -231,7 +231,7 @@ test("shows a claimed ticket error in the lobby without listing other tickets", 
     ).toBeVisible();
     await expect(other.getByTestId("unclaimed-option")).toHaveCount(0);
 
-    await other.getByLabel("Have a ticket code?").fill(otherCode);
+    await other.getByLabel("OR have a ticket code?").fill(otherCode);
     await other.getByRole("button", { name: "Find ticket" }).click();
     const preview = other.getByTestId("ticket-code-preview");
     await expect(preview).toContainText(otherCode);

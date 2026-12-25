@@ -603,7 +603,7 @@ function ClaimPanel({
         type="button"
         data-testid="scan-qr-button"
         onClick={onScan}
-        className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
+        className="border-accent-gold bg-accent-gold text-accent-gold-ink min-h-12 rounded-lg border-2 px-5 py-3 text-base font-semibold shadow-sm transition hover:brightness-105 active:translate-y-px"
       >
         {t("scanButton")}
       </button>

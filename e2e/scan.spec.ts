@@ -82,7 +82,9 @@ test("keeps the player seat after scanning and claiming a ticket", async ({
       player.getByTestId("nickname-form").getByLabel("Nickname"),
     ).toHaveValue("Mai");
 
-    await player.getByRole("button", { name: "Scan QR", exact: true }).click();
+    await player
+      .getByRole("button", { name: "Scan ticket QR", exact: true })
+      .click();
     await player.waitForURL(`/t/${token}`, { timeout: 15000 });
     await expect(player.getByTestId("ticket-preview")).toContainText(code);
     await player.getByTestId("claim-button").click();
