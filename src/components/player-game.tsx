@@ -142,8 +142,8 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                           onClick={() => toggleMark(ticket, number)}
                           className={
                             ticket.marks.includes(number)
-                              ? "bg-accent-red text-background min-h-11 rounded-lg px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg"
-                              : "min-h-11 rounded-lg border border-zinc-300 px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
+                              ? "bg-accent-red text-background flex min-h-11 min-w-6 items-center justify-center rounded-lg border border-transparent px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg"
+                              : "flex min-h-11 min-w-6 items-center justify-center rounded-lg border border-zinc-300 px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
                           }
                         >
                           {number}
