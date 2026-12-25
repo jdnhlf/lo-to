@@ -12,6 +12,9 @@ const KEYS: Partial<Record<ErrorCode, TranslationKey>> = {
   "out-of-range": "errorOutOfRange",
   "already-drawn": "errorAlreadyDrawn",
   "not-allowed": "errorNotAllowed",
+  "ticket-limit": "claimRejectedLimit",
+  "claiming-closed": "claimClosed",
+  "no-unclaimed-tickets": "errorNoUnclaimedTickets",
 };
 
 export function errorTranslationKey(code: ErrorCode): TranslationKey {

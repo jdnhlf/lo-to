@@ -105,6 +105,88 @@ test("claims a ticket by typing its code in the lobby", async ({
   }
 });
 
+test("claims free tickets from the lobby up to the host limit", async ({
+  page,
+  request,
+  browser,
+}, testInfo) => {
+  const pin = await createHost(page, request);
+  await openHostTab(page, "settings");
+  await page.getByTestId("settings-max-tickets").fill("2");
+  await page.getByTestId("settings-save").click();
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many tickets").fill("3");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const rows = page.getByTestId("ticket-row");
+  await expect(rows).toHaveCount(3);
+
+  const context = await browser.newContext();
+  const player = await context.newPage();
+
+  try {
+    await player.goto(`/j?pin=${pin}`);
+    await player.getByLabel("Nickname").fill("Mai");
+    await player.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(player.getByTestId("player-lobby")).toBeVisible();
+
+    const claim = player.getByTestId("claim-ticket-button");
+    await expect(claim).toBeVisible();
+    await claim.click();
+
+    const mine = player.getByTestId("my-tickets");
+    await expect(mine.getByTestId("ticket-code")).toHaveCount(1);
+    await expect(rows).toHaveCount(2);
+    await expect(page.getByTestId("desk-counts").locator("dd")).toHaveText([
+      "3",
+      "1",
+      "2",
+      "0",
+    ]);
+    await captureEvidence(player, testInfo, "06-player-free-ticket.png");
+
+    await claim.click();
+    await expect(mine.getByTestId("ticket-code")).toHaveCount(2);
+    await expect(rows).toHaveCount(1);
+    await expect(claim).toBeDisabled();
+    await expect(player.getByTestId("player-lobby")).toContainText(
+      "You already hold the most tickets allowed.",
+    );
+    await expect(page.getByTestId("desk-counts").locator("dd")).toHaveText([
+      "3",
+      "2",
+      "1",
+      "0",
+    ]);
+
+    const otherContext = await browser.newContext();
+    const other = await otherContext.newPage();
+    try {
+      await other.goto(`/j?pin=${pin}`);
+      await other.getByLabel("Nickname").fill("Tuan");
+      await other.getByRole("button", { name: "Join", exact: true }).click();
+      await expect(other.getByTestId("player-lobby")).toBeVisible();
+
+      const otherClaim = other.getByTestId("claim-ticket-button");
+      await otherClaim.click();
+      await expect(
+        other.getByTestId("my-tickets").getByTestId("ticket-code"),
+      ).toHaveCount(1);
+      await expect(rows).toHaveCount(0);
+      await expect(page.getByTestId("desk-all-claimed")).toBeVisible();
+
+      await otherClaim.click();
+      await expect(other.getByTestId("error-message")).toHaveText(
+        "No unclaimed tickets are left.",
+      );
+    } finally {
+      await otherContext.close();
+    }
+  } finally {
+    await context.close();
+  }
+});
+
 test("claims tickets after the game has started", async ({
   page,
   request,
