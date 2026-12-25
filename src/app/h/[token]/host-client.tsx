@@ -243,7 +243,7 @@ export function HostClient({ credential }: { credential: string }) {
   const qrUrl = useQrDataUrl(tab === "general" ? joinLink : "");
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1
           data-testid="host-session-title"

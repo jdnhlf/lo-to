@@ -9,7 +9,7 @@ export function HomeContent({ name }: { name: string }) {
   const { t } = useLanguage();
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-6 py-16">
+    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-6 px-4 py-8 sm:px-6 sm:py-16">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-accent-red dark:text-accent-gold text-xs font-semibold tracking-widest uppercase">
           {name}
