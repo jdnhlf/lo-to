@@ -176,6 +176,9 @@ test(
       await expect(page).toHaveScreenshot("host-play.png", { fullPage: true });
       await captureEvidence(page, testInfo, "08-host-play.png");
       await captureEvidence(presentation, testInfo, "14-presentation-play.png");
+      await expect(presentation).toHaveScreenshot("presentation-play.png", {
+        fullPage: true,
+      });
 
       await presentation.getByRole("button", { name: "VI" }).click();
       await expect(presentation.getByText("Số hiện tại")).toBeVisible();
