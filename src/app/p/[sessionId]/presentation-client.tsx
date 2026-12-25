@@ -310,8 +310,8 @@ function Live({ state }: { state: PublicState }) {
                   data-latest={latest ? "true" : "false"}
                   className={
                     latest
-                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-2xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-4xl"
-                      : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-2xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-4xl"
+                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
+                      : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-3xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
                   }
                 >
                   {number}
@@ -321,7 +321,7 @@ function Live({ state }: { state: PublicState }) {
             {drawing ? (
               <li
                 data-testid="pending-chip"
-                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-2xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-4xl"
+                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
               >
                 ?
               </li>
@@ -424,12 +424,12 @@ function Stats({ stats }: { stats: GameStats }) {
         <div
           key={item.label}
           data-testid="present-stat"
-          className="festive-card rounded-xl px-4 py-3 sm:rounded-2xl sm:px-6 sm:py-5"
+          className="festive-card rounded-xl px-3 py-2 sm:rounded-2xl sm:px-4 sm:py-3"
         >
-          <dt className="text-muted-foreground text-base sm:text-lg">
+          <dt className="text-muted-foreground text-sm sm:text-base">
             {item.label}
           </dt>
-          <dd className="text-accent-red font-mono text-4xl font-semibold sm:text-6xl">
+          <dd className="text-accent-red font-mono text-2xl font-semibold sm:text-4xl">
             {item.value}
           </dd>
         </div>
