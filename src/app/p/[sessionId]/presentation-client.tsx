@@ -286,51 +286,62 @@ function Live({ state }: { state: PublicState }) {
         ) : null}
       </header>
 
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-accent-red text-2xl font-medium sm:text-3xl">
-            {t("gameBoardTitle")}
-          </h2>
-          <p className="text-muted-foreground text-lg sm:text-2xl">
-            {t("gameDrawnCount", { count: state.drawn.length })}
-          </p>
-        </div>
-        {visibleDrawn.length === 0 && !drawing ? (
-          <p className="text-muted-foreground text-lg sm:text-2xl">
-            {t("gameBoardEmpty")}
-          </p>
-        ) : (
-          <ul className="flex flex-wrap gap-2 sm:gap-3">
-            {sortedDrawn.map((number) => {
-              const latest = number === state.currentNumber && !drawing;
-              return (
+      <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-8">
+        <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 className="text-accent-red text-2xl font-medium sm:text-3xl">
+              {t("gameBoardTitle")}
+            </h2>
+            <p className="text-muted-foreground text-lg sm:text-2xl">
+              {t("gameDrawnCount", { count: state.drawn.length })}
+            </p>
+          </div>
+          {visibleDrawn.length === 0 && !drawing ? (
+            <p className="text-muted-foreground text-lg sm:text-2xl">
+              {t("gameBoardEmpty")}
+            </p>
+          ) : (
+            <ul className="flex flex-wrap gap-2 sm:gap-3">
+              {sortedDrawn.map((number) => {
+                const latest = number === state.currentNumber && !drawing;
+                return (
+                  <li
+                    key={number}
+                    data-testid="drawn-chip"
+                    data-latest={latest ? "true" : "false"}
+                    className={
+                      latest
+                        ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
+                        : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-3xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
+                    }
+                  >
+                    {number}
+                  </li>
+                );
+              })}
+              {drawing ? (
                 <li
-                  key={number}
-                  data-testid="drawn-chip"
-                  data-latest={latest ? "true" : "false"}
-                  className={
-                    latest
-                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
-                      : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-3xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
-                  }
+                  data-testid="pending-chip"
+                  className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
                 >
-                  {number}
+                  ?
                 </li>
-              );
-            })}
-            {drawing ? (
-              <li
-                data-testid="pending-chip"
-                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
-              >
-                ?
-              </li>
-            ) : null}
-          </ul>
-        )}
-      </div>
+              ) : null}
+            </ul>
+          )}
+        </div>
 
-      <Stats stats={state.stats} />
+        <dl className="grid grid-cols-2 gap-3 sm:w-64 sm:shrink-0 sm:grid-cols-1">
+          <StatCard
+            label={t("hostStatOneAway")}
+            value={state.stats.ticketsOneAway}
+          />
+          <StatCard
+            label={t("hostStatCompletedRows")}
+            value={state.stats.ticketsWithCompletedRow}
+          />
+        </dl>
+      </div>
     </section>
   );
 }
@@ -421,19 +432,22 @@ function Stats({ stats }: { stats: GameStats }) {
   return (
     <dl className="grid w-full gap-3 sm:grid-cols-3 sm:gap-5">
       {items.map((item) => (
-        <div
-          key={item.label}
-          data-testid="present-stat"
-          className="festive-card rounded-xl px-3 py-2 sm:rounded-2xl sm:px-4 sm:py-3"
-        >
-          <dt className="text-muted-foreground text-sm sm:text-base">
-            {item.label}
-          </dt>
-          <dd className="text-accent-red font-mono text-2xl font-semibold sm:text-4xl">
-            {item.value}
-          </dd>
-        </div>
+        <StatCard key={item.label} label={item.label} value={item.value} />
       ))}
     </dl>
+  );
+}
+
+function StatCard({ label, value }: { label: string; value: number }) {
+  return (
+    <div
+      data-testid="present-stat"
+      className="festive-card rounded-xl px-3 py-2 sm:rounded-2xl sm:px-4 sm:py-3"
+    >
+      <dt className="text-muted-foreground text-sm sm:text-base">{label}</dt>
+      <dd className="text-accent-red font-mono text-2xl font-semibold sm:text-4xl">
+        {value}
+      </dd>
+    </div>
   );
 }
