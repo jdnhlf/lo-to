@@ -8,7 +8,7 @@ export default function PresentationPage({
   return (
     <Suspense
       fallback={
-        <main className="flex min-h-dvh flex-1 items-center justify-center bg-zinc-950 px-10 py-10 text-3xl text-zinc-400">
+        <main className="flex min-h-dvh flex-1 items-center justify-center bg-zinc-950 px-4 py-10 text-3xl text-zinc-400 sm:px-10">
           {translate(DEFAULT_LANGUAGE, "loading")}
         </main>
       }

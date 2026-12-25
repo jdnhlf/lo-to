@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import { captureEvidence } from "./evidence";
 import { claimFromLink, createHost, openHostTab } from "./host-session";
+import { PHONE_VIEWPORT } from "./visual";
 
 async function drawPhysical(host: Page, number: string) {
   await host.getByLabel("Physical number").fill(number);
@@ -34,7 +35,9 @@ async function claimedTicket(
     .getAttribute("data-ticket-token");
   expect(ticketToken).toBeTruthy();
 
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const player = await context.newPage();
 
   await claimFromLink(player, ticketToken ?? "", "Mai");
@@ -42,7 +45,7 @@ async function claimedTicket(
   const claimed = player.getByTestId("my-tickets");
   await expect(claimed).toContainText("My tickets");
   const numbers = await claimed.getByTestId("ticket-number").allTextContents();
-  expect(numbers).toHaveLength(20);
+  expect(numbers).toHaveLength(15);
 
   await openHostTab(host, "general");
   await host.getByRole("button", { name: "Start game" }).click();
@@ -208,7 +211,9 @@ test("ending the game without a claim finishes it as a draw", async ({
   browser,
 }) => {
   const { context, player, pin } = await claimedTicket(page, browser, request);
-  const lateContext = await browser.newContext();
+  const lateContext = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const late = await lateContext.newPage();
 
   try {

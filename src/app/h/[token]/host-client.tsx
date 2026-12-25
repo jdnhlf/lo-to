@@ -243,7 +243,7 @@ export function HostClient({ credential }: { credential: string }) {
   const qrUrl = useQrDataUrl(tab === "general" ? joinLink : "");
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-6 py-12">
+    <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-12">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h1
           data-testid="host-session-title"
@@ -382,7 +382,6 @@ export function HostClient({ credential }: { credential: string }) {
                   role={hostState.role}
                   status={hostState.session.status}
                   game={hostState.session.game}
-                  rangeTop={hostState.session.settings.rangeTop}
                   manualReveal={hostState.session.settings.manualReveal}
                   send={sendGameMessage}
                 />
@@ -448,7 +447,6 @@ export function HostClient({ credential }: { credential: string }) {
             >
               <HostSettings
                 settings={hostState.session.settings}
-                status={hostState.session.status}
                 canSave={hostState.role === "host"}
                 send={socket.send}
               />
