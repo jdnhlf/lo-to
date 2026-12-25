@@ -173,6 +173,15 @@ test(
       );
       await expect(presentation.getByTestId("drawn-chip")).toHaveCount(1);
       await expect(presentation.getByTestId("drawn-chip")).toHaveText("7");
+      const liveStats = presentation.getByTestId("present-stat");
+      await expect(liveStats).toHaveCount(2);
+      await expect(liveStats.filter({ hasText: "Almost win" })).toHaveCount(1);
+      await expect(
+        liveStats.filter({ hasText: "Tickets with a completed row" }),
+      ).toHaveCount(1);
+      await expect(presentation.getByTestId("presentation")).not.toContainText(
+        "Tickets in play",
+      );
       await expect(page).toHaveScreenshot("host-play.png", { fullPage: true });
       await captureEvidence(page, testInfo, "08-host-play.png");
       await captureEvidence(presentation, testInfo, "14-presentation-play.png");
