@@ -13,6 +13,7 @@ export type FalseClaimPenalty =
 export type Settings = {
   rangeTop: number;
   maxTicketsPerPlayer: number | null;
+  ticketsPerSet: number;
   falseClaimPenalty: FalseClaimPenalty;
   cohostsCanPlay: boolean;
   manualReveal: boolean;
@@ -31,6 +32,7 @@ export type Player = {
 
 export type Ticket = {
   id: string;
+  setId: string;
   code: string;
   rows: number[][];
   ownerId: string | null;
@@ -43,6 +45,7 @@ export type TicketOption = {
   id: string;
   code: string;
   rows: number[][];
+  tickets: { id: string; rows: number[][] }[];
 };
 
 export type PlayerTicket = {

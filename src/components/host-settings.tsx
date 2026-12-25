@@ -20,6 +20,7 @@ type Draft = {
   sessionName: string;
   rangeTop: string;
   maxTickets: string;
+  ticketsPerSet: string;
   penalty: FalseClaimPenalty["kind"];
   penaltyDraws: string;
   cohostsCanPlay: boolean;
@@ -30,6 +31,8 @@ const MIN_RANGE = 20;
 const MAX_RANGE = 90;
 const MIN_TICKETS = 1;
 const MAX_TICKETS = 200;
+const MIN_TICKETS_PER_SET = 1;
+const MAX_TICKETS_PER_SET = 3;
 const MIN_PENALTY_DRAWS = 1;
 const MAX_PENALTY_DRAWS = 20;
 const DEFAULT_PENALTY_DRAWS = 3;
@@ -42,6 +45,7 @@ function draftFrom(settings: Settings): Draft {
       settings.maxTicketsPerPlayer === null
         ? ""
         : String(settings.maxTicketsPerPlayer),
+    ticketsPerSet: String(settings.ticketsPerSet),
     penalty: settings.falseClaimPenalty.kind,
     penaltyDraws:
       settings.falseClaimPenalty.kind === "sit-out"
@@ -78,9 +82,15 @@ export function HostSettings({
     const rangeTop = Number(draft.rangeTop);
     const maxTickets =
       draft.maxTickets.trim() === "" ? null : Number(draft.maxTickets);
+    const ticketsPerSet = Number(draft.ticketsPerSet);
     const penaltyDraws = Number(draft.penaltyDraws);
     const ticketsValid =
       maxTickets === null || inRange(maxTickets, MIN_TICKETS, MAX_TICKETS);
+    const setSizeValid = inRange(
+      ticketsPerSet,
+      MIN_TICKETS_PER_SET,
+      MAX_TICKETS_PER_SET,
+    );
     const penaltyValid =
       draft.penalty === "none" ||
       inRange(penaltyDraws, MIN_PENALTY_DRAWS, MAX_PENALTY_DRAWS);
@@ -88,6 +98,7 @@ export function HostSettings({
     if (
       !inRange(rangeTop, MIN_RANGE, MAX_RANGE) ||
       !ticketsValid ||
+      !setSizeValid ||
       !penaltyValid
     ) {
       setFormError(t("settingsErrorInvalid"));
@@ -101,6 +112,7 @@ export function HostSettings({
         sessionName: draft.sessionName.trim(),
         rangeTop,
         maxTicketsPerPlayer: maxTickets,
+        ticketsPerSet,
         falseClaimPenalty:
           draft.penalty === "sit-out"
             ? { kind: "sit-out", draws: penaltyDraws }
@@ -176,6 +188,33 @@ export function HostSettings({
             onChange={(event) => update({ maxTickets: event.target.value })}
             className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
           />
+        </label>
+
+        <label
+          htmlFor={`${id}-set-size`}
+          className="flex flex-col gap-1 text-sm"
+        >
+          <span className="font-medium">{t("settingsSetSizeLabel")}</span>
+          <select
+            id={`${id}-set-size`}
+            data-testid="settings-set-size"
+            name="tickets-per-set"
+            value={draft.ticketsPerSet}
+            onChange={(event) => update({ ticketsPerSet: event.target.value })}
+            className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            {Array.from(
+              { length: MAX_TICKETS_PER_SET - MIN_TICKETS_PER_SET + 1 },
+              (_, index) => MIN_TICKETS_PER_SET + index,
+            ).map((size) => (
+              <option key={size} value={size}>
+                {size}
+              </option>
+            ))}
+          </select>
+          <span className="text-xs text-zinc-500 dark:text-zinc-400">
+            {t("settingsSetSizeHint")}
+          </span>
         </label>
 
         <label

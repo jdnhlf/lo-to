@@ -245,3 +245,53 @@ test("shows a claimed ticket error in the lobby without listing other tickets", 
     await otherContext.close();
   }
 });
+
+test("claims a set and adds every ticket in it to the player", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const pin = await createHost(page, request);
+  await openHostTab(page, "settings");
+  await page.getByTestId("settings-set-size").selectOption("2");
+  await page.getByTestId("settings-save").click();
+
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many sets").fill("2");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const counts = page.getByTestId("desk-counts");
+  await expect(counts.locator("dd")).toHaveText(["4", "0", "4", "0"]);
+  const rows = page.getByTestId("ticket-row");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("2 tickets");
+
+  const ticketToken = await rows.first().getAttribute("data-ticket-token");
+  const ticketCode =
+    (await rows.first().getByTestId("ticket-code").textContent()) ?? "";
+  expect(ticketToken).toBeTruthy();
+
+  const context = await browser.newContext();
+  const player = await context.newPage();
+
+  try {
+    await player.goto(`/t/${ticketToken}`);
+    await player.getByLabel("Nickname").fill("Mai");
+    await player.getByRole("button", { name: "Join", exact: true }).click();
+
+    const preview = player.getByTestId("ticket-preview");
+    await expect(preview).toContainText(ticketCode);
+    await expect(preview).toContainText("2 tickets in this set");
+    await preview.getByTestId("claim-button").click();
+
+    await expect(player).toHaveURL(`/j?pin=${pin}`);
+    const mine = player.getByTestId("my-tickets");
+    await expect(mine.locator("li")).toHaveCount(2);
+    await expect(mine).toContainText(ticketCode);
+
+    await expect(counts.locator("dd")).toHaveText(["4", "2", "2", "0"]);
+    await expect(rows).toHaveCount(1);
+  } finally {
+    await context.close();
+  }
+});

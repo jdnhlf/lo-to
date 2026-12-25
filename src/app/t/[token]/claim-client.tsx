@@ -116,7 +116,7 @@ export function ClaimClient({ token }: { token: string }) {
       ? (player.tickets.find((ticket) => ticket.id === targetId) ?? null)
       : null;
   const ownTicket =
-    claimedTicket ?? (preview?.status === "owned" ? preview.ticket : null);
+    (preview?.status === "owned" ? preview.ticket : null) ?? claimedTicket;
   const claimPending =
     claiming && !ownTicket && !socket.claimRejection && !socket.error;
   const failure = useMemo<ClaimFailure | null>(() => {
@@ -291,7 +291,18 @@ export function ClaimClient({ token }: { token: string }) {
           >
             {ownTicket.code}
           </p>
-          <TicketGrid rows={ownTicket.rows} />
+          {"tickets" in ownTicket && ownTicket.tickets.length > 1 ? (
+            <p className="text-center text-sm font-medium">
+              {t("claimPreviewSet", { count: ownTicket.tickets.length })}
+            </p>
+          ) : null}
+          <div className="flex flex-col gap-3">
+            {("tickets" in ownTicket ? ownTicket.tickets : [ownTicket]).map(
+              (ticket) => (
+                <TicketGrid key={ticket.id} rows={ticket.rows} />
+              ),
+            )}
+          </div>
           <Link href={`/j?pin=${link.pin}`} className="text-sm underline">
             {t("claimLobbyLink")}
           </Link>
@@ -314,7 +325,18 @@ export function ClaimClient({ token }: { token: string }) {
           >
             {preview.ticket.code}
           </p>
-          <TicketGrid rows={preview.ticket.rows} />
+          {preview.ticket.tickets.length > 1 ? (
+            <p className="text-center text-sm font-medium">
+              {t("claimPreviewSet", {
+                count: preview.ticket.tickets.length,
+              })}
+            </p>
+          ) : null}
+          <div className="flex flex-col gap-3">
+            {preview.ticket.tickets.map((ticket) => (
+              <TicketGrid key={ticket.id} rows={ticket.rows} />
+            ))}
+          </div>
           <button
             type="button"
             data-testid="claim-button"

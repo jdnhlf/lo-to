@@ -51,6 +51,7 @@ type SessionRow = {
   status: string;
   range_top: number;
   max_tickets_per_player: number | null;
+  tickets_per_set: number;
   false_claim_penalty_kind: string;
   false_claim_penalty_draws: number;
   cohosts_can_play: number;
@@ -71,12 +72,14 @@ type PlayerRow = {
 
 type TicketRow = {
   id: string;
+  set_id: string;
   code: string;
   rows: string;
   owner_id: string | null;
   revoked: number;
   created_at: number;
   token: string;
+  display_code?: string;
 };
 
 type DeskRow = {
@@ -158,6 +161,7 @@ export class SessionServer extends Server<Env> {
         "status TEXT NOT NULL, " +
         "range_top INTEGER NOT NULL, " +
         "max_tickets_per_player INTEGER, " +
+        "tickets_per_set INTEGER NOT NULL DEFAULT 1, " +
         "false_claim_penalty_kind TEXT NOT NULL, " +
         "false_claim_penalty_draws INTEGER NOT NULL, " +
         "cohosts_can_play INTEGER NOT NULL, " +
@@ -177,6 +181,11 @@ export class SessionServer extends Server<Env> {
         "ALTER TABLE session ADD COLUMN manual_reveal INTEGER NOT NULL DEFAULT 1",
       );
     }
+    if (!sessionColumns.some((entry) => entry.name === "tickets_per_set")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE session ADD COLUMN tickets_per_set INTEGER NOT NULL DEFAULT 1",
+      );
+    }
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS players (" +
         "id TEXT PRIMARY KEY, " +
@@ -189,12 +198,24 @@ export class SessionServer extends Server<Env> {
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS tickets (" +
         "id TEXT PRIMARY KEY, " +
+        "set_id TEXT NOT NULL DEFAULT '', " +
         "code TEXT NOT NULL UNIQUE, " +
         "rows TEXT NOT NULL, " +
         "owner_id TEXT, " +
         "revoked INTEGER NOT NULL, " +
         "created_at INTEGER NOT NULL, " +
         "token TEXT NOT NULL)",
+    );
+    const ticketColumns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(tickets)")
+      .toArray();
+    if (!ticketColumns.some((entry) => entry.name === "set_id")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE tickets ADD COLUMN set_id TEXT NOT NULL DEFAULT ''",
+      );
+    }
+    this.ctx.storage.sql.exec(
+      "UPDATE tickets SET set_id = id WHERE set_id = ''",
     );
     this.ctx.storage.sql.exec(
       "CREATE INDEX IF NOT EXISTS tickets_owner ON tickets(owner_id)",
@@ -768,6 +789,21 @@ export class SessionServer extends Server<Env> {
       recognised += 1;
     }
 
+    if (Object.hasOwn(raw, "ticketsPerSet")) {
+      const value = raw.ticketsPerSet;
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < 1 ||
+        value > 3
+      ) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.ticketsPerSet = value;
+      recognised += 1;
+    }
+
     if (Object.hasOwn(raw, "falseClaimPenalty")) {
       const value = raw.falseClaimPenalty;
       if (typeof value !== "object" || value === null || Array.isArray(value)) {
@@ -841,12 +877,13 @@ export class SessionServer extends Server<Env> {
 
     this.ctx.storage.sql.exec(
       "UPDATE session SET range_top = ?, " +
-        "max_tickets_per_player = ?, " +
+        "max_tickets_per_player = ?, tickets_per_set = ?, " +
         "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
         "cohosts_can_play = ?, manual_reveal = ?, session_name = ? " +
         "WHERE id = ?",
       next.rangeTop,
       next.maxTicketsPerPlayer,
+      next.ticketsPerSet,
       next.falseClaimPenalty.kind,
       next.falseClaimPenalty.kind === "sit-out"
         ? next.falseClaimPenalty.draws
@@ -1063,7 +1100,10 @@ export class SessionServer extends Server<Env> {
     }
 
     const secret = this.env.TOKEN_SECRET;
-    const ids = Array.from({ length: count }, () => crypto.randomUUID());
+    const setSize = session.tickets_per_set;
+    const ids = Array.from({ length: count * setSize }, () =>
+      crypto.randomUUID(),
+    );
     const tokens = await Promise.all(
       ids.map((id) => signTicketToken(this.name, id, session.pin, secret)),
     );
@@ -1071,18 +1111,20 @@ export class SessionServer extends Server<Env> {
 
     this.ctx.storage.transactionSync(() => {
       const existing = this.ticketRows();
-      const generated = generateTickets(count, {
+      const generated = generateTickets(ids.length, {
         rangeTop: session.range_top,
         existing: existing.map((row) => parseTicketRows(row.rows)),
       });
       const taken = new Set(existing.map((row) => row.code));
 
       for (const [index, rows] of generated.entries()) {
+        const setId = ids[Math.floor(index / setSize) * setSize];
         this.ctx.storage.sql.exec(
           "INSERT INTO tickets " +
-            "(id, code, rows, owner_id, revoked, created_at, token) " +
-            "VALUES (?, ?, ?, NULL, 0, ?, ?)",
+            "(id, set_id, code, rows, owner_id, revoked, created_at, token) " +
+            "VALUES (?, ?, ?, ?, NULL, 0, ?, ?)",
           ids[index],
+          setId,
           uniqueTicketCode(taken),
           JSON.stringify(rows),
           createdAt,
@@ -1125,18 +1167,19 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "ticket-not-found");
       return;
     }
-    if (ticket.owner_id !== null) {
+    const set = this.setTickets(ticket.set_id);
+    if (set.some((row) => row.owner_id !== null)) {
       this.sendError(connection, "ticket-claimed");
       return;
     }
-    if (ticket.revoked === 1) {
+    if (set.some((row) => row.revoked === 1)) {
       this.sendError(connection, "ticket-revoked");
       return;
     }
 
     this.ctx.storage.sql.exec(
-      "UPDATE tickets SET revoked = 1 WHERE id = ?",
-      ticketId,
+      "UPDATE tickets SET revoked = 1 WHERE set_id = ?",
+      ticket.set_id,
     );
     this.broadcastState();
   }
@@ -1170,7 +1213,10 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (ticket.revoked === 1) {
+    const set = this.setTickets(ticket.set_id);
+    const tickets = set.length > 0 ? set : [ticket];
+
+    if (tickets.some((row) => row.revoked === 1)) {
       this.send(connection, {
         type: "ticket-preview",
         ticket: null,
@@ -1180,18 +1226,19 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (ticket.owner_id === player.id) {
+    const owned = tickets.find((row) => row.owner_id !== null);
+    if (owned && owned.owner_id === player.id) {
       this.send(connection, {
         type: "ticket-preview",
-        ticket: toTicketOption(ticket),
+        ticket: toTicketOption(tickets),
         status: "owned",
         ownerNickname: player.nickname,
       });
       return;
     }
 
-    if (ticket.owner_id !== null) {
-      const owner = this.playerRow(ticket.owner_id);
+    if (owned) {
+      const owner = this.playerRow(owned.owner_id ?? "");
       this.send(connection, {
         type: "ticket-preview",
         ticket: null,
@@ -1203,7 +1250,7 @@ export class SessionServer extends Server<Env> {
 
     this.send(connection, {
       type: "ticket-preview",
-      ticket: toTicketOption(ticket),
+      ticket: toTicketOption(tickets),
       status: "available",
       ownerNickname: null,
     });
@@ -1235,26 +1282,32 @@ export class SessionServer extends Server<Env> {
       this.claimRejected(connection, "not-found", null);
       return;
     }
-    if (ticket.revoked === 1) {
+    const set = this.setTickets(ticket.set_id);
+    const tickets = set.length > 0 ? set : [ticket];
+    if (tickets.some((row) => row.revoked === 1)) {
       this.claimRejected(connection, "revoked", null);
       return;
     }
-    if (ticket.owner_id !== null) {
-      const owner = this.playerRow(ticket.owner_id);
+    const owned = tickets.find((row) => row.owner_id !== null);
+    if (owned) {
+      const owner = this.playerRow(owned.owner_id ?? "");
       this.claimRejected(connection, "claimed", owner?.nickname ?? null);
       return;
     }
 
     const limit = session.max_tickets_per_player;
-    if (limit !== null && this.ticketCount(player.id) >= limit) {
+    if (
+      limit !== null &&
+      this.ticketCount(player.id) + tickets.length > limit
+    ) {
       this.claimRejected(connection, "limit", null);
       return;
     }
 
     this.ctx.storage.sql.exec(
-      "UPDATE tickets SET owner_id = ? WHERE id = ?",
+      "UPDATE tickets SET owner_id = ? WHERE set_id = ?",
       player.id,
-      ticket.id,
+      ticket.set_id,
     );
     this.broadcastState();
   }
@@ -2107,13 +2160,21 @@ export class SessionServer extends Server<Env> {
     status: SessionStatus,
     settings: Settings,
   ): SessionState {
+    const rows = this.ticketRows();
+    const setCodes = new Map<string, string>();
+    for (const row of rows) {
+      if (row.id === row.set_id) setCodes.set(row.set_id, row.code);
+    }
+
     return {
       id: session.id,
       pin: session.pin,
       status,
       settings,
       players: this.playerRows().map(toPlayer),
-      tickets: this.ticketRows().map(toTicket),
+      tickets: rows.map((row) =>
+        toTicket(row, setCodes.get(row.set_id) ?? row.code),
+      ),
       game: this.gameState(),
     };
   }
@@ -2284,14 +2345,24 @@ export class SessionServer extends Server<Env> {
       .toArray();
   }
 
+  private setTickets(setId: string): TicketRow[] {
+    return this.ctx.storage.sql
+      .exec<TicketRow>(
+        "SELECT * FROM tickets WHERE set_id = ? ORDER BY rowid",
+        setId,
+      )
+      .toArray();
+  }
+
   private playerTickets(
     playerId: string,
     drawn: readonly number[],
   ): PlayerTicket[] {
     return this.ctx.storage.sql
       .exec<TicketRow>(
-        "SELECT * FROM tickets " +
-          "WHERE owner_id = ? AND revoked = 0 ORDER BY rowid",
+        "SELECT t.*, COALESCE(s.code, t.code) AS display_code " +
+          "FROM tickets t LEFT JOIN tickets s ON s.id = t.set_id " +
+          "WHERE t.owner_id = ? AND t.revoked = 0 ORDER BY t.rowid",
         playerId,
       )
       .toArray()
@@ -2299,7 +2370,7 @@ export class SessionServer extends Server<Env> {
         const rows = parseTicketRows(row.rows);
         return {
           id: row.id,
-          code: row.code,
+          code: row.display_code ?? row.code,
           rows,
           marks: this.ticketMarks(row.id),
           status: ticketStatus(rows, drawn),
@@ -2405,6 +2476,7 @@ function toSettings(row: SessionRow): Settings {
   return {
     rangeTop: row.range_top,
     maxTicketsPerPlayer: row.max_tickets_per_player,
+    ticketsPerSet: row.tickets_per_set,
     falseClaimPenalty:
       row.false_claim_penalty_kind === "sit-out"
         ? { kind: "sit-out", draws: row.false_claim_penalty_draws }
@@ -2438,10 +2510,11 @@ function ownResult(
   return { won: false, winningRow: null };
 }
 
-function toTicket(row: TicketRow): Ticket {
+function toTicket(row: TicketRow, code: string): Ticket {
   return {
     id: row.id,
-    code: row.code,
+    setId: row.set_id,
+    code,
     rows: parseTicketRows(row.rows),
     ownerId: row.owner_id,
     revoked: row.revoked === 1,
@@ -2454,11 +2527,16 @@ function parseTicketRows(rows: string): number[][] {
   return JSON.parse(rows) as number[][];
 }
 
-function toTicketOption(row: TicketRow): TicketOption {
+function toTicketOption(rows: TicketRow[]): TicketOption {
+  const lead = rows.find((row) => row.id === row.set_id) ?? rows[0];
   return {
-    id: row.id,
-    code: row.code,
-    rows: parseTicketRows(row.rows),
+    id: lead.id,
+    code: lead.code,
+    rows: parseTicketRows(lead.rows),
+    tickets: rows.map((row) => ({
+      id: row.id,
+      rows: parseTicketRows(row.rows),
+    })),
   };
 }
 
