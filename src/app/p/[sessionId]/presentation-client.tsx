@@ -39,9 +39,9 @@ export function PresentationClient({ sessionId }: { sessionId: string }) {
   return (
     <main
       data-testid="presentation"
-      className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-8 px-6 py-8 sm:px-10"
+      className="text-foreground relative flex min-h-dvh w-full flex-1 flex-col gap-6 px-4 pt-14 pb-6 sm:gap-8 sm:px-10 sm:py-8"
     >
-      <div className="absolute top-4 right-4 z-20 flex items-center gap-2">
+      <div className="absolute top-3 right-3 z-20 flex items-center gap-2 sm:top-4 sm:right-4">
         <LanguageToggle />
       </div>
       {!state ? (
@@ -71,40 +71,40 @@ function Lobby({
   const { t } = useLanguage();
 
   return (
-    <section className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
+    <section className="flex flex-1 flex-col items-center justify-center gap-4 text-center sm:gap-6">
       {state.sessionName ? (
         <p
           data-testid="present-session-name"
-          className="festive-title text-4xl font-semibold"
+          className="festive-title max-w-full text-3xl font-semibold break-words sm:text-4xl"
         >
           {state.sessionName}
         </p>
       ) : null}
 
-      <div className="flex w-full flex-col items-center justify-center gap-6 sm:flex-row sm:items-center">
-        <div className="festive-card flex shrink-0 flex-col items-center gap-1 rounded-[2rem] px-6 py-4">
+      <div className="flex w-full flex-col items-center justify-center gap-4 sm:flex-row sm:items-center sm:gap-6">
+        <div className="festive-card flex max-w-full shrink-0 flex-col items-center gap-1 rounded-[1.5rem] px-4 py-3 sm:rounded-[2rem] sm:px-6 sm:py-4">
           <p className="text-accent-red text-sm font-semibold tracking-[0.4em] uppercase">
             {t("pinLabel")}
           </p>
           <p
             data-testid="present-pin"
-            className="festive-title font-mono text-[clamp(3.5rem,7vw,6rem)] leading-none font-semibold tracking-[0.12em]"
+            className="festive-title font-mono text-[clamp(2.25rem,13vw,4rem)] leading-none font-semibold tracking-[0.12em] sm:text-[clamp(3.5rem,7vw,6rem)]"
           >
             {state.pin}
           </p>
         </div>
 
-        <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center sm:gap-5">
+        <div className="flex w-full flex-col items-center gap-5 sm:w-auto sm:flex-row sm:items-center sm:gap-5">
           {qrUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               data-testid="present-qr"
               src={qrUrl}
               alt={t("presentQrAlt")}
-              className="border-accent-gold h-48 w-48 rounded-2xl border-4 bg-white p-3 shadow-xl"
+              className="border-accent-gold h-40 w-40 rounded-2xl border-4 bg-white p-3 shadow-xl sm:h-48 sm:w-48"
             />
           ) : null}
-          <div className="flex max-w-sm flex-col gap-2 text-center sm:text-left">
+          <div className="flex w-full max-w-sm flex-col gap-2 text-center sm:w-auto sm:text-left">
             <p className="text-accent-red text-xl font-semibold sm:text-2xl">
               {t("presentJoinTitle")}
             </p>
@@ -147,7 +147,7 @@ function PlayerWordCloud({ names }: { names: string[] }) {
     <ul
       data-testid="player-word-cloud"
       aria-label={t("presentPlayersLabel")}
-      className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-x-5 gap-y-3"
+      className="flex w-full max-w-5xl flex-wrap items-center justify-center gap-x-3 gap-y-2 sm:gap-x-5 sm:gap-y-3"
     >
       {names.map((name) => {
         const hash = hashName(name);
@@ -247,16 +247,16 @@ function Live({ state }: { state: PublicState }) {
   }, [drawing]);
 
   return (
-    <section className="flex flex-1 flex-col gap-8">
-      <header className="flex flex-wrap items-start justify-between gap-6">
+    <section className="flex flex-1 flex-col gap-6 sm:gap-8">
+      <header className="flex flex-col items-center justify-center gap-4 text-center">
         <div
           data-testid="current-card"
-          className="festive-card flex flex-col items-center gap-1 rounded-[2rem] px-8 py-4 text-center"
+          className="festive-card flex w-full max-w-md flex-col items-center gap-1 rounded-[1.5rem] px-4 py-3 text-center sm:w-auto sm:max-w-none sm:rounded-[2rem] sm:px-8 sm:py-4"
         >
           {state.sessionName ? (
             <p
               data-testid="present-session-name"
-              className="text-accent-red text-lg font-semibold tracking-wide"
+              className="text-accent-red max-w-full text-base font-semibold tracking-wide break-words sm:text-lg"
             >
               {state.sessionName}
             </p>
@@ -270,7 +270,7 @@ function Live({ state }: { state: PublicState }) {
             <p
               key={state.currentNumber ?? "none"}
               data-testid="current-number"
-              className="festive-number number-pop min-w-[2ch] text-center font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums"
+              className="festive-number number-pop min-w-[2ch] text-center font-mono text-[clamp(4rem,20vw,8rem)] leading-none font-semibold tabular-nums sm:text-[clamp(6rem,14vw,11rem)]"
             >
               {state.currentNumber ?? "-"}
             </p>
@@ -279,7 +279,7 @@ function Live({ state }: { state: PublicState }) {
         {state.status === "paused" ? (
           <p
             data-testid="present-paused"
-            className="border-accent-red/40 bg-accent-gold/20 text-accent-red rounded-full border-2 px-8 py-3 text-3xl font-semibold"
+            className="border-accent-red/40 bg-accent-gold/20 text-accent-red rounded-full border-2 px-6 py-2 text-2xl font-semibold sm:px-8 sm:py-3 sm:text-3xl"
           >
             {t("playerPaused")}
           </p>
@@ -287,20 +287,20 @@ function Live({ state }: { state: PublicState }) {
       </header>
 
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-4">
-          <h2 className="text-accent-red text-3xl font-medium">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-accent-red text-2xl font-medium sm:text-3xl">
             {t("gameBoardTitle")}
           </h2>
-          <p className="text-muted-foreground text-2xl">
+          <p className="text-muted-foreground text-lg sm:text-2xl">
             {t("gameDrawnCount", { count: state.drawn.length })}
           </p>
         </div>
         {visibleDrawn.length === 0 && !drawing ? (
-          <p className="text-muted-foreground text-2xl">
+          <p className="text-muted-foreground text-lg sm:text-2xl">
             {t("gameBoardEmpty")}
           </p>
         ) : (
-          <ul className="flex flex-wrap gap-3">
+          <ul className="flex flex-wrap gap-2 sm:gap-3">
             {sortedDrawn.map((number) => {
               const latest = number === state.currentNumber && !drawing;
               return (
@@ -310,8 +310,8 @@ function Live({ state }: { state: PublicState }) {
                   data-latest={latest ? "true" : "false"}
                   className={
                     latest
-                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
-                      : "border-accent-gold/60 bg-card text-foreground rounded-xl border-2 px-5 py-2 font-mono text-4xl"
+                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-2xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-4xl"
+                      : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-2xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-4xl"
                   }
                 >
                   {number}
@@ -321,7 +321,7 @@ function Live({ state }: { state: PublicState }) {
             {drawing ? (
               <li
                 data-testid="pending-chip"
-                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-xl border-2 px-5 py-2 font-mono text-4xl shadow-lg"
+                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-2xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-4xl"
               >
                 ?
               </li>
@@ -350,7 +350,7 @@ function DrawingNumber({ number }: { number: number }) {
   return (
     <p
       data-testid="drawing"
-      className="festive-number min-w-[2ch] animate-pulse text-center font-mono text-[clamp(6rem,14vw,11rem)] leading-none font-semibold tabular-nums"
+      className="festive-number min-w-[2ch] animate-pulse text-center font-mono text-[clamp(4rem,20vw,8rem)] leading-none font-semibold tabular-nums sm:text-[clamp(6rem,14vw,11rem)]"
     >
       {firstDigit}
       {spinning ? String((tick * 7) % 10) : null}
@@ -369,33 +369,33 @@ function Finished({
   const won = result.outcome === "win";
 
   return (
-    <section className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
+    <section className="flex flex-1 flex-col items-center justify-center gap-6 text-center sm:gap-8">
       {sessionName ? (
         <p
           data-testid="present-session-name"
-          className="text-accent-red text-xl font-semibold tracking-wide"
+          className="text-accent-red max-w-full text-lg font-semibold tracking-wide break-words sm:text-xl"
         >
           {sessionName}
         </p>
       ) : null}
-      <p className="festive-title text-5xl font-semibold">
+      <p className="festive-title max-w-full text-3xl font-semibold break-words sm:text-5xl">
         {t(won ? "presentClaimWin" : "hostResultDraw")}
       </p>
 
       {won ? (
-        <p className="border-accent-red/30 bg-accent-gold/15 text-accent-red rounded-full border-2 px-8 py-3 text-2xl font-semibold">
+        <p className="border-accent-red/30 bg-accent-gold/15 text-accent-red rounded-full border-2 px-6 py-2 text-xl font-semibold sm:px-8 sm:py-3 sm:text-2xl">
           {t("presentClaimPaused")}
         </p>
       ) : null}
 
       {result.winningRow ? (
-        <div className="festive-card flex flex-col items-center gap-2 rounded-[2rem] px-10 py-6">
+        <div className="festive-card flex w-full max-w-md flex-col items-center gap-2 rounded-[1.5rem] px-4 py-4 sm:w-auto sm:max-w-none sm:rounded-[2rem] sm:px-10 sm:py-6">
           <p className="text-accent-red text-sm font-medium tracking-widest uppercase">
             {t("hostWinningRow")}
           </p>
           <p
             data-testid="winning-row"
-            className="festive-number font-mono text-6xl tracking-widest"
+            className="festive-number max-w-full font-mono text-4xl tracking-widest break-words sm:text-6xl"
           >
             {result.winningRow.join(", ")}
           </p>
@@ -419,15 +419,17 @@ function Stats({ stats }: { stats: GameStats }) {
   ];
 
   return (
-    <dl className="grid gap-5 sm:grid-cols-3">
+    <dl className="grid w-full gap-3 sm:grid-cols-3 sm:gap-5">
       {items.map((item) => (
         <div
           key={item.label}
           data-testid="present-stat"
-          className="festive-card rounded-2xl px-6 py-5"
+          className="festive-card rounded-xl px-4 py-3 sm:rounded-2xl sm:px-6 sm:py-5"
         >
-          <dt className="text-muted-foreground text-lg">{item.label}</dt>
-          <dd className="text-accent-red font-mono text-6xl font-semibold">
+          <dt className="text-muted-foreground text-base sm:text-lg">
+            {item.label}
+          </dt>
+          <dd className="text-accent-red font-mono text-4xl font-semibold sm:text-6xl">
             {item.value}
           </dd>
         </div>
