@@ -9,13 +9,13 @@ export function TicketGrid({ rows }: { rows: number[][] }) {
             <span
               key={`${rowIndex}-${columnIndex}`}
               aria-hidden="true"
-              className="min-h-11"
+              className="min-h-9"
             />
           ) : (
             <span
               key={`${rowIndex}-${columnIndex}`}
               data-testid="ticket-number"
-              className="flex min-h-11 min-w-6 items-center justify-center rounded border border-zinc-300 px-0.5 py-2 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
+              className="flex min-h-9 min-w-6 items-center justify-center rounded border border-zinc-300 px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
             >
               {number}
             </span>
