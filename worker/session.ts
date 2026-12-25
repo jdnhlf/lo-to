@@ -361,6 +361,11 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
+    if (received.type === "claim-free-ticket") {
+      this.claimFreeTicket(connection, player);
+      return;
+    }
+
     if (received.type === "preview-ticket") {
       await this.previewTicket(connection, player, received);
       return;
@@ -1248,6 +1253,49 @@ export class SessionServer extends Server<Env> {
     const limit = session.max_tickets_per_player;
     if (limit !== null && this.ticketCount(player.id) >= limit) {
       this.claimRejected(connection, "limit", null);
+      return;
+    }
+
+    this.ctx.storage.sql.exec(
+      "UPDATE tickets SET owner_id = ? WHERE id = ?",
+      player.id,
+      ticket.id,
+    );
+    this.broadcastState();
+  }
+
+  private claimFreeTicket(connection: Connection, player: PlayerRow): void {
+    if (player.role !== "player") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    if (!claimingOpen(session.status as SessionStatus)) {
+      this.sendError(connection, "claiming-closed");
+      return;
+    }
+
+    const limit = session.max_tickets_per_player;
+    if (limit !== null && this.ticketCount(player.id) >= limit) {
+      this.sendError(connection, "ticket-limit");
+      return;
+    }
+
+    const ticket = this.ctx.storage.sql
+      .exec<TicketRow>(
+        "SELECT * FROM tickets " +
+          "WHERE owner_id IS NULL AND revoked = 0 " +
+          "ORDER BY rowid LIMIT 1",
+      )
+      .toArray()[0];
+    if (!ticket) {
+      this.sendError(connection, "no-unclaimed-tickets");
       return;
     }
 

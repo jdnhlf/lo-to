@@ -43,6 +43,7 @@ import { useStoredPlayerSession } from "@/lib/use-stored-session";
 import type {
   ClaimRejectedMessage,
   ClientMessage,
+  SessionStatus,
   TicketOption,
   TicketPreviewMessage,
 } from "../../../shared/protocol";
@@ -361,6 +362,15 @@ export function JoinClient() {
       ? claimFailureMessage(claimFailure, t)
       : null;
   const state = socket.state;
+  const freeClaimLimitReached =
+    state?.role === "player" &&
+    state.settings.maxTicketsPerPlayer !== null &&
+    state.me.ticketCount >= state.settings.maxTicketsPerPlayer;
+  const freeClaimDisabled =
+    state?.role !== "player" ||
+    socket.reconnecting ||
+    !claimingOpen(state.status) ||
+    freeClaimLimitReached;
   const waiting = joining && state === null && !errorKey;
   const resuming =
     !joining && connection !== null && state === null && !errorKey;
@@ -393,6 +403,11 @@ export function JoinClient() {
       : effectivePin.length === 6 && lookup?.pin === effectivePin
         ? `/p/${lookup.sessionId}`
         : null;
+
+  function handleFreeClaim() {
+    if (freeClaimDisabled) return;
+    socket.send({ type: "claim-free-ticket" });
+  }
 
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-6 py-12">
@@ -457,6 +472,9 @@ export function JoinClient() {
             onCodeClaim={handleCodeClaim}
             onClearCode={clearTicketCode}
             onScan={() => setScanning(true)}
+            onFreeClaim={handleFreeClaim}
+            freeClaimDisabled={freeClaimDisabled}
+            freeClaimLimitReached={freeClaimLimitReached}
           />
         </section>
       ) : state ? (
@@ -482,6 +500,9 @@ export function JoinClient() {
               onCodeClaim={handleCodeClaim}
               onClearCode={clearTicketCode}
               onScan={() => setScanning(true)}
+              onFreeClaim={handleFreeClaim}
+              freeClaimDisabled={freeClaimDisabled}
+              freeClaimLimitReached={freeClaimLimitReached}
             />
           ) : null}
           {state.role === "player" && state.tickets.length > 0 ? (
@@ -561,6 +582,15 @@ export function JoinClient() {
   );
 }
 
+function claimingOpen(status: SessionStatus): boolean {
+  return (
+    status === "lobby" ||
+    status === "claiming" ||
+    status === "playing" ||
+    status === "paused"
+  );
+}
+
 function normalizePin(value: string | null): string {
   return (value ?? "").replace(/\D/g, "").slice(0, 6);
 }
@@ -579,6 +609,9 @@ function ClaimPanel({
   onCodeClaim,
   onClearCode,
   onScan,
+  onFreeClaim,
+  freeClaimDisabled,
+  freeClaimLimitReached,
 }: {
   ticketCode: string;
   onTicketCodeChange: (value: string) => void;
@@ -593,12 +626,31 @@ function ClaimPanel({
   onCodeClaim: () => void;
   onClearCode: () => void;
   onScan: () => void;
+  onFreeClaim: () => void;
+  freeClaimDisabled: boolean;
+  freeClaimLimitReached: boolean;
 }) {
   const { t } = useLanguage();
   const codeInputId = useId();
 
   return (
     <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          data-testid="claim-ticket-button"
+          onClick={onFreeClaim}
+          disabled={freeClaimDisabled}
+          className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60"
+        >
+          {t("claimTicketButton")}
+        </button>
+        {freeClaimLimitReached ? (
+          <p className="text-sm text-zinc-500 dark:text-zinc-400">
+            {t("claimRejectedLimit")}
+          </p>
+        ) : null}
+      </div>
       <button
         type="button"
         data-testid="scan-qr-button"

@@ -237,6 +237,18 @@ async function claimTicket(
   return playerStateOf((await state).state);
 }
 
+async function claimFreeTicket(client: TestClient) {
+  const state = client.next("state");
+  client.send({ type: "claim-free-ticket" });
+  return playerStateOf((await state).state);
+}
+
+function claimFreeRejected(client: TestClient) {
+  const error = client.next("error");
+  client.send({ type: "claim-free-ticket" });
+  return error;
+}
+
 async function claimRejected(
   client: TestClient,
   message: { ticketId?: string; token?: string; code?: string },
@@ -1267,6 +1279,93 @@ describe("claiming", () => {
       type: "claim-rejected",
       reason: "closed",
       ownerNickname: null,
+    });
+  });
+
+  it("claims the next unclaimed ticket with the claim ticket button", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 3);
+    const first = generated.session.tickets[0];
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const hostWait = host.next("state");
+    const claimed = await claimFreeTicket(mai);
+
+    expect(claimed.tickets.map((ticket) => ticket.id)).toEqual([first.id]);
+    const desk = hostStateOf((await hostWait).state).desk;
+    expect(desk).toEqual({
+      generated: 3,
+      claimed: 1,
+      unclaimed: 2,
+      revoked: 0,
+    });
+  });
+
+  it("skips revoked tickets and reports when no unclaimed tickets are left", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 2);
+    const [first, second] = generated.session.tickets;
+
+    host.send({ type: "revoke-ticket", ticketId: first.id });
+    await host.next("state");
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const claimed = await claimFreeTicket(mai);
+    expect(claimed.tickets.map((ticket) => ticket.id)).toEqual([second.id]);
+    await host.next("state");
+
+    await expect(claimFreeRejected(mai)).resolves.toMatchObject({
+      type: "error",
+      code: "no-unclaimed-tickets",
+    });
+  });
+
+  it("caps free claims at the configured max tickets per player", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, { maxTicketsPerPlayer: 2 });
+    const generated = await generateTickets(host, 3);
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await claimFreeTicket(mai);
+    await host.next("state");
+    await claimFreeTicket(mai);
+    await host.next("state");
+
+    await expect(claimFreeRejected(mai)).resolves.toMatchObject({
+      type: "error",
+      code: "ticket-limit",
+    });
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    const claimed = await claimFreeTicket(tuan);
+    expect(claimed.tickets).toHaveLength(1);
+    expect(generated.session.tickets.map((ticket) => ticket.id)).toContain(
+      claimed.tickets[0].id,
+    );
+  });
+
+  it("refuses a free claim after the game finishes and from the host", async () => {
+    const { session, host } = await startSession();
+    await generateTickets(host, 1);
+
+    const { client: mai } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    await startGame(host);
+    await mai.next("state");
+    await endGame(host);
+    await mai.next("state");
+
+    await expect(claimFreeRejected(mai)).resolves.toMatchObject({
+      type: "error",
+      code: "claiming-closed",
+    });
+    await expect(claimFreeRejected(host)).resolves.toMatchObject({
+      type: "error",
+      code: "not-allowed",
     });
   });
 });

@@ -181,6 +181,10 @@ export type ClaimTicketMessage = {
   code?: string;
 };
 
+export type ClaimFreeTicketMessage = {
+  type: "claim-free-ticket";
+};
+
 export type PreviewTicketMessage = {
   type: "preview-ticket";
   token?: string;
@@ -276,6 +280,7 @@ export type ClientMessage =
   | GenerateTicketsMessage
   | RevokeTicketMessage
   | ClaimTicketMessage
+  | ClaimFreeTicketMessage
   | PreviewTicketMessage
   | UpdateNicknameMessage
   | StartGameMessage
@@ -311,6 +316,7 @@ export type ErrorCode =
   | "ticket-claimed"
   | "ticket-revoked"
   | "ticket-limit"
+  | "no-unclaimed-tickets"
   | "out-of-range"
   | "already-drawn"
   | "pool-empty"
