@@ -4,21 +4,18 @@ import { useId, useState, type FormEvent } from "react";
 import type {
   ClientMessage,
   FalseClaimPenalty,
-  SessionStatus,
   Settings,
 } from "../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
 
 type HostSettingsProps = {
   settings: Settings;
-  status: SessionStatus;
   canSave: boolean;
   send: (message: ClientMessage) => void;
 };
 
 type Draft = {
   sessionName: string;
-  rangeTop: string;
   maxTickets: string;
   ticketsPerSet: string;
   penalty: FalseClaimPenalty["kind"];
@@ -27,8 +24,6 @@ type Draft = {
   manualReveal: boolean;
 };
 
-const MIN_RANGE = 20;
-const MAX_RANGE = 90;
 const MIN_TICKETS = 1;
 const MAX_TICKETS = 200;
 const MIN_TICKETS_PER_SET = 1;
@@ -40,7 +35,6 @@ const DEFAULT_PENALTY_DRAWS = 3;
 function draftFrom(settings: Settings): Draft {
   return {
     sessionName: settings.sessionName,
-    rangeTop: String(settings.rangeTop),
     maxTickets:
       settings.maxTicketsPerPlayer === null
         ? ""
@@ -60,17 +54,11 @@ function inRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-export function HostSettings({
-  settings,
-  status,
-  canSave,
-  send,
-}: HostSettingsProps) {
+export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
   const { t } = useLanguage();
   const id = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(settings));
   const [formError, setFormError] = useState<string | null>(null);
-  const rangeLocked = status !== "lobby";
 
   function update(changes: Partial<Draft>) {
     setDraft((current) => ({ ...current, ...changes }));
@@ -79,7 +67,6 @@ export function HostSettings({
   function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const rangeTop = Number(draft.rangeTop);
     const maxTickets =
       draft.maxTickets.trim() === "" ? null : Number(draft.maxTickets);
     const ticketsPerSet = Number(draft.ticketsPerSet);
@@ -95,12 +82,7 @@ export function HostSettings({
       draft.penalty === "none" ||
       inRange(penaltyDraws, MIN_PENALTY_DRAWS, MAX_PENALTY_DRAWS);
 
-    if (
-      !inRange(rangeTop, MIN_RANGE, MAX_RANGE) ||
-      !ticketsValid ||
-      !setSizeValid ||
-      !penaltyValid
-    ) {
+    if (!ticketsValid || !setSizeValid || !penaltyValid) {
       setFormError(t("settingsErrorInvalid"));
       return;
     }
@@ -110,7 +92,6 @@ export function HostSettings({
       type: "update-settings",
       settings: {
         sessionName: draft.sessionName.trim(),
-        rangeTop,
         maxTicketsPerPlayer: maxTickets,
         ticketsPerSet,
         falseClaimPenalty:
@@ -146,28 +127,6 @@ export function HostSettings({
             onChange={(event) => update({ sessionName: event.target.value })}
             className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
           />
-        </label>
-
-        <label htmlFor={`${id}-range`} className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t("settingsRangeLabel")}</span>
-          <input
-            id={`${id}-range`}
-            data-testid="settings-range"
-            name="range-top"
-            type="number"
-            inputMode="numeric"
-            min={MIN_RANGE}
-            max={MAX_RANGE}
-            value={draft.rangeTop}
-            onChange={(event) => update({ rangeTop: event.target.value })}
-            disabled={rangeLocked}
-            className="rounded-lg border border-zinc-300 px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
-          />
-          {rangeLocked ? (
-            <span className="text-xs text-zinc-500 dark:text-zinc-400">
-              {t("settingsRangeHint")}
-            </span>
-          ) : null}
         </label>
 
         <label

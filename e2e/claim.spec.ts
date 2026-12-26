@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { captureEvidence } from "./evidence";
 import { createHost, openHostTab } from "./host-session";
+import { PHONE_VIEWPORT } from "./visual";
 
 test("claims the ticket in a link and lands in the lobby", async ({
   page,
@@ -22,7 +23,9 @@ test("claims the ticket in a link and lands in the lobby", async ({
   expect(ticketToken).toBeTruthy();
   expect(ticketCode).toMatch(/^[A-Z0-9]{6}$/);
 
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const player = await context.newPage();
 
   try {
@@ -75,7 +78,9 @@ test("claims a ticket by typing its code in the lobby", async ({
     (await row.getByTestId("ticket-code").textContent())?.trim() ?? "";
   expect(code).toMatch(/^[A-Z0-9]{6}$/);
 
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const player = await context.newPage();
 
   try {
@@ -127,8 +132,12 @@ test("claims tickets after the game has started", async ({
   expect(firstCode).toMatch(/^[A-Z0-9]{6}$/);
   expect(secondCode).toMatch(/^[A-Z0-9]{6}$/);
 
-  const earlyContext = await browser.newContext();
-  const lateContext = await browser.newContext();
+  const earlyContext = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
+  const lateContext = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const early = await earlyContext.newPage();
   const late = await lateContext.newPage();
 
@@ -202,8 +211,12 @@ test("shows a claimed ticket error in the lobby without listing other tickets", 
     (await rows.nth(1).getByTestId("ticket-code").textContent()) ?? "";
   expect(ticketToken).toBeTruthy();
 
-  const ownerContext = await browser.newContext();
-  const otherContext = await browser.newContext();
+  const ownerContext = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
+  const otherContext = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
 
   try {
     const owner = await ownerContext.newPage();

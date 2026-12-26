@@ -9,7 +9,7 @@ test("saves every host setting and keeps them after a reload", async ({
 
   await openHostTab(page, "settings");
   await page.getByTestId("settings-name").fill("Saturday night");
-  await page.getByTestId("settings-range").fill("60");
+  await expect(page.getByTestId("settings-range")).toHaveCount(0);
   await page.getByTestId("settings-max-tickets").fill("4");
   await page.getByTestId("settings-set-size").selectOption("3");
   await page.getByTestId("settings-penalty").selectOption("sit-out");
@@ -21,7 +21,7 @@ test("saves every host setting and keeps them after a reload", async ({
   await page.reload();
 
   await expect(page.getByTestId("settings-name")).toHaveValue("Saturday night");
-  await expect(page.getByTestId("settings-range")).toHaveValue("60");
+  await expect(page.getByTestId("settings-range")).toHaveCount(0);
   await expect(page.getByTestId("settings-max-tickets")).toHaveValue("4");
   await expect(page.getByTestId("settings-set-size")).toHaveValue("3");
   await expect(page.getByTestId("settings-penalty")).toHaveValue("sit-out");

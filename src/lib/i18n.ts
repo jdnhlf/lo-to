@@ -121,7 +121,7 @@ const en = {
   gameDrawnCount: "{count} drawn",
   gameBoardEmpty: "No numbers drawn yet.",
   errorPoolEmpty: "Every number has been drawn.",
-  errorOutOfRange: "Enter a number in the game range.",
+  errorOutOfRange: "Enter a number from 1 to 90.",
   errorAlreadyDrawn: "That number has already been drawn.",
   errorNotAllowed: "That action is not allowed right now.",
   claimTitle: "Claim your ticket",
@@ -188,8 +188,6 @@ const en = {
   rematchVotes: "{count} votes to play again",
   settingsTitle: "Host settings",
   settingsNameLabel: "Session name",
-  settingsRangeLabel: "Number range",
-  settingsRangeHint: "The range can only change in the lobby.",
   settingsMaxTicketsLabel: "Max tickets per player",
   settingsMaxTicketsPlaceholder: "Unlimited",
   settingsSetSizeLabel: "Tickets per set",
@@ -203,7 +201,7 @@ const en = {
   settingsRevealHint: "Off reveals each number automatically after 5 seconds.",
   settingsSave: "Save",
   settingsErrorInvalid:
-    "Use whole numbers: range 20 to 90, tickets 1 to 200, sets 1 to 3, sit-out draws 1 to 20.",
+    "Use whole numbers: tickets 1 to 200, sets 1 to 3, sit-out draws 1 to 20.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -328,7 +326,7 @@ const vi: Record<TranslationKey, string> = {
   gameDrawnCount: "Đã rút {count} số",
   gameBoardEmpty: "Chưa rút số nào.",
   errorPoolEmpty: "Tất cả các số đã được rút.",
-  errorOutOfRange: "Nhập một số trong phạm vi ván chơi.",
+  errorOutOfRange: "Nhập một số từ 1 đến 90.",
   errorAlreadyDrawn: "Số đó đã được rút rồi.",
   errorNotAllowed: "Hành động này không được phép lúc này.",
   claimTitle: "Nhận vé của bạn",
@@ -395,8 +393,6 @@ const vi: Record<TranslationKey, string> = {
   rematchVotes: "{count} người muốn chơi lại",
   settingsTitle: "Cài đặt phòng",
   settingsNameLabel: "Tên phòng",
-  settingsRangeLabel: "Phạm vi số",
-  settingsRangeHint: "Chỉ đổi được phạm vi khi còn ở phòng chờ.",
   settingsMaxTicketsLabel: "Số vé tối đa mỗi người",
   settingsMaxTicketsPlaceholder: "Không giới hạn",
   settingsSetSizeLabel: "Số vé mỗi bộ",
@@ -410,7 +406,7 @@ const vi: Record<TranslationKey, string> = {
   settingsRevealHint: "Tắt sẽ tự công bố mỗi số sau 5 giây.",
   settingsSave: "Lưu",
   settingsErrorInvalid:
-    "Dùng số nguyên: phạm vi 20 đến 90, vé 1 đến 200, mỗi bộ 1 đến 3, lượt nghỉ 1 đến 20.",
+    "Dùng số nguyên: vé 1 đến 200, mỗi bộ 1 đến 3, lượt nghỉ 1 đến 20.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {
