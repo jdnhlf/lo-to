@@ -43,6 +43,7 @@ import {
   verifyToken,
   type TokenPayload,
 } from "./auth";
+import { RateLimiter } from "./rate-limit";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
 type SessionRow = {
@@ -125,7 +126,6 @@ const TICKET_CODE_LENGTH = 6;
 const MAX_TICKET_BATCH = 200;
 const MAX_SESSION_NAME = 40;
 const MAX_PLAYERS = 200;
-const RATE_WINDOW_MS = 60_000;
 const JOIN_RATE_LIMIT = 300;
 const TICKET_RATE_LIMIT = 30;
 const TAKEOVER_MS = 2 * 60 * 1000;
@@ -278,12 +278,7 @@ export class SessionServer extends Server<Env> {
         "empty_since INTEGER, " +
         "closed_at INTEGER)",
     );
-    this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS rate_limits (" +
-        "bucket TEXT PRIMARY KEY, " +
-        "window_start INTEGER NOT NULL, " +
-        "count INTEGER NOT NULL)",
-    );
+    RateLimiter.ensureSchema(this.ctx.storage.sql);
   }
 
   async onConnect(
@@ -321,7 +316,7 @@ export class SessionServer extends Server<Env> {
 
     const pin = url.searchParams.get("pin");
     if (pin) {
-      connection.setState({ clientIp: clientIp(context.request) });
+      connection.setState({ clientIp: RateLimiter.clientIp(context.request) });
       await this.connectWithPin(connection, pin);
       return;
     }
@@ -2437,32 +2432,7 @@ export class SessionServer extends Server<Env> {
   }
 
   private allowRateLimit(bucket: string, limit: number): boolean {
-    const sql = this.ctx.storage.sql;
-    const now = Date.now();
-    const windowStart = now - (now % RATE_WINDOW_MS);
-    const row = sql
-      .exec<{ window_start: number; count: number }>(
-        "SELECT window_start, count FROM rate_limits WHERE bucket = ?",
-        bucket,
-      )
-      .toArray()[0];
-
-    if (!row || row.window_start !== windowStart) {
-      sql.exec(
-        "INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1) " +
-          "ON CONFLICT(bucket) DO UPDATE SET " +
-          "window_start = excluded.window_start, count = 1",
-        bucket,
-        windowStart,
-      );
-      return true;
-    }
-    if (row.count >= limit) return false;
-    sql.exec(
-      "UPDATE rate_limits SET count = count + 1 WHERE bucket = ?",
-      bucket,
-    );
-    return true;
+    return !RateLimiter.check(this.ctx.storage.sql, bucket, limit).limited;
   }
 
   private send(
@@ -2619,9 +2589,4 @@ function hostNickname(url: URL): string {
 
 function randomId(): string {
   return crypto.randomUUID().replace(/-/g, "");
-}
-
-function clientIp(request: Request): string {
-  const header = request.headers.get("CF-Connecting-IP")?.trim();
-  return header ? header : "local";
 }

@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { PresentationMessage, PublicState } from "../../shared/protocol";
-import { gameHttpUrl, gameWebSocketUrl } from "./game-url";
+import { gameWebSocketUrl } from "./game-url";
+import { lookupSessionByPin } from "./session-lookup";
 
 export type PresentationSocket = {
   state: PublicState | null;
@@ -89,26 +90,11 @@ export function usePresentationSocket(pin: string): PresentationSocket {
         return;
       }
 
-      fetch(`${gameHttpUrl()}/sessions?pin=${encodeURIComponent(pin)}`)
-        .then(async (response) => {
-          if (!active) return;
-          if (response.status === 404) return;
-          if (!response.ok) {
-            scheduleRetry(open);
-            return;
-          }
-          const body: unknown = await response.json();
-          const resolved =
-            typeof body === "object" && body !== null
-              ? (body as { sessionId?: unknown }).sessionId
-              : null;
-          if (!active) return;
-          if (typeof resolved !== "string") {
-            scheduleRetry(open);
-            return;
-          }
+      lookupSessionByPin(pin)
+        .then((resolved) => {
+          if (!active || resolved === null) return;
           sessionId = resolved;
-          connect(sessionId);
+          connect(resolved);
         })
         .catch(() => {
           if (active) scheduleRetry(open);
