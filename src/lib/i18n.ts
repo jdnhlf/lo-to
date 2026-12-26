@@ -1,6 +1,8 @@
-export const LANGUAGES = ["en", "vi"] as const;
+import type { Language } from "../../shared/protocol";
 
-export type Language = (typeof LANGUAGES)[number];
+export type { Language };
+
+export const LANGUAGES = ["en", "vi"] as const satisfies readonly Language[];
 
 export const DEFAULT_LANGUAGE: Language = "vi";
 
@@ -188,6 +190,7 @@ const en = {
   rematchVotes: "{count} votes to play again",
   settingsTitle: "Host settings",
   settingsNameLabel: "Session name",
+  settingsLanguageLabel: "Default language",
   settingsMaxTicketsLabel: "Max tickets per player",
   settingsMaxTicketsPlaceholder: "Unlimited",
   settingsSetSizeLabel: "Tickets per set",
@@ -393,6 +396,7 @@ const vi: Record<TranslationKey, string> = {
   rematchVotes: "{count} người muốn chơi lại",
   settingsTitle: "Cài đặt phòng",
   settingsNameLabel: "Tên phòng",
+  settingsLanguageLabel: "Ngôn ngữ mặc định",
   settingsMaxTicketsLabel: "Số vé tối đa mỗi người",
   settingsMaxTicketsPlaceholder: "Không giới hạn",
   settingsSetSizeLabel: "Số vé mỗi bộ",

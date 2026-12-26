@@ -11,6 +11,7 @@ import type {
   Game,
   GameResult,
   HostState,
+  Language,
   OwnResult,
   Player,
   PlayerState,
@@ -49,6 +50,7 @@ type SessionRow = {
   id: string;
   pin: string;
   status: string;
+  language: string;
   max_tickets_per_player: number | null;
   tickets_per_set: number;
   false_claim_penalty_kind: string;
@@ -158,6 +160,7 @@ export class SessionServer extends Server<Env> {
         "id TEXT PRIMARY KEY, " +
         "pin TEXT NOT NULL, " +
         "status TEXT NOT NULL, " +
+        "language TEXT NOT NULL DEFAULT 'vi', " +
         "max_tickets_per_player INTEGER, " +
         "tickets_per_set INTEGER NOT NULL DEFAULT 3, " +
         "false_claim_penalty_kind TEXT NOT NULL, " +
@@ -182,6 +185,11 @@ export class SessionServer extends Server<Env> {
     if (!sessionColumns.some((entry) => entry.name === "tickets_per_set")) {
       this.ctx.storage.sql.exec(
         "ALTER TABLE session ADD COLUMN tickets_per_set INTEGER NOT NULL DEFAULT 3",
+      );
+    }
+    if (!sessionColumns.some((entry) => entry.name === "language")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE session ADD COLUMN language TEXT NOT NULL DEFAULT 'vi'",
       );
     }
     this.ctx.storage.sql.exec(
@@ -755,6 +763,16 @@ export class SessionServer extends Server<Env> {
     const next: Settings = { ...toSettings(session) };
     let recognised = 0;
 
+    if (Object.hasOwn(raw, "language")) {
+      const value = raw.language;
+      if (value !== "en" && value !== "vi") {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      next.language = value;
+      recognised += 1;
+    }
+
     if (Object.hasOwn(raw, "maxTicketsPerPlayer")) {
       const value = raw.maxTicketsPerPlayer;
       if (
@@ -853,10 +871,11 @@ export class SessionServer extends Server<Env> {
     }
 
     this.ctx.storage.sql.exec(
-      "UPDATE session SET max_tickets_per_player = ?, tickets_per_set = ?, " +
-        "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
-        "cohosts_can_play = ?, manual_reveal = ?, session_name = ? " +
-        "WHERE id = ?",
+      "UPDATE session SET language = ?, max_tickets_per_player = ?, " +
+        "tickets_per_set = ?, false_claim_penalty_kind = ?, " +
+        "false_claim_penalty_draws = ?, cohosts_can_play = ?, " +
+        "manual_reveal = ?, session_name = ? WHERE id = ?",
+      next.language,
       next.maxTicketsPerPlayer,
       next.ticketsPerSet,
       next.falseClaimPenalty.kind,
@@ -2167,6 +2186,7 @@ export class SessionServer extends Server<Env> {
     return {
       pin: session.pin,
       sessionName: session.session_name,
+      language: toLanguage(session.language),
       status,
       joinedCount: playerNames.length,
       playerNames,
@@ -2195,11 +2215,11 @@ export class SessionServer extends Server<Env> {
   private createSession(payload: TokenPayload): void {
     this.ctx.storage.sql.exec(
       "INSERT INTO session (" +
-        "id, pin, status, " +
+        "id, pin, status, language, " +
         "max_tickets_per_player, tickets_per_set, false_claim_penalty_kind, " +
         "false_claim_penalty_draws, cohosts_can_play, manual_reveal, " +
         "session_name" +
-        ") VALUES (?, ?, 'lobby', NULL, 3, " +
+        ") VALUES (?, ?, 'lobby', 'vi', NULL, 3, " +
         "'sit-out', 3, 0, 1, '')",
       payload.sid,
       payload.pin,
@@ -2446,8 +2466,13 @@ function parseMessage(message: WSMessage): Record<string, unknown> | null {
   }
 }
 
+function toLanguage(value: string): Language {
+  return value === "en" ? "en" : "vi";
+}
+
 function toSettings(row: SessionRow): Settings {
   return {
+    language: toLanguage(row.language),
     maxTicketsPerPlayer: row.max_tickets_per_player,
     ticketsPerSet: row.tickets_per_set,
     falseClaimPenalty:

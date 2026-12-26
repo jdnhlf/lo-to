@@ -35,6 +35,7 @@ import {
   writePlayerSession,
   type PlayerSession,
 } from "@/lib/session-storage";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import {
   useSessionSocket,
   type SessionConnection,
@@ -145,6 +146,11 @@ export function JoinClient() {
   );
 
   const socket = useSessionSocket(connection, handleClose);
+  useSessionLanguage(
+    socket.state?.role === "player"
+      ? socket.state.settings.language
+      : undefined,
+  );
 
   useEffect(() => {
     const state = socket.state;

@@ -24,6 +24,7 @@ import { errorTranslationKey } from "@/lib/session-errors";
 import { writeHostSession, type HostSession } from "@/lib/session-storage";
 import { useOrigin } from "@/lib/use-origin";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import {
   useSessionSocket,
   type SessionConnection,
@@ -93,6 +94,8 @@ export function HostClient({ credential }: { credential: string }) {
   const state = socket.state;
   const hostState =
     state && (state.role === "host" || state.role === "cohost") ? state : null;
+
+  useSessionLanguage(hostState?.session.settings.language);
 
   const finishedSession = useRef<SessionState | null>(null);
 

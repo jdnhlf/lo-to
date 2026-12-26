@@ -28,6 +28,7 @@ import {
   writePlayerSession,
 } from "@/lib/session-storage";
 import { readTicketLink } from "@/lib/ticket-link";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import {
   useSessionSocket,
   type SessionConnection,
@@ -109,6 +110,8 @@ export function ClaimClient({ token }: { token: string }) {
   const { send } = socket;
   const state = socket.state;
   const player = state?.role === "player" ? state : null;
+  useSessionLanguage(player?.settings.language);
+
   const preview = socket.ticketPreview;
   const targetId = link?.ticketId ?? null;
   const claimedTicket =
