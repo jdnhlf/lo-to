@@ -11,6 +11,7 @@ import type {
   Game,
   GameResult,
   HostState,
+  Language,
   OwnResult,
   Player,
   PlayerState,
@@ -2185,7 +2186,7 @@ export class SessionServer extends Server<Env> {
     return {
       pin: session.pin,
       sessionName: session.session_name,
-      language: session.language === "en" ? "en" : "vi",
+      language: toLanguage(session.language),
       status,
       joinedCount: playerNames.length,
       playerNames,
@@ -2465,9 +2466,13 @@ function parseMessage(message: WSMessage): Record<string, unknown> | null {
   }
 }
 
+function toLanguage(value: string): Language {
+  return value === "en" ? "en" : "vi";
+}
+
 function toSettings(row: SessionRow): Settings {
   return {
-    language: row.language === "en" ? "en" : "vi",
+    language: toLanguage(row.language),
     maxTicketsPerPlayer: row.max_tickets_per_player,
     ticketsPerSet: row.tickets_per_set,
     falseClaimPenalty:

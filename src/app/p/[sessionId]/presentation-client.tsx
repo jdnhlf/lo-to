@@ -7,6 +7,7 @@ import { useLanguage } from "@/components/language-provider";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
 const REVEAL_SOUNDS = [
@@ -30,13 +31,10 @@ const WORD_CLOUD_STYLES = [
 ] as const;
 
 export function PresentationClient({ sessionId }: { sessionId: string }) {
-  const { setSessionLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const origin = useOrigin();
   const { state, connected } = usePresentationSocket(sessionId);
-  const sessionLanguage = state?.language;
-  useEffect(() => {
-    if (sessionLanguage) setSessionLanguage(sessionLanguage);
-  }, [sessionLanguage, setSessionLanguage]);
+  useSessionLanguage(state?.language);
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
 

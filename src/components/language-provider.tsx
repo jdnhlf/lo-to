@@ -27,7 +27,7 @@ let unsavedLanguage: Language | null = null;
 type LanguageContextValue = {
   language: Language;
   setLanguage: (language: Language) => void;
-  setSessionLanguage: (language: Language) => void;
+  setSessionLanguage: (language: Language | null) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
 };
 
@@ -54,9 +54,10 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     for (const listener of listeners) listener();
   }, []);
 
-  const setSessionLanguage = useCallback((next: Language) => {
-    if (sessionLanguage === next) return;
-    sessionLanguage = next;
+  const setSessionLanguage = useCallback((next: Language | null) => {
+    const resolved = next ?? DEFAULT_LANGUAGE;
+    if (sessionLanguage === resolved) return;
+    sessionLanguage = resolved;
     for (const listener of listeners) listener();
   }, []);
 

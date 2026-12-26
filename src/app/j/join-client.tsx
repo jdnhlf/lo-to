@@ -35,6 +35,7 @@ import {
   writePlayerSession,
   type PlayerSession,
 } from "@/lib/session-storage";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import {
   useSessionSocket,
   type SessionConnection,
@@ -50,7 +51,7 @@ import type {
 export function JoinClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { setSessionLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
   const storedSession = useStoredPlayerSession(queryPin);
 
@@ -145,12 +146,11 @@ export function JoinClient() {
   );
 
   const socket = useSessionSocket(connection, handleClose);
-
-  useEffect(() => {
-    const language =
-      socket.state?.role === "player" ? socket.state.settings.language : null;
-    if (language) setSessionLanguage(language);
-  }, [socket.state, setSessionLanguage]);
+  useSessionLanguage(
+    socket.state?.role === "player"
+      ? socket.state.settings.language
+      : undefined,
+  );
 
   useEffect(() => {
     const state = socket.state;

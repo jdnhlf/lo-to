@@ -24,6 +24,7 @@ import { errorTranslationKey } from "@/lib/session-errors";
 import { writeHostSession, type HostSession } from "@/lib/session-storage";
 import { useOrigin } from "@/lib/use-origin";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import {
   useSessionSocket,
   type SessionConnection,
@@ -60,7 +61,7 @@ function tabHref(credential: string, tab: HostTab): string {
 export function HostClient({ credential }: { credential: string }) {
   const pathname = usePathname();
   const tab = normaliseTab(pathname.split("/").filter(Boolean)[2]);
-  const { setSessionLanguage, t } = useLanguage();
+  const { t } = useLanguage();
   const origin = useOrigin();
   const router = useRouter();
   const storedSession = useStoredHostSession(credential);
@@ -94,10 +95,7 @@ export function HostClient({ credential }: { credential: string }) {
   const hostState =
     state && (state.role === "host" || state.role === "cohost") ? state : null;
 
-  const sessionLanguage = hostState?.session.settings.language;
-  useEffect(() => {
-    if (sessionLanguage) setSessionLanguage(sessionLanguage);
-  }, [sessionLanguage, setSessionLanguage]);
+  useSessionLanguage(hostState?.session.settings.language);
 
   const finishedSession = useRef<SessionState | null>(null);
 
