@@ -21,11 +21,13 @@ import {
 const LANGUAGE_STORAGE_KEY = "loto:language";
 const listeners = new Set<() => void>();
 
-let languageMemory: Language = DEFAULT_LANGUAGE;
+let sessionLanguage: Language = DEFAULT_LANGUAGE;
+let unsavedLanguage: Language | null = null;
 
 type LanguageContextValue = {
   language: Language;
   setLanguage: (language: Language) => void;
+  setSessionLanguage: (language: Language) => void;
   t: (key: TranslationKey, params?: TranslationParams) => string;
 };
 
@@ -43,12 +45,18 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, [language]);
 
   const setLanguage = useCallback((next: Language) => {
-    languageMemory = next;
+    unsavedLanguage = next;
     try {
       window.localStorage.setItem(LANGUAGE_STORAGE_KEY, next);
     } catch {
       // Storage can be blocked; the choice still applies to this tab.
     }
+    for (const listener of listeners) listener();
+  }, []);
+
+  const setSessionLanguage = useCallback((next: Language) => {
+    if (sessionLanguage === next) return;
+    sessionLanguage = next;
     for (const listener of listeners) listener();
   }, []);
 
@@ -59,8 +67,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ language, setLanguage, t }),
-    [language, setLanguage, t],
+    () => ({ language, setLanguage, setSessionLanguage, t }),
+    [language, setLanguage, setSessionLanguage, t],
   );
 
   return (
@@ -91,10 +99,11 @@ function subscribe(listener: () => void): () => void {
 function getLanguageSnapshot(): Language {
   try {
     const stored = window.localStorage.getItem(LANGUAGE_STORAGE_KEY);
-    return isLanguage(stored) ? stored : languageMemory;
+    if (isLanguage(stored)) return stored;
   } catch {
-    return languageMemory;
+    // Fall through to the in-memory choice or session default.
   }
+  return unsavedLanguage ?? sessionLanguage;
 }
 
 function getLanguageServerSnapshot(): Language {

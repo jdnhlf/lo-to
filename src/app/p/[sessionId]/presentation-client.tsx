@@ -30,9 +30,13 @@ const WORD_CLOUD_STYLES = [
 ] as const;
 
 export function PresentationClient({ sessionId }: { sessionId: string }) {
-  const { t } = useLanguage();
+  const { setSessionLanguage, t } = useLanguage();
   const origin = useOrigin();
   const { state, connected } = usePresentationSocket(sessionId);
+  const sessionLanguage = state?.language;
+  useEffect(() => {
+    if (sessionLanguage) setSessionLanguage(sessionLanguage);
+  }, [sessionLanguage, setSessionLanguage]);
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
 

@@ -60,7 +60,7 @@ function tabHref(credential: string, tab: HostTab): string {
 export function HostClient({ credential }: { credential: string }) {
   const pathname = usePathname();
   const tab = normaliseTab(pathname.split("/").filter(Boolean)[2]);
-  const { t } = useLanguage();
+  const { setSessionLanguage, t } = useLanguage();
   const origin = useOrigin();
   const router = useRouter();
   const storedSession = useStoredHostSession(credential);
@@ -93,6 +93,11 @@ export function HostClient({ credential }: { credential: string }) {
   const state = socket.state;
   const hostState =
     state && (state.role === "host" || state.role === "cohost") ? state : null;
+
+  const sessionLanguage = hostState?.session.settings.language;
+  useEffect(() => {
+    if (sessionLanguage) setSessionLanguage(sessionLanguage);
+  }, [sessionLanguage, setSessionLanguage]);
 
   const finishedSession = useRef<SessionState | null>(null);
 

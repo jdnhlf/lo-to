@@ -50,7 +50,7 @@ import type {
 export function JoinClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { t } = useLanguage();
+  const { setSessionLanguage, t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
   const storedSession = useStoredPlayerSession(queryPin);
 
@@ -145,6 +145,12 @@ export function JoinClient() {
   );
 
   const socket = useSessionSocket(connection, handleClose);
+
+  useEffect(() => {
+    const language =
+      socket.state?.role === "player" ? socket.state.settings.language : null;
+    if (language) setSessionLanguage(language);
+  }, [socket.state, setSessionLanguage]);
 
   useEffect(() => {
     const state = socket.state;

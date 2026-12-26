@@ -33,7 +33,7 @@ A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. C
 
 - `src/app` is the Next.js app router front end, deployed to Vercel. Routes, host tabs and screen behaviour are in [src/app/README.md](src/app/README.md).
 - `src/components` holds shared components, including the shadcn primitives in `src/components/ui`.
-- `src/lib` holds shared helpers: `src/lib/i18n.ts` has the English and Vietnamese dictionaries, defaulting to Vietnamese; `src/components/language-provider.tsx` stores the device language under `loto:language`; `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
+- `src/lib` holds shared helpers: `src/lib/i18n.ts` has the English and Vietnamese dictionaries, defaulting to Vietnamese; `src/components/language-provider.tsx` stores the device language under `loto:language`, otherwise following the host's session default; `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
 - `worker` is the Cloudflare Worker, with one Durable Object per session and a registry Durable Object. Routing, HTTP API, passkeys and security are in [worker/README.md](worker/README.md).
 - `e2e` is the Playwright suite and visual review workflow. See [e2e/README.md](e2e/README.md).
 - `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.

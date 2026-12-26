@@ -20,7 +20,7 @@ Vietnamese fairground bingo, played live with friends. The host opens a session,
 
 ## Features
 
-- English and Vietnamese throughout, defaulting to Vietnamese. The presentation screen has its own language toggle, and the device language is remembered.
+- English and Vietnamese throughout. The host sets the session's default language in settings, starting at Vietnamese; a device's language toggle overrides it and is remembered.
 - A host disconnect pauses the game. A co-host can resume and draw, and after two minutes the longest-present player is offered host controls. An empty session closes after ten minutes, releases its PIN and is wiped an hour after close.
 - Clients reconnect with their stored token after a phone lock or a network drop, so a player keeps their seat and the game continues.
 - Installable as a standalone app from the browser. The service worker caches the app shell in production builds.

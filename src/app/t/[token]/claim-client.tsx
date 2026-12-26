@@ -37,7 +37,7 @@ import type { TicketPreviewMessage } from "../../../../shared/protocol";
 
 export function ClaimClient({ token }: { token: string }) {
   const router = useRouter();
-  const { t } = useLanguage();
+  const { setSessionLanguage, t } = useLanguage();
   const link = useMemo(() => readTicketLink(token), [token]);
   const pin = link?.pin ?? null;
   const storedSession = useStoredPlayerSession(pin);
@@ -109,6 +109,11 @@ export function ClaimClient({ token }: { token: string }) {
   const { send } = socket;
   const state = socket.state;
   const player = state?.role === "player" ? state : null;
+  const sessionLanguage = player?.settings.language;
+  useEffect(() => {
+    if (sessionLanguage) setSessionLanguage(sessionLanguage);
+  }, [sessionLanguage, setSessionLanguage]);
+
   const preview = socket.ticketPreview;
   const targetId = link?.ticketId ?? null;
   const claimedTicket =
