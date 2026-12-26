@@ -162,7 +162,10 @@ test(
       const presentationLink = player.page.getByRole("link", {
         name: "Presentation screen",
       });
-      await expect(presentationLink).toHaveAttribute("href", /^\/p\/[^/]+$/);
+      await expect(presentationLink).toHaveAttribute(
+        "href",
+        /^\/p\?pin=\d{6}$/,
+      );
       await expect(presentationLink).toHaveAttribute("target", "_blank");
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
       await expect(player.page.getByTestId("player-session-title")).toHaveText(

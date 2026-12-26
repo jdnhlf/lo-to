@@ -73,10 +73,7 @@ export function JoinClient() {
   const [claimFailure, setClaimFailure] = useState<ClaimFailure | null>(() =>
     readClaimFailure(searchParams),
   );
-  const [lookup, setLookup] = useState<{
-    pin: string;
-    sessionId: string;
-  } | null>(null);
+  const [lookedUpPin, setLookedUpPin] = useState<string | null>(null);
   const effectivePin = normalizePin(pinOverride ?? queryPin);
 
   const lastPin = useRef<string | null>(null);
@@ -161,7 +158,7 @@ export function JoinClient() {
         if (typeof body !== "object" || body === null) return;
         const sessionId = (body as { sessionId?: unknown }).sessionId;
         if (typeof sessionId === "string") {
-          setLookup({ pin: effectivePin, sessionId });
+          setLookedUpPin(effectivePin);
         }
       })
       .catch(() => {});
@@ -389,9 +386,9 @@ export function JoinClient() {
     state?.role === "player" ? state.settings.sessionName : "";
   const presentationHref =
     state?.role === "player"
-      ? `/p/${state.sessionId}?pin=${state.pin}`
-      : effectivePin.length === 6 && lookup?.pin === effectivePin
-        ? `/p/${lookup.sessionId}?pin=${effectivePin}`
+      ? `/p?pin=${state.pin}`
+      : effectivePin.length === 6 && lookedUpPin === effectivePin
+        ? `/p?pin=${effectivePin}`
         : null;
 
   return (

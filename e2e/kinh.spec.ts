@@ -235,9 +235,9 @@ test("ending the game without a claim finishes it as a draw", async ({
     await late.goto(`/j?pin=${pin}`);
     await late.getByLabel("Nickname").fill("Watcher");
     await late.getByRole("button", { name: "Join", exact: true }).click();
-    const lateResult = late.getByTestId("player-result");
-    await expect(lateResult).toBeVisible();
-    await expect(lateResult).toContainText("The game has ended.");
+    await expect(late.getByTestId("error-message")).toHaveText(
+      "That action is not allowed right now.",
+    );
     await expect(late.getByTestId("player-ticket")).toHaveCount(0);
   } finally {
     await lateContext.close();
