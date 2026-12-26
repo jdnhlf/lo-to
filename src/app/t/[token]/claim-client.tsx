@@ -19,9 +19,9 @@ import {
   claimFailureMessage,
   type ClaimFailure,
 } from "@/lib/claim-failure";
-import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
 import { errorTranslationKey } from "@/lib/session-errors";
+import { lookupSessionByPin } from "@/lib/session-lookup";
 import {
   clearPlayerSession,
   readPlayerSession,
@@ -134,6 +134,10 @@ export function ClaimClient({ token }: { token: string }) {
   }, [player, preview, socket.claimRejection]);
 
   useEffect(() => {
+    if (socket.error) queueMicrotask(() => setJoining(false));
+  }, [socket.error]);
+
+  useEffect(() => {
     claimedRef.current = ownTicket !== null;
   }, [ownTicket]);
 
@@ -199,28 +203,16 @@ export function ClaimClient({ token }: { token: string }) {
     setClosed(false);
 
     try {
-      const response = await fetch(`${gameHttpUrl()}/sessions?pin=${link.pin}`);
-      if (response.status === 404) {
+      const sessionId = await lookupSessionByPin(link.pin);
+      if (sessionId === null) {
         setSubmitError("errorInvalidPin");
-        setJoining(false);
-        return;
-      }
-      if (!response.ok) {
-        setSubmitError("errorNetwork");
-        setJoining(false);
-        return;
-      }
-
-      const body = (await response.json()) as { sessionId?: unknown };
-      if (typeof body.sessionId !== "string") {
-        setSubmitError("errorNetwork");
         setJoining(false);
         return;
       }
 
       attempts.current += 1;
       setLocalConnection({
-        sessionId: body.sessionId,
+        sessionId,
         query: `pin=${link.pin}`,
         attempt: attempts.current,
         join: { pin: link.pin, nickname: name },

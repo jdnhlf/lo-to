@@ -5,7 +5,7 @@ Vietnamese fairground bingo, played live with friends. The host opens a session,
 ## How a game runs
 
 1. The organiser issues a single-use owner credential from the admin screen at `/a` and sends the host link to the host.
-2. The host opens the host link to create a session, then shares the six-digit PIN, join link and QR code from the General tab. A TV can open the presentation screen at `/p/<sessionId>`.
+2. The host opens the host link to create a session, then shares the six-digit PIN, join link and QR code from the General tab. A TV can open the presentation screen at `/p?pin=<pin>`.
 3. The host generates tickets on the ticket desk and prints or shares them. Each ticket has a QR link and a six-character code.
 4. Players join at `/j` by PIN, by opening a ticket or join link, or by scanning a QR code with their phone camera, then claim a ticket.
 5. The host starts the game and draws numbers, either from the server pool or by entering a number called out loud. Players mark their tickets and call Kinh when a row is complete.
@@ -16,7 +16,7 @@ Vietnamese fairground bingo, played live with friends. The host opens a session,
 - Admin (`/a`) is the passkey-protected screen for creating and revoking host credentials.
 - Host (`/h/<credential>`) runs the session from five tabs: General, Play, Participants, Tickets and Settings. The host can also promote players to co-host, so a co-host opens the host screen in their own tab, resumes after a disconnect and draws numbers.
 - Player (`/j`, `/t/<token>`) joins a session, claims a ticket, marks numbers and calls Kinh from a phone.
-- Presentation (`/p/<sessionId>`) is the read-only screen for a TV, with no game controls.
+- Presentation (`/p?pin=<pin>`) is the read-only screen for a TV, with no game controls. It resolves the session from the PIN.
 
 ## Features
 

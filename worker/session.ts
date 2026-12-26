@@ -44,6 +44,7 @@ import {
   verifyToken,
   type TokenPayload,
 } from "./auth";
+import { RateLimiter } from "./rate-limit";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
 type SessionRow = {
@@ -126,6 +127,9 @@ const TICKET_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const TICKET_CODE_LENGTH = 6;
 const MAX_TICKET_BATCH = 200;
 const MAX_SESSION_NAME = 40;
+const MAX_PLAYERS = 200;
+const JOIN_RATE_LIMIT = 300;
+const TICKET_RATE_LIMIT = 30;
 const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
@@ -282,6 +286,7 @@ export class SessionServer extends Server<Env> {
         "empty_since INTEGER, " +
         "closed_at INTEGER)",
     );
+    RateLimiter.ensureSchema(this.ctx.storage.sql);
   }
 
   async onConnect(
@@ -301,6 +306,10 @@ export class SessionServer extends Server<Env> {
         connection.close(4002, "session-not-ready");
         return;
       }
+      if (url.searchParams.get("pin") !== session.pin) {
+        connection.close(4001, "invalid-pin");
+        return;
+      }
       connection.setState({ presentation: true });
       this.sendPublicState(connection, session);
       return;
@@ -315,6 +324,7 @@ export class SessionServer extends Server<Env> {
 
     const pin = url.searchParams.get("pin");
     if (pin) {
+      connection.setState({ clientIp: RateLimiter.clientIp(context.request) });
       await this.connectWithPin(connection, pin);
       return;
     }
@@ -655,6 +665,33 @@ export class SessionServer extends Server<Env> {
     const session = this.sessionRow();
     if (!session) {
       this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    if (!claimingOpen(session.status as SessionStatus)) {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const connectionState = connection.state as {
+      clientIp?: unknown;
+    } | null;
+    const ip =
+      typeof connectionState?.clientIp === "string"
+        ? connectionState.clientIp
+        : "local";
+    if (!this.allowRateLimit(`join:${ip}`, JOIN_RATE_LIMIT)) {
+      this.sendError(connection, "rate-limited");
+      return;
+    }
+
+    const playerCount = this.ctx.storage.sql
+      .exec<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM players WHERE role = 'player'",
+      )
+      .one().count;
+    if (playerCount >= MAX_PLAYERS) {
+      this.sendError(connection, "session-full");
       return;
     }
 
@@ -1193,6 +1230,11 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
+    if (!this.allowRateLimit(`tickets:${player.id}`, TICKET_RATE_LIMIT)) {
+      this.sendError(connection, "rate-limited");
+      return;
+    }
+
     const ticket = await this.resolveTicket(message);
     const closed = !claimingOpen(session.status as SessionStatus);
 
@@ -1262,6 +1304,11 @@ export class SessionServer extends Server<Env> {
     const session = this.sessionRow();
     if (!session) {
       this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    if (!this.allowRateLimit(`tickets:${player.id}`, TICKET_RATE_LIMIT)) {
+      this.sendError(connection, "rate-limited");
       return;
     }
 
@@ -2402,6 +2449,10 @@ export class SessionServer extends Server<Env> {
       unclaimed: row.unclaimed,
       revoked: row.revoked,
     };
+  }
+
+  private allowRateLimit(bucket: string, limit: number): boolean {
+    return !RateLimiter.check(this.ctx.storage.sql, bucket, limit).limited;
   }
 
   private send(

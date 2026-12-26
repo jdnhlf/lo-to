@@ -24,10 +24,10 @@ import {
   readClaimFailure,
   type ClaimFailure,
 } from "@/lib/claim-failure";
-import { gameHttpUrl } from "@/lib/game-url";
 import type { TranslationKey } from "@/lib/i18n";
 import { readScanTarget } from "@/lib/scan-target";
 import { errorTranslationKey } from "@/lib/session-errors";
+import { lookupSessionByPin } from "@/lib/session-lookup";
 import {
   clearPlayerSession,
   readPlayerSession,
@@ -74,10 +74,7 @@ export function JoinClient() {
   const [claimFailure, setClaimFailure] = useState<ClaimFailure | null>(() =>
     readClaimFailure(searchParams),
   );
-  const [lookup, setLookup] = useState<{
-    pin: string;
-    sessionId: string;
-  } | null>(null);
+  const [lookedUpPin, setLookedUpPin] = useState<string | null>(null);
   const effectivePin = normalizePin(pinOverride ?? queryPin);
 
   const lastPin = useRef<string | null>(null);
@@ -159,16 +156,9 @@ export function JoinClient() {
     }
 
     const controller = new AbortController();
-    fetch(`${gameHttpUrl()}/sessions?pin=${effectivePin}`, {
-      signal: controller.signal,
-    })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((body: unknown) => {
-        if (typeof body !== "object" || body === null) return;
-        const sessionId = (body as { sessionId?: unknown }).sessionId;
-        if (typeof sessionId === "string") {
-          setLookup({ pin: effectivePin, sessionId });
-        }
+    lookupSessionByPin(effectivePin, controller.signal)
+      .then((sessionId) => {
+        if (sessionId !== null) setLookedUpPin(effectivePin);
       })
       .catch(() => {});
 
@@ -215,6 +205,12 @@ export function JoinClient() {
     setCodeClaiming(false);
     setCodePreview(preview);
   }, [socket.ticketPreview]);
+
+  useEffect(() => {
+    if (!socket.error || !codeLookup.current) return;
+    setCodePending(false);
+    setCodeClaiming(false);
+  }, [socket.error]);
 
   useEffect(() => {
     const rejection = socket.claimRejection;
@@ -325,28 +321,16 @@ export function JoinClient() {
     setClosed(false);
 
     try {
-      const response = await fetch(`${gameHttpUrl()}/sessions?pin=${pin}`);
-      if (response.status === 404) {
+      const sessionId = await lookupSessionByPin(pin);
+      if (sessionId === null) {
         setSubmitError("errorInvalidPin");
-        setJoining(false);
-        return;
-      }
-      if (!response.ok) {
-        setSubmitError("errorNetwork");
-        setJoining(false);
-        return;
-      }
-
-      const body = (await response.json()) as { sessionId?: unknown };
-      if (typeof body.sessionId !== "string") {
-        setSubmitError("errorNetwork");
         setJoining(false);
         return;
       }
 
       attempts.current += 1;
       setLocalConnection({
-        sessionId: body.sessionId,
+        sessionId,
         query: `pin=${pin}`,
         attempt: attempts.current,
         join: { pin, nickname: name },
@@ -395,9 +379,9 @@ export function JoinClient() {
     state?.role === "player" ? state.settings.sessionName : "";
   const presentationHref =
     state?.role === "player"
-      ? `/p/${state.sessionId}`
-      : effectivePin.length === 6 && lookup?.pin === effectivePin
-        ? `/p/${lookup.sessionId}`
+      ? `/p?pin=${state.pin}`
+      : effectivePin.length === 6 && lookedUpPin === effectivePin
+        ? `/p?pin=${effectivePin}`
         : null;
 
   return (

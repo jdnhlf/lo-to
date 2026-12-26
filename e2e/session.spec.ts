@@ -122,7 +122,8 @@ test("shows the presentation link on the join screen before joining", async ({
   const hostPresentationHref = await page
     .getByTestId("presentation-link")
     .getAttribute("href");
-  const presentationPath = new URL(hostPresentationHref ?? "").pathname;
+  const hostPresentationUrl = new URL(hostPresentationHref ?? "");
+  const presentationPath = `${hostPresentationUrl.pathname}${hostPresentationUrl.search}`;
 
   await page.goto("/j");
   const presentationLink = page.getByTestId("player-presentation-link");
@@ -161,7 +162,10 @@ test(
       const presentationLink = player.page.getByRole("link", {
         name: "Presentation screen",
       });
-      await expect(presentationLink).toHaveAttribute("href", /^\/p\/[^/]+$/);
+      await expect(presentationLink).toHaveAttribute(
+        "href",
+        /^\/p\?pin=\d{6}$/,
+      );
       await expect(presentationLink).toHaveAttribute("target", "_blank");
       await expect(player.page).toHaveURL(`/j?pin=${pin}`);
       await expect(player.page.getByTestId("player-session-title")).toHaveText(

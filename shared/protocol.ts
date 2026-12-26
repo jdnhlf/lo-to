@@ -312,6 +312,8 @@ export type ErrorCode =
   | "nickname-taken"
   | "nickname-invalid"
   | "not-allowed"
+  | "session-full"
+  | "rate-limited"
   | "claiming-closed"
   | "ticket-not-found"
   | "ticket-claimed"

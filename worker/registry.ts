@@ -20,12 +20,12 @@ import {
   verifyAdminSession,
   verifyPasskeyChallenge,
 } from "./auth";
+import { RateLimiter } from "./rate-limit";
 
 export const REGISTRY_INSTANCE_NAME = "registry";
 
 const MAX_PIN_ATTEMPTS = 100;
 const PIN_RANGE = 1_000_000;
-const RATE_WINDOW_MS = 60_000;
 const PIN_RATE_LIMIT = 300;
 const CREATE_RATE_LIMIT = 60;
 const PASSKEY_LOGIN_RATE_LIMIT = 30;
@@ -72,11 +72,6 @@ type PinRow = {
   pin: string;
   session_id: string;
   status: string;
-};
-
-type RateLimitRow = {
-  window_start: number;
-  count: number;
 };
 
 type AdminPasskeyRow = {
@@ -139,12 +134,7 @@ export class RegistryServer extends DurableObject<Env> {
         "created_at INTEGER NOT NULL, " +
         "released_at INTEGER)",
     );
-    this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS rate_limits (" +
-        "bucket TEXT PRIMARY KEY, " +
-        "window_start INTEGER NOT NULL, " +
-        "count INTEGER NOT NULL)",
-    );
+    RateLimiter.ensureSchema(this.ctx.storage.sql);
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS admin_passkeys (" +
         "id TEXT PRIMARY KEY, " +
@@ -162,40 +152,12 @@ export class RegistryServer extends DurableObject<Env> {
     limit: number,
     headers: Record<string, string> = SESSION_CORS_HEADERS,
   ): Response | null {
-    const now = Date.now();
-    const windowStart = now - (now % RATE_WINDOW_MS);
-    const sql = this.ctx.storage.sql;
-    const row = sql
-      .exec<RateLimitRow>(
-        "SELECT window_start, count FROM rate_limits WHERE bucket = ?",
-        bucket,
-      )
-      .toArray()[0];
-
-    if (!row || row.window_start !== windowStart) {
-      sql.exec(
-        "INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1) " +
-          "ON CONFLICT(bucket) DO UPDATE SET " +
-          "window_start = excluded.window_start, count = 1",
-        bucket,
-        windowStart,
-      );
-      return null;
-    }
-
-    if (row.count >= limit) {
-      const retryAfter = Math.ceil((windowStart + RATE_WINDOW_MS - now) / 1000);
-      return json({ error: "rate-limited" }, 429, {
-        ...headers,
-        "Retry-After": String(retryAfter),
-      });
-    }
-
-    sql.exec(
-      "UPDATE rate_limits SET count = count + 1 WHERE bucket = ?",
-      bucket,
-    );
-    return null;
+    const result = RateLimiter.check(this.ctx.storage.sql, bucket, limit);
+    if (!result.limited) return null;
+    return json({ error: "rate-limited" }, 429, {
+      ...headers,
+      "Retry-After": String(result.retryAfterSeconds),
+    });
   }
 
   private async handleAdminCredentials(request: Request): Promise<Response> {
@@ -246,7 +208,7 @@ export class RegistryServer extends DurableObject<Env> {
     }
 
     const limited = this.checkRateLimit(
-      `passkey-login-${route === "/admin/passkey/login/options" ? "options" : "verify"}:${clientIp(request)}`,
+      `passkey-login-${route === "/admin/passkey/login/options" ? "options" : "verify"}:${RateLimiter.clientIp(request)}`,
       PASSKEY_LOGIN_RATE_LIMIT,
       cors,
     );
@@ -551,7 +513,7 @@ export class RegistryServer extends DurableObject<Env> {
 
   private handleLookupPin(request: Request): Response {
     const limited = this.checkRateLimit(
-      `pin:${clientIp(request)}`,
+      `pin:${RateLimiter.clientIp(request)}`,
       PIN_RATE_LIMIT,
     );
     if (limited) return limited;
@@ -610,7 +572,7 @@ export class RegistryServer extends DurableObject<Env> {
       return json({ error: "method-not-allowed" }, 405, SESSION_CORS_HEADERS);
     }
     const limited = this.checkRateLimit(
-      `create:${clientIp(request)}`,
+      `create:${RateLimiter.clientIp(request)}`,
       CREATE_RATE_LIMIT,
     );
     if (limited) return limited;
@@ -710,11 +672,6 @@ export class RegistryServer extends DurableObject<Env> {
 
 function randomId(): string {
   return crypto.randomUUID().replace(/-/g, "");
-}
-
-function clientIp(request: Request): string {
-  const header = request.headers.get("CF-Connecting-IP")?.trim();
-  return header ? header : "local";
 }
 
 function randomPin(): string {

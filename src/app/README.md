@@ -9,7 +9,7 @@ The Next.js app router front end, deployed to Vercel: join by PIN or link, lobby
 - `/h/<credential>` and `/h/<credential>/<tab>` are the host screen. Creating or resuming a session uses the owner credential. See Host tabs below.
 - `/j` joins by PIN and resumes a stored player token.
 - `/t/<token>` joins, previews the ticket in that link and waits for a Claim tap.
-- `/p/<sessionId>` is the read-only presentation screen.
+- `/p?pin=<pin>` is the read-only presentation screen and resolves the session from the PIN.
 
 ## Host tabs
 

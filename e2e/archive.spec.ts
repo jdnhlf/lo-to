@@ -30,10 +30,9 @@ test("finished games stay in the host archive across reload, rematch and session
 }) => {
   const pin = await createHost(page, request);
 
-  const presentationLink = await page
-    .getByTestId("presentation-link")
-    .getAttribute("href");
-  const sessionId = presentationLink?.split("/p/")[1] ?? "";
+  const lookup = await request.get(`http://127.0.0.1:8787/sessions?pin=${pin}`);
+  expect(lookup.status()).toBe(200);
+  const { sessionId } = (await lookup.json()) as { sessionId: string };
   expect(sessionId).toBeTruthy();
 
   await openHostTab(page, "tickets");
