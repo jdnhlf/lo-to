@@ -49,7 +49,7 @@ The interface uses large type by default, and the Tet fairground palette, ticket
 
 ## Secrets and credentials
 
-`ADMIN_TOKEN` guards the admin endpoint and bootstraps passkey registration. `TOKEN_SECRET` signs host, co-host, player and ticket tokens, plus passkey challenges and admin sessions. Both are runtime secrets and never live in `wrangler.jsonc`.
+`ADMIN_TOKEN` guards the admin endpoint and bootstraps passkey registration. `TOKEN_SECRET` signs host, co-host and player session tokens, plus passkey challenges and admin sessions. Both are runtime secrets and never live in `wrangler.jsonc`.
 
 `ADMIN_ORIGIN` is a Worker var declared in `wrangler.jsonc` and defaults to `https://jdnhlf-lo-to.vercel.app`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`. Use a hostname rather than an IP address, because browsers reject an IP address as a WebAuthn relying-party id.
 

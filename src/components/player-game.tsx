@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ticketGridRows } from "../../shared/game/ticket";
+import { ticketGrids, ticketGridRows } from "../../shared/game/ticket";
 import type { TicketStatus } from "../../shared/game/rules";
 import type {
   ClientMessage,
@@ -109,48 +109,52 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                 data-ticket-id={ticket.id}
                 className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
               >
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="font-mono text-lg tracking-widest">
-                    {ticket.code}
-                  </span>
-                  {status ? (
+                {status ? (
+                  <div className="flex flex-wrap items-baseline justify-end gap-2">
                     <span
                       data-testid="ticket-status"
                       className="text-sm text-zinc-600 dark:text-zinc-300"
                     >
                       {status}
                     </span>
-                  ) : null}
-                </div>
+                  </div>
+                ) : null}
 
-                <div className="grid grid-cols-9 gap-1 sm:gap-2">
-                  {ticketGridRows(ticket.rows).flatMap((row, rowIndex) =>
-                    row.map((number, columnIndex) =>
-                      number === null ? (
-                        <span
-                          key={`${rowIndex}-${columnIndex}`}
-                          aria-hidden="true"
-                          className="min-h-9"
-                        />
-                      ) : (
-                        <button
-                          key={`${rowIndex}-${columnIndex}`}
-                          type="button"
-                          data-testid="overview-cell"
-                          data-number={number}
-                          aria-pressed={ticket.marks.includes(number)}
-                          onClick={() => toggleMark(ticket, number)}
-                          className={
-                            ticket.marks.includes(number)
-                              ? "bg-accent-red text-background flex min-h-9 min-w-6 items-center justify-center rounded border border-transparent px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg"
-                              : "flex min-h-9 min-w-6 items-center justify-center rounded border border-zinc-300 px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
-                          }
-                        >
-                          {number}
-                        </button>
-                      ),
-                    ),
-                  )}
+                <div className="flex flex-col gap-3">
+                  {ticketGrids(ticket.rows).map((grid, gridIndex) => (
+                    <div
+                      key={gridIndex}
+                      className="grid grid-cols-9 gap-1 sm:gap-2"
+                    >
+                      {ticketGridRows(grid).flatMap((row, rowIndex) =>
+                        row.map((number, columnIndex) =>
+                          number === null ? (
+                            <span
+                              key={`${gridIndex}-${rowIndex}-${columnIndex}`}
+                              aria-hidden="true"
+                              className="min-h-9"
+                            />
+                          ) : (
+                            <button
+                              key={`${gridIndex}-${rowIndex}-${columnIndex}`}
+                              type="button"
+                              data-testid="overview-cell"
+                              data-number={number}
+                              aria-pressed={ticket.marks.includes(number)}
+                              onClick={() => toggleMark(ticket, number)}
+                              className={
+                                ticket.marks.includes(number)
+                                  ? "bg-accent-red text-background flex min-h-9 min-w-6 items-center justify-center rounded border border-transparent px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg"
+                                  : "flex min-h-9 min-w-6 items-center justify-center rounded border border-zinc-300 px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
+                              }
+                            >
+                              {number}
+                            </button>
+                          ),
+                        ),
+                      )}
+                    </div>
+                  ))}
                 </div>
 
                 {confirmingTicketId === ticket.id ? (

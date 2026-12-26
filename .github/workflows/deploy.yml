@@ -432,7 +432,7 @@ jobs:
 
   deploy:
     name: Deploy to Vercel
-    needs: [format, lint, unit, e2e]
+    needs: [format, lint, unit, e2e, deploy-worker]
     if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.pr == '') }}
     runs-on: ubuntu-latest
     steps:

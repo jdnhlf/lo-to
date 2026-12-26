@@ -15,7 +15,7 @@ export type FalseClaimPenalty =
 export type Settings = {
   language: Language;
   maxTicketsPerPlayer: number | null;
-  ticketsPerSet: number;
+  gridsPerTicket: number;
   falseClaimPenalty: FalseClaimPenalty;
   cohostsCanPlay: boolean;
   manualReveal: boolean;
@@ -34,35 +34,23 @@ export type Player = {
 
 export type Ticket = {
   id: string;
-  setId: string;
-  code: string;
   rows: number[][];
-  ownerId: string | null;
-  revoked: boolean;
+  ownerId: string;
   createdAt: number;
-  token: string;
-};
-
-export type TicketOption = {
-  id: string;
-  code: string;
-  rows: number[][];
-  tickets: { id: string; rows: number[][] }[];
 };
 
 export type PlayerTicket = {
   id: string;
-  code: string;
   rows: number[][];
   marks: number[];
   status: TicketStatus;
 };
 
-export type TicketDesk = {
-  generated: number;
-  claimed: number;
-  unclaimed: number;
-  revoked: number;
+export type PreviousTicket = {
+  id: string;
+  rows: number[][];
+  selected: boolean;
+  used: boolean;
 };
 
 export type Claim = {
@@ -133,13 +121,11 @@ export type OwnResult = {
 export type HostState = {
   role: "host";
   session: SessionState;
-  desk: TicketDesk;
 };
 
 export type CohostState = {
   role: "cohost";
   session: SessionState;
-  desk: TicketDesk;
 };
 
 export type PlayerState = {
@@ -150,6 +136,7 @@ export type PlayerState = {
   settings: Settings;
   me: Player;
   tickets: PlayerTicket[];
+  previousTickets: PreviousTicket[];
   drawn: number[];
   result: OwnResult | null;
   hostOffer: boolean;
@@ -161,7 +148,6 @@ export type JoinMessage = {
   type: "join";
   pin: string;
   nickname: string;
-  ticketCode?: string;
 };
 
 export type ResumeMessage = {
@@ -170,27 +156,16 @@ export type ResumeMessage = {
   token: string;
 };
 
-export type GenerateTicketsMessage = {
-  type: "generate-tickets";
+export type AssignTicketsMessage = {
+  type: "assign-tickets";
+  playerId: string;
   count: number;
 };
 
-export type RevokeTicketMessage = {
-  type: "revoke-ticket";
-  ticketId: string;
-};
-
-export type ClaimTicketMessage = {
-  type: "claim-ticket";
-  ticketId?: string;
-  token?: string;
-  code?: string;
-};
-
-export type PreviewTicketMessage = {
-  type: "preview-ticket";
-  token?: string;
-  code?: string;
+export type SelectPreviousTicketMessage = {
+  type: "select-previous-ticket";
+  previousTicketId: string;
+  selected: boolean;
 };
 
 export type UpdateNicknameMessage = {
@@ -279,10 +254,8 @@ export type AcceptHostMessage = {
 export type ClientMessage =
   | JoinMessage
   | ResumeMessage
-  | GenerateTicketsMessage
-  | RevokeTicketMessage
-  | ClaimTicketMessage
-  | PreviewTicketMessage
+  | AssignTicketsMessage
+  | SelectPreviousTicketMessage
   | UpdateNicknameMessage
   | StartGameMessage
   | RevealMessage
@@ -314,11 +287,7 @@ export type ErrorCode =
   | "not-allowed"
   | "session-full"
   | "rate-limited"
-  | "claiming-closed"
   | "ticket-not-found"
-  | "ticket-claimed"
-  | "ticket-revoked"
-  | "ticket-limit"
   | "out-of-range"
   | "already-drawn"
   | "pool-empty"
@@ -348,20 +317,6 @@ export type DrawnMessage = {
   source: DrawSource;
 };
 
-export type ClaimRejectedMessage = {
-  type: "claim-rejected";
-  reason: "claimed" | "revoked" | "limit" | "closed" | "not-found";
-  ownerNickname: string | null;
-};
-
-export type TicketPreviewMessage = {
-  type: "ticket-preview";
-  ticket: TicketOption | null;
-  status:
-    "available" | "owned" | "claimed" | "revoked" | "closed" | "not-found";
-  ownerNickname: string | null;
-};
-
 export type ErrorMessage = {
   type: "error";
   code: ErrorCode;
@@ -382,8 +337,6 @@ export type ServerMessage =
   | ResumedMessage
   | StateMessage
   | DrawnMessage
-  | ClaimRejectedMessage
-  | TicketPreviewMessage
   | HostTokenMessage
   | ErrorMessage;
 
