@@ -86,6 +86,8 @@ const en = {
   deskUnclaimed: "Unclaimed",
   deskRevoked: "Revoked",
   deskCountLabel: "How many tickets",
+  deskCountSetsLabel: "How many sets",
+  deskSetHint: "{count} tickets per set",
   deskGenerate: "Generate",
   deskTicketsInvalid: "Enter a whole number from 1 to 200.",
   deskEmpty: "No tickets yet. Generate a batch to start.",
@@ -125,6 +127,7 @@ const en = {
   claimTitle: "Claim your ticket",
   claimJoinPrompt: "Join the session to claim this ticket.",
   claimPreviewHeading: "Claim this ticket?",
+  claimPreviewSet: "{count} tickets in this set",
   claiming: "Claiming...",
   claimButton: "Claim",
   claimClaimedBy: "Already claimed by {nickname}. Pick another ticket.",
@@ -187,6 +190,8 @@ const en = {
   settingsNameLabel: "Session name",
   settingsMaxTicketsLabel: "Max tickets per player",
   settingsMaxTicketsPlaceholder: "Unlimited",
+  settingsSetSizeLabel: "Tickets per set",
+  settingsSetSizeHint: "A set is claimed together.",
   settingsPenaltyLabel: "False Kinh penalty",
   settingsPenaltyNone: "None",
   settingsPenaltySitOut: "Sit out",
@@ -196,7 +201,7 @@ const en = {
   settingsRevealHint: "Off reveals each number automatically after 5 seconds.",
   settingsSave: "Save",
   settingsErrorInvalid:
-    "Use whole numbers: tickets 1 to 200, sit-out draws 1 to 20.",
+    "Use whole numbers: tickets 1 to 200, sets 1 to 3, sit-out draws 1 to 20.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -286,6 +291,8 @@ const vi: Record<TranslationKey, string> = {
   deskUnclaimed: "Chưa nhận",
   deskRevoked: "Đã thu hồi",
   deskCountLabel: "Số vé muốn tạo",
+  deskCountSetsLabel: "Số bộ muốn tạo",
+  deskSetHint: "{count} vé mỗi bộ",
   deskGenerate: "Tạo vé",
   deskTicketsInvalid: "Nhập số nguyên từ 1 đến 200.",
   deskEmpty: "Chưa có vé nào. Tạo một lô vé để bắt đầu.",
@@ -325,6 +332,7 @@ const vi: Record<TranslationKey, string> = {
   claimTitle: "Nhận vé của bạn",
   claimJoinPrompt: "Vào phòng để nhận vé này.",
   claimPreviewHeading: "Nhận vé này?",
+  claimPreviewSet: "{count} vé trong bộ này",
   claiming: "Đang nhận vé...",
   claimButton: "Nhận",
   claimClaimedBy: "Vé đã được nhận bởi {nickname}. Chọn vé khác.",
@@ -387,6 +395,8 @@ const vi: Record<TranslationKey, string> = {
   settingsNameLabel: "Tên phòng",
   settingsMaxTicketsLabel: "Số vé tối đa mỗi người",
   settingsMaxTicketsPlaceholder: "Không giới hạn",
+  settingsSetSizeLabel: "Số vé mỗi bộ",
+  settingsSetSizeHint: "Các vé trong một bộ được nhận cùng lúc.",
   settingsPenaltyLabel: "Phạt hô Kinh sai",
   settingsPenaltyNone: "Không phạt",
   settingsPenaltySitOut: "Nghỉ lượt",
@@ -395,7 +405,8 @@ const vi: Record<TranslationKey, string> = {
   settingsRevealLabel: "Hiện nút công bố",
   settingsRevealHint: "Tắt sẽ tự công bố mỗi số sau 5 giây.",
   settingsSave: "Lưu",
-  settingsErrorInvalid: "Dùng số nguyên: vé 1 đến 200, lượt nghỉ 1 đến 20.",
+  settingsErrorInvalid:
+    "Dùng số nguyên: vé 1 đến 200, mỗi bộ 1 đến 3, lượt nghỉ 1 đến 20.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {

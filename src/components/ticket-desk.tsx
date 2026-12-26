@@ -27,9 +27,19 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
   const [count, setCount] = useState("10");
   const [formError, setFormError] = useState<string | null>(null);
   const [openTicket, setOpenTicket] = useState<Ticket | null>(null);
-  const visibleTickets = session.tickets.filter(
-    (ticket) => ticket.ownerId === null,
-  );
+  const visibleSets: Ticket[][] = [];
+  const setIndex = new Map<string, number>();
+  for (const ticket of session.tickets) {
+    if (ticket.ownerId !== null) continue;
+    const index = setIndex.get(ticket.setId);
+    if (index === undefined) {
+      setIndex.set(ticket.setId, visibleSets.length);
+      visibleSets.push([ticket]);
+    } else {
+      visibleSets[index].push(ticket);
+    }
+  }
+  const setSize = session.settings.ticketsPerSet;
   const canRevoke = session.status === "lobby" || session.status === "claiming";
 
   function handleGenerate(event: FormEvent<HTMLFormElement>) {
@@ -62,7 +72,9 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
         className="flex flex-wrap items-end gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
       >
         <label htmlFor="desk-count" className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{t("deskCountLabel")}</span>
+          <span className="font-medium">
+            {t(setSize > 1 ? "deskCountSetsLabel" : "deskCountLabel")}
+          </span>
           <input
             id="desk-count"
             name="count"
@@ -74,6 +86,11 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
             onChange={(event) => setCount(event.target.value)}
             className="w-24 rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
           />
+          {setSize > 1 ? (
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
+              {t("deskSetHint", { count: setSize })}
+            </span>
+          ) : null}
         </label>
         <button
           type="submit"
@@ -95,7 +112,7 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
         <p className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700">
           {t("deskEmpty")}
         </p>
-      ) : visibleTickets.length === 0 ? (
+      ) : visibleSets.length === 0 ? (
         <p
           data-testid="desk-all-claimed"
           className="rounded-lg border border-dashed border-zinc-300 px-3 py-2 text-sm text-zinc-500 dark:border-zinc-700"
@@ -104,48 +121,61 @@ export function TicketDesk({ session, desk, send }: TicketDeskProps) {
         </p>
       ) : (
         <ul className="flex flex-col gap-2 overflow-x-auto">
-          {visibleTickets.map((ticket) => (
-            <li
-              key={ticket.id}
-              data-testid="ticket-row"
-              data-ticket-id={ticket.id}
-              data-ticket-token={ticket.token}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  data-testid="ticket-code"
-                  className="font-mono text-lg tracking-widest"
-                >
-                  {ticket.code}
-                </span>
-                <TicketGrid rows={ticket.rows} />
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm text-zinc-600 dark:text-zinc-300">
-                  {ticketStatusLabel(ticket, session, t)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setOpenTicket(ticket)}
-                  className="min-h-10 rounded-lg border border-zinc-300 px-3 py-1 text-sm font-medium dark:border-zinc-700"
-                >
-                  {t("deskShowQr")}
-                </button>
-                {canRevoke && !ticket.revoked && ticket.ownerId === null ? (
+          {visibleSets.map((setTickets) => {
+            const ticket =
+              setTickets.find((entry) => entry.id === entry.setId) ??
+              setTickets[0];
+            return (
+              <li
+                key={ticket.setId}
+                data-testid="ticket-row"
+                data-ticket-id={ticket.id}
+                data-ticket-token={ticket.token}
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    data-testid="ticket-code"
+                    className="font-mono text-lg tracking-widest"
+                  >
+                    {ticket.code}
+                  </span>
+                  <TicketGrid rows={ticket.rows} />
+                  {setTickets.length > 1 ? (
+                    <span className="text-sm text-zinc-600 dark:text-zinc-300">
+                      {t(
+                        setTickets.length === 1 ? "ticketsOne" : "ticketsOther",
+                        { count: setTickets.length },
+                      )}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm text-zinc-600 dark:text-zinc-300">
+                    {ticketStatusLabel(ticket, session, t)}
+                  </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      send({ type: "revoke-ticket", ticketId: ticket.id })
-                    }
-                    className="min-h-10 rounded-lg border border-red-300 px-3 py-1 text-sm font-medium text-red-700 dark:border-red-800 dark:text-red-300"
+                    onClick={() => setOpenTicket(ticket)}
+                    className="min-h-10 rounded-lg border border-zinc-300 px-3 py-1 text-sm font-medium dark:border-zinc-700"
                   >
-                    {t("deskRevoke")}
+                    {t("deskShowQr")}
                   </button>
-                ) : null}
-              </div>
-            </li>
-          ))}
+                  {canRevoke && !ticket.revoked && ticket.ownerId === null ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        send({ type: "revoke-ticket", ticketId: ticket.id })
+                      }
+                      className="min-h-10 rounded-lg border border-red-300 px-3 py-1 text-sm font-medium text-red-700 dark:border-red-800 dark:text-red-300"
+                    >
+                      {t("deskRevoke")}
+                    </button>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
 

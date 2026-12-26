@@ -63,3 +63,19 @@ test(
     await expect(dialog).toHaveCount(0);
   },
 );
+
+test("defaults tickets per set to three", async ({ page, request }) => {
+  await createHost(page, request, "Chu Nha", "", null);
+  await openHostTab(page, "settings");
+  await expect(page.getByTestId("settings-set-size")).toHaveValue("3");
+
+  await openHostTab(page, "tickets");
+  await page.getByLabel("How many sets").fill("1");
+  await page.getByRole("button", { name: "Generate" }).click();
+
+  const counts = page.getByTestId("desk-counts");
+  await expect(counts.locator("dd")).toHaveText(["3", "0", "3", "0"]);
+  const rows = page.getByTestId("ticket-row");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("3 tickets");
+});

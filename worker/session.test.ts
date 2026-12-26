@@ -69,13 +69,18 @@ async function connect(
   return new TestClient(socket);
 }
 
-async function startSession(nickname = "Host") {
+async function startSession(nickname = "Host", preserveDefaults = false) {
   const session = await createSession();
   const host = await connect(session.sessionId, {
     token: session.hostToken,
     nickname,
   });
   const resumed = await host.next("resumed");
+  if (!preserveDefaults) {
+    const state = host.next("state");
+    host.send({ type: "update-settings", settings: { ticketsPerSet: 1 } });
+    await state;
+  }
   return { session, host, resumed };
 }
 
@@ -307,13 +312,14 @@ function numbersNotOnTicket(rows: number[][], rangeTop = 90): number[] {
 
 describe("SessionServer connection", () => {
   it("initialises the session and host player on first host connect", async () => {
-    const { session, resumed } = await startSession("Chu Nha");
+    const { session, resumed } = await startSession("Chu Nha", true);
     const state = hostStateOf(resumed.state);
 
     expect(state.session.pin).toBe(session.pin);
     expect(state.session.status).toBe("lobby");
     expect(state.session.settings).toEqual({
       maxTicketsPerPlayer: null,
+      ticketsPerSet: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
       manualReveal: true,
@@ -1126,6 +1132,123 @@ describe("ticket desk", () => {
   });
 });
 
+describe("ticket sets", () => {
+  it("generates sets of three tickets by default", async () => {
+    const { host } = await startSession("Host", true);
+    const generated = await generateTickets(host, 1);
+
+    expect(generated.session.settings.ticketsPerSet).toBe(3);
+    expect(generated.desk).toEqual({
+      generated: 3,
+      claimed: 0,
+      unclaimed: 3,
+      revoked: 0,
+    });
+    expect(generated.session.tickets).toHaveLength(3);
+    expect(
+      new Set(generated.session.tickets.map((ticket) => ticket.setId)).size,
+    ).toBe(1);
+  });
+
+  it("generates sets and claiming adds every ticket in the set to the player", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, { ticketsPerSet: 3 });
+    const generated = await generateTickets(host, 2);
+
+    expect(generated.desk).toEqual({
+      generated: 6,
+      claimed: 0,
+      unclaimed: 6,
+      revoked: 0,
+    });
+    expect(generated.session.tickets).toHaveLength(6);
+    const setIds = new Set(
+      generated.session.tickets.map((ticket) => ticket.setId),
+    );
+    expect(setIds.size).toBe(2);
+    for (const ticket of generated.session.tickets) {
+      const members = generated.session.tickets.filter(
+        (entry) => entry.setId === ticket.setId,
+      );
+      expect(members).toHaveLength(3);
+      expect(members.every((entry) => entry.code === ticket.code)).toBe(true);
+      expect(new Set(members.map((entry) => entry.id)).size).toBe(3);
+    }
+
+    const first = generated.session.tickets[0];
+    const { client: mai, joined } = await joinPlayer(session, "Mai");
+    await host.next("state");
+    const preview = await previewTicket(mai, first.token);
+    expect(preview.ticket?.tickets).toHaveLength(3);
+
+    const claimed = await claimTicket(mai, { ticketId: first.id });
+    expect(claimed.me.ticketCount).toBe(3);
+    expect(claimed.tickets).toHaveLength(3);
+    expect(claimed.tickets.every((ticket) => ticket.code === first.code)).toBe(
+      true,
+    );
+
+    const hostState = hostStateOf((await host.next("state")).state);
+    expect(hostState.desk).toEqual({
+      generated: 6,
+      claimed: 3,
+      unclaimed: 3,
+      revoked: 0,
+    });
+    expect(
+      hostState.session.players.find(
+        (entry) => entry.id === playerStateOf(joined.state).me.id,
+      )?.ticketCount,
+    ).toBe(3);
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await host.next("state");
+    await expect(claimRejected(tuan, { ticketId: first.id })).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "claimed",
+      ownerNickname: "Mai",
+    });
+  });
+
+  it("refuses a set that would exceed the per-player limit", async () => {
+    const { session, host } = await startSession();
+    await updateSettings(host, {
+      ticketsPerSet: 2,
+      maxTicketsPerPlayer: 1,
+    });
+    const generated = await generateTickets(host, 1);
+
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
+
+    await expect(
+      claimRejected(client, { ticketId: generated.session.tickets[0].id }),
+    ).resolves.toEqual({
+      type: "claim-rejected",
+      reason: "limit",
+      ownerNickname: null,
+    });
+  });
+
+  it("revokes a whole set from any member", async () => {
+    const { host } = await startSession();
+    await updateSettings(host, { ticketsPerSet: 3 });
+    const generated = await generateTickets(host, 1);
+    const member = generated.session.tickets[1];
+
+    host.send({ type: "revoke-ticket", ticketId: member.id });
+    const state = hostStateOf((await host.next("state")).state);
+
+    expect(state.desk).toEqual({
+      generated: 3,
+      claimed: 0,
+      unclaimed: 0,
+      revoked: 3,
+    });
+    expect(state.session.tickets.every((ticket) => ticket.revoked)).toBe(true);
+  });
+});
+
 describe("claiming", () => {
   it("shows a claimed ticket in the claimant's state only", async () => {
     const { session, host } = await startSession();
@@ -1281,7 +1404,12 @@ describe("ticket preview", () => {
 
     await expect(previewTicket(mai, ticket.token)).resolves.toEqual({
       type: "ticket-preview",
-      ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
+      ticket: {
+        id: ticket.id,
+        code: ticket.code,
+        rows: ticket.rows,
+        tickets: [{ id: ticket.id, rows: ticket.rows }],
+      },
       status: "available",
       ownerNickname: null,
     });
@@ -1329,7 +1457,12 @@ describe("ticket preview", () => {
 
     await expect(previewTicket(mai, ticket.token)).resolves.toEqual({
       type: "ticket-preview",
-      ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
+      ticket: {
+        id: ticket.id,
+        code: ticket.code,
+        rows: ticket.rows,
+        tickets: [{ id: ticket.id, rows: ticket.rows }],
+      },
       status: "owned",
       ownerNickname: "Mai",
     });
@@ -1368,7 +1501,12 @@ describe("ticket preview", () => {
 
     await expect(previewTicket(client, ticket.token)).resolves.toEqual({
       type: "ticket-preview",
-      ticket: { id: ticket.id, code: ticket.code, rows: ticket.rows },
+      ticket: {
+        id: ticket.id,
+        code: ticket.code,
+        rows: ticket.rows,
+        tickets: [{ id: ticket.id, rows: ticket.rows }],
+      },
       status: "available",
       ownerNickname: null,
     });
@@ -2309,6 +2447,7 @@ describe("settings", () => {
     const { session, host } = await startSession();
     const settings: Settings = {
       maxTicketsPerPlayer: 4,
+      ticketsPerSet: 2,
       falseClaimPenalty: { kind: "sit-out", draws: 5 },
       cohostsCanPlay: true,
       manualReveal: false,
@@ -2330,11 +2469,15 @@ describe("settings", () => {
   });
 
   it("rejects every invalid value and leaves the row unchanged", async () => {
-    const { session, host } = await startSession();
+    const { session, host } = await startSession("Host", true);
     const invalid: unknown[] = [
       { maxTicketsPerPlayer: 0 },
       { maxTicketsPerPlayer: 201 },
       { maxTicketsPerPlayer: 1.5 },
+      { ticketsPerSet: 0 },
+      { ticketsPerSet: 4 },
+      { ticketsPerSet: 1.5 },
+      { ticketsPerSet: "2" },
       { falseClaimPenalty: { kind: "banana" } },
       { falseClaimPenalty: { kind: "sit-out", draws: 0 } },
       { falseClaimPenalty: { kind: "sit-out", draws: 21 } },
@@ -2357,6 +2500,7 @@ describe("settings", () => {
     const resumed = hostStateOf((await back.next("resumed")).state);
     expect(resumed.session.settings).toEqual({
       maxTicketsPerPlayer: null,
+      ticketsPerSet: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
       manualReveal: true,

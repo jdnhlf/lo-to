@@ -664,7 +664,16 @@ function ClaimPanel({
               <p className="text-center font-mono text-3xl tracking-widest">
                 {codeTicket.code}
               </p>
-              <TicketGrid rows={codeTicket.rows} />
+              {codeTicket.tickets.length > 1 ? (
+                <p className="text-center text-sm font-medium">
+                  {t("claimPreviewSet", { count: codeTicket.tickets.length })}
+                </p>
+              ) : null}
+              <div className="flex flex-col gap-3">
+                {codeTicket.tickets.map((ticket) => (
+                  <TicketGrid key={ticket.id} rows={ticket.rows} />
+                ))}
+              </div>
               <p className="text-sm font-medium">{t("claimPreviewHeading")}</p>
               <button
                 type="button"
