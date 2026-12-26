@@ -36,7 +36,7 @@ A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. C
 - `src/lib` holds shared helpers: `src/lib/i18n.ts` has the English and Vietnamese dictionaries, defaulting to Vietnamese; `src/components/language-provider.tsx` stores the device language under `loto:language`, otherwise following the host's session default; `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
 - `worker` is the Cloudflare Worker, with one Durable Object per session and a registry Durable Object. Routing, HTTP API, passkeys and security are in [worker/README.md](worker/README.md).
 - `e2e` is the Playwright suite and visual review workflow. See [e2e/README.md](e2e/README.md).
-- `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.
+- `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare. `.github/workflows/preview.yml` deploys an ephemeral Vercel preview when a PR carries the `preview` label.
 - `docs/plan.md` is the slice plan and architecture rules; read it before starting a slice.
 
 ## UI and components
@@ -83,6 +83,10 @@ The Worker HTTP API and passkey routes are documented in [worker/README.md](work
 Every push to `main` deploys both targets. The Vercel project and the Worker are both named `jdnhlf-lo-to`. `VERCEL_TOKEN` is an organisation secret. `CLOUDFLARE_API_TOKEN` is a repository secret scoped to the one Worker. `CLOUDFLARE_ACCOUNT_ID` is an organisation variable.
 
 The Vercel deploy step hides `.git` for the duration of the upload because Hobby deployments carrying a commit author other than the account owner are blocked with `TEAM_ACCESS_REQUIRED`.
+
+Applying the `preview` label to an open same-repo PR deploys an ephemeral Vercel preview and puts its URL in a sticky PR comment. Pushes and reopened PRs redeploy while the label stays on and remove previous deployments when the URL changes; removing the label or closing the PR removes every preview deployment from the comment and clears it. Removals that fail stay under a pending-removal heading in the comment and are retried on the next deploy or cleanup. Fork PRs are skipped. The preview workflow pulls the `preview` environment and builds without `--prod`, sets the same `NEXT_PUBLIC_APP_NAME` and `NEXT_PUBLIC_GAME_URL` as production, and hides `.git` during `vercel deploy --prebuilt` for the same Hobby reason.
+
+Previews use the shared production Worker, so `/a` stays production-only by design: issue a host credential from production `/a` and open its `/h/<token>` link on the preview origin, because `/sessions` allows any origin. Create the label once with `gh label create preview -R jdnhlf/lo-to`. The label trigger only fires once the workflow is on the default branch; after it is, `workflow_dispatch` with the `pr` input deploys an open labelled PR or removes any recorded preview deployments.
 
 ## Install as an app
 
