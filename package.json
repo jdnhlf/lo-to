@@ -15,6 +15,7 @@
     "worker:dev": "wrangler dev",
     "worker:e2e": "wrangler dev --port 8787 --var ADMIN_TOKEN:test-admin --var ADMIN_ORIGIN:http://localhost:3000 --var TOKEN_SECRET:test-secret",
     "worker:deploy": "wrangler deploy",
+    "worker:delete": "wrangler delete",
     "worker:secret": "wrangler secret put",
     "worker:typecheck": "tsc -p worker/tsconfig.json",
     "format": "prettier --write .",

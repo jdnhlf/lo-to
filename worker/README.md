@@ -34,6 +34,8 @@ Creating a session requires an owner-issued, single-use credential. The Worker s
 
 `GET /sessions?pin=<pin>` returns `{ sessionId }` while the PIN is active, so a typed PIN becomes a session room address. Any other PIN returns 404. The lookup carries the same CORS headers as creation. More than 300 lookups a minute from one client IP return 429 with `Retry-After`.
 
+Preview Workers deployed by `.github/workflows/preview.yml` are separate Workers per PR, so each PR has its own Durable Objects, registry, credentials and sessions. `ADMIN_ORIGIN` in `wrangler.jsonc` remains the production origin, so `/a` and the admin passkey routes are production-only; the preview workflow issues a host credential with the preview Worker's `ADMIN_TOKEN` and posts the `/h/<token>` link in the PR comment.
+
 ## Passkeys
 
 Passkeys protect the admin credentials screen, which runs the WebAuthn ceremony on the public web origin in `ADMIN_ORIGIN`. The relying-party id is the hostname of `ADMIN_ORIGIN`, so a missing or invalid value makes every admin passkey route return 500 `server-misconfigured`. `ADMIN_TOKEN` still bootstraps the first passkey and recovers access if the passkey is lost. Use a hostname rather than an IP address, because browsers reject an IP address as a WebAuthn relying-party id.
