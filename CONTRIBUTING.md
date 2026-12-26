@@ -1,0 +1,89 @@
+# Contributing
+
+Technical setup, architecture and deployment for lo-to. Product information is in [README.md](README.md).
+
+## Local setup
+
+1. Run `pnpm install`.
+2. Copy `.dev.vars.example` to `.dev.vars` and set `ADMIN_TOKEN` and `TOKEN_SECRET`. The example sets `ADMIN_ORIGIN=http://localhost:3000`.
+3. Copy `.env.example` to `.env.local` and set `NEXT_PUBLIC_GAME_URL=http://localhost:8787`.
+4. Run `pnpm dev` and open http://localhost:3000.
+5. Run `pnpm worker:dev` for the Worker on http://localhost:8787.
+
+Production builds set `NEXT_PUBLIC_GAME_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev` in the Vercel build step. Node and pnpm versions are pinned by `.node-version` and the `packageManager` field.
+
+A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. Connect with `?token=<token>` to resume a host, co-host or player seat, or with `?pin=<pin>` for a new player, which must then send a `join` message. A host connection creates the session on first contact.
+
+## Commands
+
+- `pnpm format` and `pnpm format:check`
+- `pnpm lint`
+- `pnpm test:unit`
+- `pnpm test:worker`
+- `pnpm worker:typecheck`
+- `pnpm build`, then `pnpm test:e2e`
+- `pnpm shadcn add <name>`
+- `pnpm worker:dev`
+- `pnpm worker:e2e`
+- `pnpm worker:deploy`
+- `pnpm worker:secret <name>`
+- `pnpm credentials <issue|list|revoke <id>>`
+
+## Architecture
+
+- `src/app` is the Next.js app router front end, deployed to Vercel. Routes, host tabs and screen behaviour are in [src/app/README.md](src/app/README.md).
+- `src/components` holds shared components, including the shadcn primitives in `src/components/ui`.
+- `src/lib` holds shared helpers: `src/lib/i18n.ts` has the English and Vietnamese dictionaries, defaulting to Vietnamese; `src/components/language-provider.tsx` stores the device language under `loto:language`; `src/lib/app-name.ts` reads `NEXT_PUBLIC_APP_NAME`, then the Vercel project name.
+- `worker` is the Cloudflare Worker, with one Durable Object per session and a registry Durable Object. Routing, HTTP API, passkeys and security are in [worker/README.md](worker/README.md).
+- `e2e` is the Playwright suite and visual review workflow. See [e2e/README.md](e2e/README.md).
+- `.github/workflows/deploy.yml` runs the tests, then deploys the app to Vercel and the Worker to Cloudflare.
+- `docs/plan.md` is the slice plan and architecture rules; read it before starting a slice.
+
+## UI and components
+
+The interface uses shadcn/ui with the new-york style. Primitives live in `src/components/ui`, and `components.json` points at `src/app/globals.css` with the `@/components`, `@/lib/utils`, `@/components/ui`, `@/lib` and `@/hooks` aliases. Add another primitive with `pnpm shadcn add <name>`; the CLI is a local dev dependency, so nothing runs through `pnpm dlx`.
+
+The shadcn tokens map onto the Tet palette in `globals.css`: `--primary` is bright festival red, `--secondary` and `--ring` are the gold accent, `--card`, `--popover`, `--muted` and `--accent` use the warm ticket and panel papers, and `--border` and `--input` use the gold ticket edge. Dark mode stays under `prefers-color-scheme` with its own token block, and no `.dark` variant is registered, so Tailwind's `dark:` utilities follow the same media query. The 20px root size, festive ribbon, lanterns, animations and print rules all remain.
+
+The interface uses large type by default, and the Tet fairground palette, ticket-paper cues and number animation live in `src/app/globals.css`. The home hero hangs two CSS lanterns over a gold-trimmed festive card, a fixed red-to-gold ribbon with bunting caps every page, and the body carries a warm confetti pattern.
+
+## Secrets and credentials
+
+`ADMIN_TOKEN` guards the admin endpoint and bootstraps passkey registration. `TOKEN_SECRET` signs host, co-host, player and ticket tokens, plus passkey challenges and admin sessions. Both are runtime secrets and never live in `wrangler.jsonc`.
+
+`ADMIN_ORIGIN` is a Worker var declared in `wrangler.jsonc` and defaults to `https://jdnhlf-lo-to.vercel.app`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`. Use a hostname rather than an IP address, because browsers reject an IP address as a WebAuthn relying-party id.
+
+For local development, `.dev.vars` supplies the secrets to `wrangler dev`. For the deployed Worker, set each secret with:
+
+```sh
+pnpm worker:secret ADMIN_TOKEN
+pnpm worker:secret TOKEN_SECRET
+```
+
+The CLI reads `LO_TO_WORKER_URL` (default `http://localhost:8787`), `ADMIN_TOKEN` and `LO_TO_APP_URL` (default `http://localhost:3000`). It authenticates with `ADMIN_TOKEN`, so passkeys are not needed:
+
+```sh
+pnpm credentials issue
+pnpm credentials list
+pnpm credentials revoke <id>
+```
+
+For the deployed Worker, pass the production URL and admin token:
+
+```sh
+LO_TO_WORKER_URL=https://jdnhlf-lo-to.jd-2ed.workers.dev ADMIN_TOKEN=... pnpm credentials issue
+```
+
+`issue` prints the credential id, the token and the host link at `LO_TO_APP_URL/h/<token>`.
+
+The Worker HTTP API and passkey routes are documented in [worker/README.md](worker/README.md).
+
+## Deploy
+
+Every push to `main` deploys both targets. The Vercel project and the Worker are both named `jdnhlf-lo-to`. `VERCEL_TOKEN` is an organisation secret. `CLOUDFLARE_API_TOKEN` is a repository secret scoped to the one Worker. `CLOUDFLARE_ACCOUNT_ID` is an organisation variable.
+
+The Vercel deploy step hides `.git` for the duration of the upload because Hobby deployments carrying a commit author other than the account owner are blocked with `TEAM_ACCESS_REQUIRED`.
+
+## Install as an app
+
+The app ships a web app manifest at `/manifest.webmanifest` and a service worker at `/sw.js`, so a browser can install it as a standalone app. The worker caches the app shell and its assets. It only registers in a production build.
