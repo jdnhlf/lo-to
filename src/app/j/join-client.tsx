@@ -389,9 +389,9 @@ export function JoinClient() {
     state?.role === "player" ? state.settings.sessionName : "";
   const presentationHref =
     state?.role === "player"
-      ? `/p/${state.sessionId}`
+      ? `/p/${state.sessionId}?pin=${state.pin}`
       : effectivePin.length === 6 && lookup?.pin === effectivePin
-        ? `/p/${lookup.sessionId}`
+        ? `/p/${lookup.sessionId}?pin=${effectivePin}`
         : null;
 
   return (

@@ -124,6 +124,10 @@ const TICKET_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const TICKET_CODE_LENGTH = 6;
 const MAX_TICKET_BATCH = 200;
 const MAX_SESSION_NAME = 40;
+const MAX_PLAYERS = 200;
+const RATE_WINDOW_MS = 60_000;
+const JOIN_RATE_LIMIT = 300;
+const TICKET_RATE_LIMIT = 30;
 const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
@@ -274,6 +278,12 @@ export class SessionServer extends Server<Env> {
         "empty_since INTEGER, " +
         "closed_at INTEGER)",
     );
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS rate_limits (" +
+        "bucket TEXT PRIMARY KEY, " +
+        "window_start INTEGER NOT NULL, " +
+        "count INTEGER NOT NULL)",
+    );
   }
 
   async onConnect(
@@ -293,6 +303,10 @@ export class SessionServer extends Server<Env> {
         connection.close(4002, "session-not-ready");
         return;
       }
+      if (url.searchParams.get("pin") !== session.pin) {
+        connection.close(4001, "invalid-pin");
+        return;
+      }
       connection.setState({ presentation: true });
       this.sendPublicState(connection, session);
       return;
@@ -307,6 +321,7 @@ export class SessionServer extends Server<Env> {
 
     const pin = url.searchParams.get("pin");
     if (pin) {
+      connection.setState({ clientIp: clientIp(context.request) });
       await this.connectWithPin(connection, pin);
       return;
     }
@@ -647,6 +662,33 @@ export class SessionServer extends Server<Env> {
     const session = this.sessionRow();
     if (!session) {
       this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    if (!claimingOpen(session.status as SessionStatus)) {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const connectionState = connection.state as {
+      clientIp?: unknown;
+    } | null;
+    const ip =
+      typeof connectionState?.clientIp === "string"
+        ? connectionState.clientIp
+        : "local";
+    if (!this.allowRateLimit(`join:${ip}`, JOIN_RATE_LIMIT)) {
+      this.sendError(connection, "rate-limited");
+      return;
+    }
+
+    const playerCount = this.ctx.storage.sql
+      .exec<{ count: number }>(
+        "SELECT COUNT(*) AS count FROM players WHERE role = 'player'",
+      )
+      .one().count;
+    if (playerCount >= MAX_PLAYERS) {
+      this.sendError(connection, "session-full");
       return;
     }
 
@@ -1174,6 +1216,11 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
+    if (!this.allowRateLimit(`tickets:${player.id}`, TICKET_RATE_LIMIT)) {
+      this.sendError(connection, "rate-limited");
+      return;
+    }
+
     const ticket = await this.resolveTicket(message);
     const closed = !claimingOpen(session.status as SessionStatus);
 
@@ -1243,6 +1290,11 @@ export class SessionServer extends Server<Env> {
     const session = this.sessionRow();
     if (!session) {
       this.sendError(connection, "session-not-found");
+      return;
+    }
+
+    if (!this.allowRateLimit(`tickets:${player.id}`, TICKET_RATE_LIMIT)) {
+      this.sendError(connection, "rate-limited");
       return;
     }
 
@@ -2384,6 +2436,35 @@ export class SessionServer extends Server<Env> {
     };
   }
 
+  private allowRateLimit(bucket: string, limit: number): boolean {
+    const sql = this.ctx.storage.sql;
+    const now = Date.now();
+    const windowStart = now - (now % RATE_WINDOW_MS);
+    const row = sql
+      .exec<{ window_start: number; count: number }>(
+        "SELECT window_start, count FROM rate_limits WHERE bucket = ?",
+        bucket,
+      )
+      .toArray()[0];
+
+    if (!row || row.window_start !== windowStart) {
+      sql.exec(
+        "INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, 1) " +
+          "ON CONFLICT(bucket) DO UPDATE SET " +
+          "window_start = excluded.window_start, count = 1",
+        bucket,
+        windowStart,
+      );
+      return true;
+    }
+    if (row.count >= limit) return false;
+    sql.exec(
+      "UPDATE rate_limits SET count = count + 1 WHERE bucket = ?",
+      bucket,
+    );
+    return true;
+  }
+
   private send(
     connection: Connection,
     message: ServerMessage | PresentationMessage,
@@ -2538,4 +2619,9 @@ function hostNickname(url: URL): string {
 
 function randomId(): string {
   return crypto.randomUUID().replace(/-/g, "");
+}
+
+function clientIp(request: Request): string {
+  const header = request.headers.get("CF-Connecting-IP")?.trim();
+  return header ? header : "local";
 }

@@ -33,7 +33,8 @@ test("finished games stay in the host archive across reload, rematch and session
   const presentationLink = await page
     .getByTestId("presentation-link")
     .getAttribute("href");
-  const sessionId = presentationLink?.split("/p/")[1] ?? "";
+  const sessionId =
+    new URL(presentationLink ?? "").pathname.split("/p/")[1] ?? "";
   expect(sessionId).toBeTruthy();
 
   await openHostTab(page, "tickets");

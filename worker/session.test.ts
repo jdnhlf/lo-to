@@ -56,11 +56,14 @@ async function createSession(): Promise<Session> {
 async function connect(
   sessionId: string,
   query: Record<string, string>,
+  ip?: string,
 ): Promise<TestClient> {
   const params = new URLSearchParams(query);
+  const headers: Record<string, string> = { Upgrade: "websocket" };
+  if (ip) headers["cf-connecting-ip"] = ip;
   const response = await exports.default.fetch(
     `https://example.com/parties/session-server/${sessionId}?${params}`,
-    { headers: { Upgrade: "websocket" } },
+    { headers },
   );
 
   const socket = response.webSocket;
@@ -92,7 +95,7 @@ async function joinPlayer(session: Session, nickname: string) {
 }
 
 async function connectPresentation(session: Session): Promise<TestClient> {
-  return connect(session.sessionId, { present: "1" });
+  return connect(session.sessionId, { present: "1", pin: session.pin });
 }
 
 function hostStateOf(state: RoleState) {
@@ -147,6 +150,29 @@ async function timersOf(session: Session): Promise<TimerSnapshot> {
       )
       .one(),
   );
+}
+
+function currentWindow(): number {
+  const now = Date.now();
+  return now - (now % 60_000);
+}
+
+async function seedSessionRateLimit(
+  session: Session,
+  bucket: string,
+  windowStart: number,
+  count: number,
+): Promise<void> {
+  await runInDurableObject(sessionStub(session), (_instance, state) => {
+    state.storage.sql.exec(
+      "INSERT INTO rate_limits (bucket, window_start, count) VALUES (?, ?, ?) " +
+        "ON CONFLICT(bucket) DO UPDATE SET " +
+        "window_start = excluded.window_start, count = excluded.count",
+      bucket,
+      windowStart,
+      count,
+    );
+  });
 }
 
 async function backdateTimers(
@@ -480,6 +506,103 @@ describe("joining", () => {
     const hostState = hostStateOf((await host.next("state")).state);
     expect(hostState.session.players).toHaveLength(2);
   });
+
+  it("refuses a join when the session already has 200 players", async () => {
+    const { session } = await startSession();
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      for (let index = 0; index < 200; index += 1) {
+        state.storage.sql.exec(
+          "INSERT INTO players " +
+            "(id, nickname, nickname_key, role, connected, joined_at) " +
+            "VALUES (?, ?, ?, 'player', 1, ?)",
+          `seed-${index}`,
+          `Seed ${index}`,
+          `seed ${index}`,
+          Date.now(),
+        );
+      }
+    });
+
+    const client = await connect(session.sessionId, { pin: session.pin });
+    client.send({ type: "join", pin: session.pin, nickname: "Mai" });
+
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "session-full",
+    });
+  });
+
+  it("rate-limits joins per client IP and resets the window", async () => {
+    const { session } = await startSession();
+    const limitedIp = "198.51.100.41";
+    const otherIp = "198.51.100.42";
+    await seedSessionRateLimit(
+      session,
+      `join:${limitedIp}`,
+      currentWindow(),
+      300,
+    );
+
+    const limited = await connect(
+      session.sessionId,
+      { pin: session.pin },
+      limitedIp,
+    );
+    limited.send({ type: "join", pin: session.pin, nickname: "Mai" });
+    await expect(limited.next("error")).resolves.toMatchObject({
+      code: "rate-limited",
+    });
+
+    const other = await connect(
+      session.sessionId,
+      { pin: session.pin },
+      otherIp,
+    );
+    other.send({ type: "join", pin: session.pin, nickname: "Tuan" });
+    await expect(other.next("joined")).resolves.toBeDefined();
+
+    await seedSessionRateLimit(
+      session,
+      `join:${limitedIp}`,
+      currentWindow() - 60_000,
+      300,
+    );
+    const reset = await connect(
+      session.sessionId,
+      { pin: session.pin },
+      limitedIp,
+    );
+    reset.send({ type: "join", pin: session.pin, nickname: "Mai" });
+    await expect(reset.next("joined")).resolves.toBeDefined();
+  });
+
+  it("rate-limits ticket previews and claims per player", async () => {
+    const { session, host } = await startSession();
+    const generated = await generateTickets(host, 1);
+    const token = generated.session.tickets[0].token;
+    const { client, joined } = await joinPlayer(session, "Mai");
+    const playerId = playerStateOf(joined.state).me.id;
+    await seedSessionRateLimit(
+      session,
+      `tickets:${playerId}`,
+      currentWindow(),
+      30,
+    );
+
+    client.send({ type: "preview-ticket", token });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "rate-limited",
+    });
+
+    client.send({ type: "claim-ticket", token });
+    await expect(client.next("error")).resolves.toMatchObject({
+      code: "rate-limited",
+    });
+
+    const { client: tuan } = await joinPlayer(session, "Tuan");
+    await expect(previewTicket(tuan, token)).resolves.toMatchObject({
+      status: "available",
+    });
+  });
 });
 
 describe("resuming", () => {
@@ -680,6 +803,20 @@ describe("presentation screen", () => {
     const after = (await presenter.next("public-state")).state;
     expect(after.joinedCount).toBe(2);
     expect(after.playerNames).toEqual(["Mai", "Late"]);
+  });
+
+  it("refuses presentation connections without the session PIN", async () => {
+    const { session } = await startSession();
+
+    const missing = await connect(session.sessionId, { present: "1" });
+    await expect(missing.waitForClose()).resolves.toBe(4001);
+
+    const wrongPin = session.pin === "000000" ? "111111" : "000000";
+    const wrong = await connect(session.sessionId, {
+      present: "1",
+      pin: wrongPin,
+    });
+    await expect(wrong.waitForClose()).resolves.toBe(4001);
   });
 
   it("ignores any client message from a presentation connection", async () => {
@@ -1051,10 +1188,12 @@ describe("ticket desk", () => {
     });
   });
 
-  it("closes claiming for a late joiner after the game finishes", async () => {
+  it("closes claiming and new joins after the game finishes", async () => {
     const { session, host } = await startSession();
     const generated = await generateTickets(host, 1);
     const ticket = generated.session.tickets[0];
+    const { client } = await joinPlayer(session, "Mai");
+    await host.next("state");
 
     await runInDurableObject(
       env.SessionServer.get(env.SessionServer.idFromName(session.sessionId)),
@@ -1063,18 +1202,18 @@ describe("ticket desk", () => {
       },
     );
 
-    const client = await connect(session.sessionId, { pin: session.pin });
-    client.send({ type: "join", pin: session.pin, nickname: "Late" });
-    const state = playerStateOf((await client.next("joined")).state);
-    expect(state.me.role).toBe("player");
-    expect(state.tickets).toEqual([]);
-
     await expect(
       claimRejected(client, { ticketId: ticket.id }),
     ).resolves.toEqual({
       type: "claim-rejected",
       reason: "closed",
       ownerNickname: null,
+    });
+
+    const late = await connect(session.sessionId, { pin: session.pin });
+    late.send({ type: "join", pin: session.pin, nickname: "Late" });
+    await expect(late.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
     });
   });
 
@@ -2068,10 +2207,9 @@ describe("Kinh and results", () => {
 
     const late = await connect(session.sessionId, { pin: session.pin });
     late.send({ type: "join", pin: session.pin, nickname: "Watcher" });
-    const lateState = playerStateOf((await late.next("joined")).state);
-    expect(lateState.status).toBe("finished");
-    expect(lateState.tickets).toEqual([]);
-    expect(lateState.result).toEqual({ won: false, winningRow: null });
+    await expect(late.next("error")).resolves.toMatchObject({
+      code: "not-allowed",
+    });
     expect(tuanTicket.id).not.toBe(maiTicket.id);
   });
 

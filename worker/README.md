@@ -15,7 +15,8 @@ The Cloudflare Worker holding live session state in Durable Objects. It owns hos
 
 - A host disconnect pauses the game, a co-host can resume and draw, and after two minutes the longest-present player is offered host controls.
 - An empty session closes after ten minutes, releases its PIN and is wiped an hour after close.
-- A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. Connect with `?token=<token>` to resume a host, co-host or player seat, or with `?pin=<pin>` for a new player, which must then send a `join` message. A host connection creates the session on first contact.
+- A session holds at most 200 players. Joins are refused once the game is finished. Joins are rate-limited per client IP (300 a minute), and ticket previews and claims are rate-limited per player (30 a minute).
+- A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. Connect with `?token=<token>` to resume a host, co-host or player seat, or with `?pin=<pin>` for a new player, which must then send a `join` message. A host connection creates the session on first contact. The presentation screen connects with `?present=1&pin=<pin>`, and the PIN must match the session PIN.
 
 ## Host credentials
 
@@ -51,8 +52,8 @@ Playwright drives the WebAuthn ceremony with a Chromium virtual authenticator.
 - Admin credential routes require `Authorization: Bearer <ADMIN_TOKEN>` or a valid 30 minute admin session from a passkey. `/internal/release-pin` requires `ADMIN_TOKEN`.
 - Passkey challenges and admin sessions are HMAC-SHA256 signed with `TOKEN_SECRET` and checked in constant time.
 - Host, co-host, player and ticket tokens are HMAC-SHA256 signed and bound to the session id.
-- A presentation connection receives only the public payload and cannot mutate the session.
-- PIN lookups, session creation, passkey login options and passkey login verification are rate-limited per client IP.
+- A presentation connection requires the session PIN, receives only the public payload and cannot mutate the session.
+- PIN lookups, session creation, passkey login options and passkey login verification are rate-limited per client IP. Joins, ticket previews and claims are rate-limited inside the session room.
 - `ADMIN_TOKEN` and `TOKEN_SECRET` stay in Worker bindings and are never sent to the browser.
 
 `ADMIN_ORIGIN` defaults to `https://jdnhlf-lo-to.vercel.app` in `wrangler.jsonc`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`. Secret setup and the credentials CLI are in [../CONTRIBUTING.md](../CONTRIBUTING.md#secrets-and-credentials).

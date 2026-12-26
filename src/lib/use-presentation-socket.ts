@@ -11,6 +11,7 @@ export type PresentationSocket = {
 
 type Snapshot = {
   sessionId: string;
+  pin: string;
   state: PublicState | null;
   connected: boolean;
 };
@@ -18,11 +19,14 @@ type Snapshot = {
 const RETRY_DELAY_MS = 2000;
 const TERMINAL_CLOSE_CODES = new Set([4001, 4002, 4003, 4004]);
 
-export function usePresentationSocket(sessionId: string): PresentationSocket {
+export function usePresentationSocket(
+  sessionId: string,
+  pin: string,
+): PresentationSocket {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || !pin) return;
 
     let active = true;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -32,16 +36,16 @@ export function usePresentationSocket(sessionId: string): PresentationSocket {
       if (!active) return;
 
       const next = new WebSocket(
-        `${gameWebSocketUrl()}/parties/session-server/${sessionId}?present=1`,
+        `${gameWebSocketUrl()}/parties/session-server/${sessionId}?present=1&pin=${encodeURIComponent(pin)}`,
       );
       socket = next;
 
       next.addEventListener("open", () => {
         if (!active) return;
         setSnapshot((previous) =>
-          previous && previous.sessionId === sessionId
+          previous && previous.sessionId === sessionId && previous.pin === pin
             ? { ...previous, connected: true }
-            : { sessionId, state: null, connected: true },
+            : { sessionId, pin, state: null, connected: true },
         );
       });
 
@@ -54,7 +58,7 @@ export function usePresentationSocket(sessionId: string): PresentationSocket {
         if (message.type !== "public-state") return;
 
         setSnapshot((previous) =>
-          previous && previous.sessionId === sessionId
+          previous && previous.sessionId === sessionId && previous.pin === pin
             ? { ...previous, state: message.state }
             : previous,
         );
@@ -63,7 +67,7 @@ export function usePresentationSocket(sessionId: string): PresentationSocket {
       next.addEventListener("close", (event) => {
         if (!active) return;
         setSnapshot((previous) =>
-          previous && previous.sessionId === sessionId
+          previous && previous.sessionId === sessionId && previous.pin === pin
             ? { ...previous, connected: false }
             : previous,
         );
@@ -85,9 +89,9 @@ export function usePresentationSocket(sessionId: string): PresentationSocket {
       socket = null;
       if (current) current.close();
     };
-  }, [sessionId]);
+  }, [sessionId, pin]);
 
-  if (snapshot && snapshot.sessionId === sessionId) {
+  if (snapshot && snapshot.sessionId === sessionId && snapshot.pin === pin) {
     return { state: snapshot.state, connected: snapshot.connected };
   }
   return { state: null, connected: false };

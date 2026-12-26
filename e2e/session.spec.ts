@@ -122,7 +122,8 @@ test("shows the presentation link on the join screen before joining", async ({
   const hostPresentationHref = await page
     .getByTestId("presentation-link")
     .getAttribute("href");
-  const presentationPath = new URL(hostPresentationHref ?? "").pathname;
+  const hostPresentationUrl = new URL(hostPresentationHref ?? "");
+  const presentationPath = `${hostPresentationUrl.pathname}${hostPresentationUrl.search}`;
 
   await page.goto("/j");
   const presentationLink = page.getByTestId("player-presentation-link");

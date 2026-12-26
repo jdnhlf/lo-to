@@ -12,6 +12,8 @@ const KEYS: Partial<Record<ErrorCode, TranslationKey>> = {
   "out-of-range": "errorOutOfRange",
   "already-drawn": "errorAlreadyDrawn",
   "not-allowed": "errorNotAllowed",
+  "session-full": "errorSessionFull",
+  "rate-limited": "errorRateLimited",
 };
 
 export function errorTranslationKey(code: ErrorCode): TranslationKey {

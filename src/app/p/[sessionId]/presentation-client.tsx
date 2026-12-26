@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { GameStats } from "../../../../shared/game/rules";
 import type { PublicResult, PublicState } from "../../../../shared/protocol";
@@ -32,7 +33,9 @@ const WORD_CLOUD_STYLES = [
 export function PresentationClient({ sessionId }: { sessionId: string }) {
   const { t } = useLanguage();
   const origin = useOrigin();
-  const { state, connected } = usePresentationSocket(sessionId);
+  const searchParams = useSearchParams();
+  const pin = searchParams.get("pin") ?? "";
+  const { state, connected } = usePresentationSocket(sessionId, pin);
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
 

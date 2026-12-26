@@ -332,7 +332,7 @@ export function HostClient({ credential }: { credential: string }) {
                 <div className="text-sm">
                   <a
                     data-testid="presentation-link"
-                    href={`${origin}/p/${hostState.session.id}`}
+                    href={`${origin}/p/${hostState.session.id}?pin=${pin}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="underline"

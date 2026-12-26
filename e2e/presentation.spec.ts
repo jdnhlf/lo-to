@@ -47,7 +47,8 @@ test(
       .getByTestId("presentation-link")
       .getAttribute("href");
     expect(href).toBeTruthy();
-    const presentationPath = new URL(href ?? "").pathname;
+    const presentationUrl = new URL(href ?? "");
+    const presentationPath = `${presentationUrl.pathname}${presentationUrl.search}`;
 
     await openHostTab(page, "tickets");
     await page.getByLabel("How many tickets").fill("1");
