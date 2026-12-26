@@ -4,9 +4,11 @@ import { useId, useState, type FormEvent } from "react";
 import type {
   ClientMessage,
   FalseClaimPenalty,
+  Language,
   Settings,
 } from "../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
+import { LANGUAGES } from "@/lib/i18n";
 
 type HostSettingsProps = {
   settings: Settings;
@@ -16,6 +18,7 @@ type HostSettingsProps = {
 
 type Draft = {
   sessionName: string;
+  language: Language;
   maxTickets: string;
   ticketsPerSet: string;
   penalty: FalseClaimPenalty["kind"];
@@ -35,6 +38,7 @@ const DEFAULT_PENALTY_DRAWS = 3;
 function draftFrom(settings: Settings): Draft {
   return {
     sessionName: settings.sessionName,
+    language: settings.language,
     maxTickets:
       settings.maxTicketsPerPlayer === null
         ? ""
@@ -92,6 +96,7 @@ export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
       type: "update-settings",
       settings: {
         sessionName: draft.sessionName.trim(),
+        language: draft.language,
         maxTicketsPerPlayer: maxTickets,
         ticketsPerSet,
         falseClaimPenalty:
@@ -127,6 +132,29 @@ export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
             onChange={(event) => update({ sessionName: event.target.value })}
             className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
           />
+        </label>
+
+        <label
+          htmlFor={`${id}-language`}
+          className="flex flex-col gap-1 text-sm"
+        >
+          <span className="font-medium">{t("settingsLanguageLabel")}</span>
+          <select
+            id={`${id}-language`}
+            data-testid="settings-language"
+            name="language"
+            value={draft.language}
+            onChange={(event) =>
+              update({ language: event.target.value as Language })
+            }
+            className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+          >
+            {LANGUAGES.map((code) => (
+              <option key={code} value={code}>
+                {t(code === "en" ? "languageEnglish" : "languageVietnamese")}
+              </option>
+            ))}
+          </select>
         </label>
 
         <label

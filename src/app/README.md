@@ -19,7 +19,7 @@ The host screen keeps one session connection while five tabs switch beneath the 
 - `/h/<credential>/play` holds the current number, draw controls, the Reveal control and its automatic notice, pause and resume, end game, and the result with rematch. Starting the game from General opens it, and a rematch returns to General.
 - `/h/<credential>/participants` lists players with their roles, co-host promotion and removal.
 - `/h/<credential>/tickets` is the ticket desk with counts, generation, revocation and QR printing; generation is always available and revocation closes when the game starts.
-- `/h/<credential>/settings` holds the session settings.
+- `/h/<credential>/settings` holds the session settings, including the default language for the session.
 
 An unknown tab name renders the general tab.
 
@@ -44,7 +44,7 @@ An unknown tab name renders the general tab.
 ## Presentation behaviour
 
 - The presentation screen takes only the public payload of PIN, status, joined count, player names for the lobby word cloud, drawn numbers sorted ascending, reveal state, anonymous stats and the public result, and has no game controls.
-- A language toggle switches English and Vietnamese. Its lobby join link opens the player screen.
+- A language toggle switches English and Vietnamese on the device. Screens without a device choice follow the host's default language. Its lobby join link opens the player screen.
 - A pending draw rolls through numbers and hides the last chip until the host reveals it.
 - A win is announced as "Someone has claimed the win" with a paused note and the winning row, so the table checks the claim together.
 - The count and word cloud are players plus co-hosts when the session lets co-hosts play.

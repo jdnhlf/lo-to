@@ -8,6 +8,7 @@ import { useLanguage } from "@/components/language-provider";
 import { LanguageToggle } from "@/components/language-toggle";
 import { useOrigin } from "@/lib/use-origin";
 import { usePresentationSocket } from "@/lib/use-presentation-socket";
+import { useSessionLanguage } from "@/lib/use-session-language";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
 const REVEAL_SOUNDS = [
@@ -36,6 +37,7 @@ export function PresentationClient() {
   const searchParams = useSearchParams();
   const pin = searchParams.get("pin") ?? "";
   const { state, connected } = usePresentationSocket(pin);
+  useSessionLanguage(state?.language);
   const joinLink = state && origin ? `${origin}/j?pin=${state.pin}` : "";
   const qrUrl = useQrDataUrl(joinLink);
 

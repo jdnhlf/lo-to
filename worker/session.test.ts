@@ -344,6 +344,7 @@ describe("SessionServer connection", () => {
     expect(state.session.pin).toBe(session.pin);
     expect(state.session.status).toBe("lobby");
     expect(state.session.settings).toEqual({
+      language: "vi",
       maxTicketsPerPlayer: null,
       ticketsPerSet: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
@@ -717,6 +718,7 @@ describe("presentation screen", () => {
     expect(state).toEqual({
       pin: session.pin,
       sessionName: "",
+      language: "vi",
       status: "lobby",
       joinedCount: 0,
       playerNames: [],
@@ -737,6 +739,7 @@ describe("presentation screen", () => {
         "currentNumber",
         "drawn",
         "joinedCount",
+        "language",
         "manualReveal",
         "pin",
         "playerNames",
@@ -765,6 +768,23 @@ describe("presentation screen", () => {
     const state = (await pushed).state;
     expect(state.sessionName).toBe("Saturday night");
     expect(JSON.stringify(state)).not.toContain("Chu Nha");
+  });
+
+  it("pushes the host's default language to the presentation screen", async () => {
+    const { session, host } = await startSession();
+    const presenter = await connectPresentation(session);
+    const initial = (await presenter.next("public-state")).state;
+    expect(initial.language).toBe("vi");
+
+    const pushed = presenter.next("public-state");
+    host.send({
+      type: "update-settings",
+      settings: { language: "en" },
+    });
+    await host.next("state");
+
+    const state = (await pushed).state;
+    expect(state.language).toBe("en");
   });
 
   it("pushes the joined count and drawn numbers as the game moves", async () => {
@@ -2615,6 +2635,7 @@ describe("settings", () => {
   it("updates every setting and keeps them after a reconnect", async () => {
     const { session, host } = await startSession();
     const settings: Settings = {
+      language: "en",
       maxTicketsPerPlayer: 4,
       ticketsPerSet: 2,
       falseClaimPenalty: { kind: "sit-out", draws: 5 },
@@ -2640,6 +2661,9 @@ describe("settings", () => {
   it("rejects every invalid value and leaves the row unchanged", async () => {
     const { session, host } = await startSession("Host", true);
     const invalid: unknown[] = [
+      { language: "fr" },
+      { language: "EN" },
+      { language: 1 },
       { maxTicketsPerPlayer: 0 },
       { maxTicketsPerPlayer: 201 },
       { maxTicketsPerPlayer: 1.5 },
@@ -2668,6 +2692,7 @@ describe("settings", () => {
     const back = await connect(session.sessionId, { token: session.hostToken });
     const resumed = hostStateOf((await back.next("resumed")).state);
     expect(resumed.session.settings).toEqual({
+      language: "vi",
       maxTicketsPerPlayer: null,
       ticketsPerSet: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
@@ -2827,6 +2852,7 @@ describe("draw controls", () => {
         "UPDATE session SET draw_mode = 'physical', auto_draw = 1, " +
           "pace = 'fast'",
       );
+      state.storage.sql.exec("ALTER TABLE session DROP COLUMN language");
       instance.onStart();
       const columns = state.storage.sql
         .exec<{ name: string }>("PRAGMA table_info(session)")
@@ -2835,9 +2861,11 @@ describe("draw controls", () => {
       for (const removed of ["draw_mode", "auto_draw", "pace"]) {
         expect(names).not.toContain(removed);
       }
+      expect(names).toContain("language");
     });
 
-    await updateSettings(host, { sessionName: "Migrated" });
+    const migrated = await updateSettings(host, { sessionName: "Migrated" });
+    expect(migrated.session.settings.language).toBe("vi");
     expect(host.pending()).not.toContain("error");
 
     await startGame(host);

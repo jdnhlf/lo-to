@@ -2,6 +2,8 @@ import type { GameStats, TicketStatus } from "./game/rules";
 
 export type Role = "host" | "cohost" | "player";
 
+export type Language = "en" | "vi";
+
 export type SessionStatus =
   "lobby" | "claiming" | "playing" | "paused" | "checking" | "finished";
 
@@ -11,6 +13,7 @@ export type FalseClaimPenalty =
   { kind: "none" } | { kind: "sit-out"; draws: number };
 
 export type Settings = {
+  language: Language;
   maxTicketsPerPlayer: number | null;
   ticketsPerSet: number;
   falseClaimPenalty: FalseClaimPenalty;
@@ -110,6 +113,7 @@ export type PublicResult = {
 export type PublicState = {
   pin: string;
   sessionName: string;
+  language: Language;
   status: SessionStatus;
   joinedCount: number;
   playerNames: string[];
