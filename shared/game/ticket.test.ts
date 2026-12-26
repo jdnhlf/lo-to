@@ -8,6 +8,7 @@ import {
   generateTickets,
   ticketColumn,
   ticketGridRows,
+  ticketGrids,
 } from "./ticket";
 
 function seededRandom(seed: number) {
@@ -90,6 +91,52 @@ describe("ticketColumn", () => {
     expect(ticketColumn(19)).toBe(1);
     expect(ticketColumn(80)).toBe(8);
     expect(ticketColumn(90)).toBe(8);
+  });
+});
+
+describe("ticketGrids", () => {
+  const rows = Array.from({ length: 9 }, (_, index) => [
+    index * 5 + 1,
+    index * 5 + 2,
+    index * 5 + 3,
+    index * 5 + 4,
+    index * 5 + 5,
+  ]);
+
+  it("chunks 3 rows into one grid", () => {
+    expect(ticketGrids(rows.slice(0, 3))).toEqual([rows.slice(0, 3)]);
+  });
+
+  it("chunks 6 rows into two grids", () => {
+    expect(ticketGrids(rows.slice(0, 6))).toEqual([
+      rows.slice(0, 3),
+      rows.slice(3, 6),
+    ]);
+  });
+
+  it("chunks 9 rows into three grids", () => {
+    expect(ticketGrids(rows)).toEqual([
+      rows.slice(0, 3),
+      rows.slice(3, 6),
+      rows.slice(6, 9),
+    ]);
+  });
+
+  it("handles empty and partial row counts", () => {
+    expect(ticketGrids([])).toEqual([]);
+    expect(ticketGrids(rows.slice(0, 4))).toEqual([
+      rows.slice(0, 3),
+      rows.slice(3, 4),
+    ]);
+  });
+
+  it("does not mutate or alias the source rows", () => {
+    const source = rows.slice(0, 3);
+    const grids = ticketGrids(source);
+
+    expect(grids[0][0]).not.toBe(source[0]);
+    grids[0][0][0] = 99;
+    expect(source[0][0]).toBe(1);
   });
 });
 

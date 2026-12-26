@@ -11,7 +11,7 @@ v1 of Lo To Online, in slices. Each slice keeps the app runnable, adds tests at 
 - Tokens are HMAC-signed: host, co-host and player. They live in localStorage and resume the seat after refresh.
 - The presentation screen connects read-only and receives public-safe payloads only.
 - i18n plumbing lands with the first UI slice. Every later UI slice adds its English and Vietnamese keys together.
-- QR codes encode URLs. Scanning uses the phone camera and the browser; there is no in-app scanner.
+- QR codes encode same-origin join and player URLs. Host scanning uses the browser camera in the app; players show their player QR without scanning.
 
 ## M1 Foundations
 
@@ -21,7 +21,7 @@ Done in #1: Next.js shell, Worker with PartyServer, DO binding, worker tests, CI
 
 ### 2. Rules and protocol
 
-- `shared/protocol.ts` with typed client and server messages for join, lobby, tickets, draw, mark, claim, settings and rematch.
+- `shared/protocol.ts` with typed client and server messages for join, lobby, tickets, draw, mark, Kinh claim, settings and rematch.
 - Ticket generator: 3 rows of 5, 15 unique numbers from 1 to 90, at most one number per ten-number column in each row, no duplicate tickets.
 - Claim verification: every number in the claimed row must be drawn on the claimed ticket.
 - Game stats: tickets in play, one away, row complete, draws taken.
@@ -49,28 +49,30 @@ Done when an e2e run creates a session from a test credential, joins two players
 
 ## M2 Tickets
 
-### 5. Ticket desk
+### 5. Host ticket assignment
 
-- Generate a batch of N tickets, unique against every existing ticket in the session.
-- Each ticket gets a short code and a QR URL carrying a signed ticket token.
-- Desk shows generated, claimed, unclaimed and revoked, with claimed nicknames on private screens only.
-- Revoke an unclaimed ticket; print from the on-screen view.
+- A ticket is one row owned by a player, with `gridsPerTicket * 3` rows; `gridsPerTicket` is 1 to 3 and defaults to 3.
+- Host or co-host assigns an absolute ticket count per player from the Tickets tab by scanning a player QR or picking the player in the list or participants tab. Tickets are generated and deleted immediately with no claim step.
+- Raising adds whole tickets: selected previous tickets first, then fresh unique grids against every active grid and every reserved previous grid in lobby. Lowering deletes the newest whole tickets and their marks and, in lobby, restores matching previous tickets to unused.
+- `gridsPerTicket` and `maxTicketsPerPlayer` are editable only in the lobby. The server rejects updates outside the lobby and host settings disables the inputs with a hint; rematch unlocks them. Other settings stay editable.
+- Assignment is allowed in lobby, claiming, playing and paused, capped by `maxTicketsPerPlayer`, and closed when the game is finished.
 
-Done when generated equals claimed plus unclaimed plus revoked after every action, and a revoked ticket cannot be claimed.
+Done when assignment creates and deletes whole tickets immediately, fresh grids stay unique, and ticket settings lock outside the lobby.
 
-### 6. Claim and My tickets
+### 6. Previous tickets and player QR
 
-- Claim page shows the ticket, then claims it. Not joined yet: nickname, join, claim.
-- One owner per ticket. A second scan names the owner and shows the error in the player lobby.
-- Per-player limit, unlimited by default. Claiming stays open after the host starts, and late joiners become players.
+- Rematch deletes old previous tickets, snapshots every active ticket whole into previous tickets with selected and used false, then clears tickets, marks, claim locks, votes, game and results.
+- In the lobby a player toggles keep on their own unused previous tickets. Selection fills future assignment slots and never swaps existing tickets. Kept previous tickets retain their original row count when `gridsPerTicket` changes.
+- Starting the game deletes remaining previous tickets and releases their grids. Removing a player deletes their previous tickets.
+- Each player shows a QR at `/j?pin=<pin>&player=<playerId>` in lobby, playing and paused, hidden when finished. It carries the player id only, never the resume token.
 
-Done when a second scan is refused, the join-then-claim flow works from a QR URL, and the limit message names the limit.
+Done when kept previous tickets return whole on assignment, lowering restores them in lobby, and starting or removing a player releases them.
 
 ## M3 Game loop
 
 ### 7. Start, draw and mark
 
-- Start closes ticket generation and revocation. Existing owners stay frozen, while unclaimed tickets remain claimable during play.
+- Start deletes previous tickets and locks `gridsPerTicket` and `maxTicketsPerPlayer`. Hosts can still assign or lower tickets during play, with fresh tickets using the current grids per ticket.
 - Game draw from the server pool, and physical entry validated for range and duplicates.
 - Current number large, drawn board in draw order, pause and resume.
 - Player overview of all tickets, detail view for marking only, warning when marking an uncalled number.
@@ -85,15 +87,15 @@ Done when every connected client sees the same draw, marks survive reconnection,
 - End game button. A verified claim before it wins; otherwise the game is a draw.
 - Anonymous results: winning row, draws taken, tickets in play, one away, rows completed. The claimant's own screen says their claim won.
 
-Done when a true claim ends the game, a false claim resumes and sits the claimant out, and no result payload contains a nickname or ticket code.
+Done when a true claim ends the game, a false claim resumes and sits the claimant out, and no result payload contains a nickname, player id or ticket id.
 
 ### 9. Auto-draw, settings and rematch
 
 - Auto-draw on DO alarms at 8, 5 and 3 seconds.
-- Settings in one place: max tickets, false-claim penalty, co-hosts can play, session name.
-- Rematch full reset: board, marks, tickets, claims and scores clear, claiming reopens, PIN stays, players keep their seats and can change nicknames.
+- Settings in one place: max tickets and grids per ticket (lobby only), false-claim penalty, co-hosts can play, session name, language and reveal.
+- Rematch full reset: active tickets snapshot whole as previous tickets, then board, marks, tickets, claim locks, votes, claims and scores clear; status returns to lobby, ticket settings unlock, PIN stays, players keep their seats and can change nicknames.
 
-Done when auto-draw keeps calling across hibernation, and a rematch leaves no state from the previous game.
+Done when auto-draw keeps calling across hibernation, and a rematch leaves no game state except whole previous tickets.
 
 ## M4 Surfacing
 
@@ -102,7 +104,7 @@ Done when auto-draw keeps calling across hibernation, and a rematch leaves no st
 - Lobby: PIN, join QR, join link to the player screen, joined count and player word cloud.
 - Live: current number, drawn board, anonymous one-away and row-complete counts.
 - Results: anonymous stats only.
-- Read-only connection. No settings, controls, player ids, host nickname or ticket codes.
+- Read-only connection. No settings, controls, player ids, ticket ids, host nickname or player QR links.
 
 Done when the public payload contains only the player word cloud names as identity and a presentation connection cannot mutate state.
 
@@ -139,8 +141,9 @@ Done when tests cover a host drop, a co-host takeover, a reconnect mid-game and 
 
 ### 15. Hardening
 
-- Rate-limit PIN and host-code guesses.
+- Rate-limit PIN and host-code guesses. The 200-player session cap and join and lookup rate limits stay.
 - Load test with 200 players and 2 tickets each.
+- Rollback-safe session schema: the new model uses `player_tickets`, `ticket_marks` and `previous_tickets`; legacy `tickets`, `marks` and the session `tickets_per_set` column stay intact for a Worker rollback, and migration copies legacy owned rows once into the new tables and copies `tickets_per_set` into `grids_per_ticket`.
 - Security review of the admin route, token scope and the public payload.
 - README and AGENTS.md reflect the final shape.
 
@@ -159,6 +162,9 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 | PIN                      | 6 digits, unique among live sessions, released on close                                 |
 | Language                 | Host-set session default (Vietnamese unless changed), device choice overrides           |
 | End of game              | Host taps End game; a verified claim before it wins, otherwise a draw                   |
+| Tickets                  | Host assigns whole tickets immediately; no desk, codes, claims or ticket tokens         |
+| Ticket settings lock     | Max tickets and grids per ticket change only in the lobby                               |
+| Previous tickets         | Whole snapshots on rematch; keep in lobby; released on start or player removal          |
 | Scoreboard               | Host-local archive only, no UI                                                          |
 | Auto-mark, rhymes, voice | v1.1 or later                                                                           |
 

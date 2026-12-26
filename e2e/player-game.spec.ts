@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { claimFromLink, createHost, openHostTab } from "./host-session";
+import { createHost, joinAndAssign, openHostTab } from "./host-session";
 import { PHONE_VIEWPORT } from "./visual";
 
 async function drawPhysical(page: Page, number: string) {
@@ -25,14 +25,6 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
   browser,
 }, testInfo) => {
   const pin = await createHost(page, request);
-  await openHostTab(page, "tickets");
-  await page.getByLabel("How many tickets").fill("1");
-  await page.getByRole("button", { name: "Generate" }).click();
-
-  const ticketRow = page.getByTestId("ticket-row");
-  await expect(ticketRow).toHaveCount(1);
-  const ticketToken = await ticketRow.getAttribute("data-ticket-token");
-  expect(ticketToken).toBeTruthy();
 
   const context = await browser.newContext({
     viewport: PHONE_VIEWPORT,
@@ -40,7 +32,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
   const player = await context.newPage();
 
   try {
-    await claimFromLink(player, ticketToken ?? "", "Mai");
+    await joinAndAssign(page, player, pin, "Mai", 1);
 
     const claimed = player.getByTestId("my-tickets");
     await expect(claimed).toContainText("My tickets");

@@ -8,11 +8,13 @@ import type {
   Settings,
 } from "../../shared/protocol";
 import { useLanguage } from "@/components/language-provider";
+import { MAX_TICKETS } from "../../shared/game/ticket";
 import { LANGUAGES } from "@/lib/i18n";
 
 type HostSettingsProps = {
   settings: Settings;
   canSave: boolean;
+  locked: boolean;
   send: (message: ClientMessage) => void;
 };
 
@@ -20,7 +22,7 @@ type Draft = {
   sessionName: string;
   language: Language;
   maxTickets: string;
-  ticketsPerSet: string;
+  gridsPerTicket: string;
   penalty: FalseClaimPenalty["kind"];
   penaltyDraws: string;
   cohostsCanPlay: boolean;
@@ -28,9 +30,8 @@ type Draft = {
 };
 
 const MIN_TICKETS = 1;
-const MAX_TICKETS = 200;
-const MIN_TICKETS_PER_SET = 1;
-const MAX_TICKETS_PER_SET = 3;
+const MIN_GRIDS_PER_TICKET = 1;
+const MAX_GRIDS_PER_TICKET = 3;
 const MIN_PENALTY_DRAWS = 1;
 const MAX_PENALTY_DRAWS = 20;
 const DEFAULT_PENALTY_DRAWS = 3;
@@ -43,7 +44,7 @@ function draftFrom(settings: Settings): Draft {
       settings.maxTicketsPerPlayer === null
         ? ""
         : String(settings.maxTicketsPerPlayer),
-    ticketsPerSet: String(settings.ticketsPerSet),
+    gridsPerTicket: String(settings.gridsPerTicket ?? 3),
     penalty: settings.falseClaimPenalty.kind,
     penaltyDraws:
       settings.falseClaimPenalty.kind === "sit-out"
@@ -58,7 +59,12 @@ function inRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
+export function HostSettings({
+  settings,
+  canSave,
+  locked,
+  send,
+}: HostSettingsProps) {
   const { t } = useLanguage();
   const id = useId();
   const [draft, setDraft] = useState<Draft>(() => draftFrom(settings));
@@ -71,22 +77,19 @@ export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
   function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    const maxTickets =
-      draft.maxTickets.trim() === "" ? null : Number(draft.maxTickets);
-    const ticketsPerSet = Number(draft.ticketsPerSet);
     const penaltyDraws = Number(draft.penaltyDraws);
-    const ticketsValid =
-      maxTickets === null || inRange(maxTickets, MIN_TICKETS, MAX_TICKETS);
-    const setSizeValid = inRange(
-      ticketsPerSet,
-      MIN_TICKETS_PER_SET,
-      MAX_TICKETS_PER_SET,
-    );
     const penaltyValid =
       draft.penalty === "none" ||
       inRange(penaltyDraws, MIN_PENALTY_DRAWS, MAX_PENALTY_DRAWS);
+    const maxTickets =
+      draft.maxTickets.trim() === "" ? null : Number(draft.maxTickets);
+    const gridsPerTicket = Number(draft.gridsPerTicket);
+    const ticketSettingsValid =
+      locked ||
+      ((maxTickets === null || inRange(maxTickets, MIN_TICKETS, MAX_TICKETS)) &&
+        inRange(gridsPerTicket, MIN_GRIDS_PER_TICKET, MAX_GRIDS_PER_TICKET));
 
-    if (!ticketsValid || !setSizeValid || !penaltyValid) {
+    if (!ticketSettingsValid || !penaltyValid) {
       setFormError(t("settingsErrorInvalid"));
       return;
     }
@@ -97,8 +100,12 @@ export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
       settings: {
         sessionName: draft.sessionName.trim(),
         language: draft.language,
-        maxTicketsPerPlayer: maxTickets,
-        ticketsPerSet,
+        ...(locked
+          ? {}
+          : {
+              maxTicketsPerPlayer: maxTickets,
+              gridsPerTicket,
+            }),
         falseClaimPenalty:
           draft.penalty === "sit-out"
             ? { kind: "sit-out", draws: penaltyDraws }
@@ -172,27 +179,33 @@ export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
             max={MAX_TICKETS}
             placeholder={t("settingsMaxTicketsPlaceholder")}
             value={draft.maxTickets}
+            disabled={locked}
             onChange={(event) => update({ maxTickets: event.target.value })}
-            className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+            className="rounded-lg border border-zinc-300 px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
           />
         </label>
 
         <label
-          htmlFor={`${id}-set-size`}
+          htmlFor={`${id}-grids-per-ticket`}
           className="flex flex-col gap-1 text-sm"
         >
-          <span className="font-medium">{t("settingsSetSizeLabel")}</span>
+          <span className="font-medium">
+            {t("settingsGridsPerTicketLabel")}
+          </span>
           <select
-            id={`${id}-set-size`}
-            data-testid="settings-set-size"
-            name="tickets-per-set"
-            value={draft.ticketsPerSet}
-            onChange={(event) => update({ ticketsPerSet: event.target.value })}
-            className="rounded-lg border border-zinc-300 px-3 py-2 dark:border-zinc-700 dark:bg-zinc-900"
+            id={`${id}-grids-per-ticket`}
+            data-testid="settings-grids-per-ticket"
+            name="grids-per-ticket"
+            value={draft.gridsPerTicket}
+            disabled={locked}
+            onChange={(event) => update({ gridsPerTicket: event.target.value })}
+            className="rounded-lg border border-zinc-300 px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
           >
             {Array.from(
-              { length: MAX_TICKETS_PER_SET - MIN_TICKETS_PER_SET + 1 },
-              (_, index) => MIN_TICKETS_PER_SET + index,
+              {
+                length: MAX_GRIDS_PER_TICKET - MIN_GRIDS_PER_TICKET + 1,
+              },
+              (_, index) => MIN_GRIDS_PER_TICKET + index,
             ).map((size) => (
               <option key={size} value={size}>
                 {size}
@@ -200,9 +213,18 @@ export function HostSettings({ settings, canSave, send }: HostSettingsProps) {
             ))}
           </select>
           <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t("settingsSetSizeHint")}
+            {t("settingsGridsPerTicketHint")}
           </span>
         </label>
+
+        {locked ? (
+          <p
+            data-testid="settings-tickets-locked"
+            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 sm:col-span-2 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-100"
+          >
+            {t("settingsTicketsLockedHint")}
+          </p>
+        ) : null}
 
         <label
           htmlFor={`${id}-penalty`}

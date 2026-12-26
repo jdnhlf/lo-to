@@ -1,4 +1,5 @@
 export const RANGE_MAX = 90;
+export const MAX_TICKETS = 200;
 export const TICKET_ROWS = 3;
 export const TICKET_COLUMNS = 5;
 export const TICKET_GRID_COLUMNS = 9;
@@ -60,6 +61,16 @@ export function ticketGridRows(
     }
     return cells;
   });
+}
+
+export function ticketGrids(
+  rows: readonly (readonly number[])[],
+): TicketNumbers[] {
+  const grids: TicketNumbers[] = [];
+  for (let index = 0; index < rows.length; index += TICKET_ROWS) {
+    grids.push(rows.slice(index, index + TICKET_ROWS).map((row) => [...row]));
+  }
+  return grids;
 }
 
 function generateUniqueTicket(

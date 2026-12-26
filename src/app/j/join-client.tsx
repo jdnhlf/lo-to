@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -13,19 +13,13 @@ import {
 } from "react";
 import { LanguageToggle } from "@/components/language-toggle";
 import { PlayerGame } from "@/components/player-game";
+import { PlayerQr } from "@/components/player-qr";
 import { PlayerResult } from "@/components/player-result";
 import { PlayerTickets } from "@/components/player-tickets";
-import { QrScanner } from "@/components/qr-scanner";
+import { PreviousTickets } from "@/components/previous-tickets";
 import { ReconnectNotice } from "@/components/reconnect-notice";
-import { TicketGrid } from "@/components/ticket-grid";
 import { useLanguage } from "@/components/language-provider";
-import {
-  claimFailureMessage,
-  readClaimFailure,
-  type ClaimFailure,
-} from "@/lib/claim-failure";
 import type { TranslationKey } from "@/lib/i18n";
-import { readScanTarget } from "@/lib/scan-target";
 import { errorTranslationKey } from "@/lib/session-errors";
 import { lookupSessionByPin } from "@/lib/session-lookup";
 import {
@@ -41,15 +35,9 @@ import {
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredPlayerSession } from "@/lib/use-stored-session";
-import type {
-  ClaimRejectedMessage,
-  ClientMessage,
-  TicketOption,
-  TicketPreviewMessage,
-} from "../../../shared/protocol";
+import type { ClientMessage } from "../../../shared/protocol";
 
 export function JoinClient() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { t } = useLanguage();
   const queryPin = normalizePin(searchParams.get("pin"));
@@ -63,17 +51,6 @@ export function JoinClient() {
   const [joining, setJoining] = useState(false);
   const [submitError, setSubmitError] = useState<TranslationKey | null>(null);
   const [notice, setNotice] = useState<TranslationKey | null>(null);
-  const [scanning, setScanning] = useState(false);
-  const [ticketCode, setTicketCode] = useState("");
-  const [codePreview, setCodePreview] = useState<TicketPreviewMessage | null>(
-    null,
-  );
-  const [codePending, setCodePending] = useState(false);
-  const [codeClaiming, setCodeClaiming] = useState(false);
-  const [codeError, setCodeError] = useState<TranslationKey | null>(null);
-  const [claimFailure, setClaimFailure] = useState<ClaimFailure | null>(() =>
-    readClaimFailure(searchParams),
-  );
   const [lookedUpPin, setLookedUpPin] = useState<string | null>(null);
   const effectivePin = normalizePin(pinOverride ?? queryPin);
 
@@ -81,9 +58,6 @@ export function JoinClient() {
   const attempts = useRef(0);
   const savedSeat = useRef<string | null>(null);
   const hostRedirect = useRef<string | null>(null);
-  const codeLookup = useRef(false);
-  const seenPreview = useRef<TicketPreviewMessage | null>(null);
-  const seenRejection = useRef<ClaimRejectedMessage | null>(null);
 
   const resumeConnection = useMemo<SessionConnection | null>(() => {
     if (!storedSession) return null;
@@ -197,42 +171,6 @@ export function JoinClient() {
   }, [socket.state, socket.token]);
 
   useEffect(() => {
-    const preview = socket.ticketPreview;
-    if (!preview || preview === seenPreview.current) return;
-    seenPreview.current = preview;
-    if (!codeLookup.current) return;
-    setCodePending(false);
-    setCodeClaiming(false);
-    setCodePreview(preview);
-  }, [socket.ticketPreview]);
-
-  useEffect(() => {
-    if (!socket.error || !codeLookup.current) return;
-    setCodePending(false);
-    setCodeClaiming(false);
-  }, [socket.error]);
-
-  useEffect(() => {
-    const rejection = socket.claimRejection;
-    if (!rejection || rejection === seenRejection.current) return;
-    seenRejection.current = rejection;
-    if (!codeLookup.current) return;
-    setCodeClaiming(false);
-    setCodePreview(null);
-    setCodeError(
-      rejection.reason === "claimed"
-        ? "claimRejectedAlreadyClaimed"
-        : rejection.reason === "revoked"
-          ? "claimRevoked"
-          : rejection.reason === "limit"
-            ? "claimRejectedLimit"
-            : rejection.reason === "closed"
-              ? "claimClosed"
-              : "claimNotFound",
-    );
-  }, [socket.claimRejection]);
-
-  useEffect(() => {
     const message = socket.hostToken;
     if (!message || hostRedirect.current === message.token) return;
 
@@ -248,55 +186,6 @@ export function JoinClient() {
     });
     window.location.replace(`/h/${credential}`);
   }, [socket.hostToken]);
-
-  function handleScan(value: string) {
-    const target = readScanTarget(value, window.location.origin);
-    if (!target) return;
-
-    setScanning(false);
-    if (target.kind === "ticket") {
-      router.push(target.path);
-      return;
-    }
-    router.push(`/j?pin=${target.pin}`);
-  }
-
-  function handleCodeSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const code = ticketCode.trim().toUpperCase();
-    if (!/^[A-Z0-9]{6}$/.test(code)) {
-      setCodeError("ticketCodeInvalid");
-      return;
-    }
-
-    codeLookup.current = true;
-    setTicketCode(code);
-    setClaimFailure(null);
-    setCodeError(null);
-    setCodePreview(null);
-    setCodeClaiming(false);
-    setCodePending(true);
-    socket.send({ type: "preview-ticket", code });
-  }
-
-  function handleCodeClaim() {
-    const ticket = codePreview?.ticket;
-    if (!ticket) return;
-
-    setClaimFailure(null);
-    setCodeError(null);
-    setCodeClaiming(true);
-    socket.send({ type: "claim-ticket", code: ticket.code });
-  }
-
-  function clearTicketCode() {
-    codeLookup.current = false;
-    setTicketCode("");
-    setCodePreview(null);
-    setCodeError(null);
-    setCodePending(false);
-    setCodeClaiming(false);
-  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -345,28 +234,11 @@ export function JoinClient() {
     ? errorTranslationKey(socket.error.code)
     : null;
   const errorKey = notice ?? submitError ?? socketError;
-  const alertMessage = errorKey
-    ? t(errorKey)
-    : claimFailure
-      ? claimFailureMessage(claimFailure, t)
-      : null;
+  const alertMessage = errorKey ? t(errorKey) : null;
   const state = socket.state;
   const waiting = joining && state === null && !errorKey;
   const resuming =
     !joining && connection !== null && state === null && !errorKey;
-  const codeTicket =
-    codePreview?.status === "available" ? codePreview.ticket : null;
-  const codeTicketOwned =
-    codeTicket !== null &&
-    state?.role === "player" &&
-    state.tickets.some((ticket) => ticket.id === codeTicket.id);
-  if (codeTicketOwned) {
-    setTicketCode("");
-    setCodePreview(null);
-    setCodeError(null);
-    setCodePending(false);
-    setCodeClaiming(false);
-  }
 
   const liveState =
     state?.role === "player" &&
@@ -429,55 +301,25 @@ export function JoinClient() {
         />
       ) : liveState ? (
         <section className="flex flex-col gap-4">
+          <PlayerQr pin={liveState.pin} playerId={liveState.me.id} />
           <PlayerGame state={liveState} send={socket.send} />
-          <ClaimPanel
-            ticketCode={ticketCode}
-            onTicketCodeChange={(value) => {
-              setTicketCode(value);
-              setCodeError(null);
-            }}
-            onCodeSubmit={handleCodeSubmit}
-            codePending={codePending}
-            codeError={codeError}
-            reconnecting={socket.reconnecting}
-            codePreview={codePreview}
-            codeTicket={codeTicket}
-            codeTicketOwned={codeTicketOwned}
-            codeClaiming={codeClaiming}
-            onCodeClaim={handleCodeClaim}
-            onClearCode={clearTicketCode}
-            onScan={() => setScanning(true)}
-          />
         </section>
-      ) : state ? (
-        <section
-          data-testid={state.role === "player" ? "player-lobby" : undefined}
-          className="flex flex-col gap-3"
-        >
-          {state.role === "player" ? (
-            <ClaimPanel
-              ticketCode={ticketCode}
-              onTicketCodeChange={(value) => {
-                setTicketCode(value);
-                setCodeError(null);
-              }}
-              onCodeSubmit={handleCodeSubmit}
-              codePending={codePending}
-              codeError={codeError}
-              reconnecting={socket.reconnecting}
-              codePreview={codePreview}
-              codeTicket={codeTicket}
-              codeTicketOwned={codeTicketOwned}
-              codeClaiming={codeClaiming}
-              onCodeClaim={handleCodeClaim}
-              onClearCode={clearTicketCode}
-              onScan={() => setScanning(true)}
-            />
+      ) : state?.role === "player" ? (
+        <section data-testid="player-lobby" className="flex flex-col gap-3">
+          {state.status === "lobby" ? (
+            <PlayerQr pin={state.pin} playerId={state.me.id} />
           ) : null}
-          {state.role === "player" && state.tickets.length > 0 ? (
+          {state.tickets.length > 0 ? (
             <PlayerTickets tickets={state.tickets} />
           ) : null}
-          {state.role === "player" && state.status === "lobby" ? (
+          {state.status === "lobby" &&
+          (state.previousTickets ?? []).length > 0 ? (
+            <PreviousTickets
+              tickets={state.previousTickets ?? []}
+              send={socket.send}
+            />
+          ) : null}
+          {state.status === "lobby" ? (
             <NicknameForm
               key={state.me.nickname}
               nickname={state.me.nickname}
@@ -485,21 +327,16 @@ export function JoinClient() {
             />
           ) : null}
         </section>
+      ) : state ? (
+        <p className="text-sm text-zinc-500 dark:text-zinc-400">
+          {t("loading")}
+        </p>
       ) : waiting || resuming ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">
           {t(waiting ? "joining" : "loading")}
         </p>
       ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <button
-            type="button"
-            data-testid="scan-qr-button"
-            onClick={() => setScanning(true)}
-            className="rounded-lg border border-zinc-300 px-5 py-3 text-base font-medium dark:border-zinc-700"
-          >
-            {t("scanButton")}
-          </button>
-
           <label htmlFor="join-pin" className="flex flex-col gap-1 text-sm">
             <span className="font-medium">{t("pinLabel")}</span>
             <input
@@ -543,156 +380,12 @@ export function JoinClient() {
           </button>
         </form>
       )}
-
-      {scanning ? (
-        <QrScanner onResult={handleScan} onClose={() => setScanning(false)} />
-      ) : null}
     </main>
   );
 }
 
 function normalizePin(value: string | null): string {
   return (value ?? "").replace(/\D/g, "").slice(0, 6);
-}
-
-function ClaimPanel({
-  ticketCode,
-  onTicketCodeChange,
-  onCodeSubmit,
-  codePending,
-  codeError,
-  reconnecting,
-  codePreview,
-  codeTicket,
-  codeTicketOwned,
-  codeClaiming,
-  onCodeClaim,
-  onClearCode,
-  onScan,
-}: {
-  ticketCode: string;
-  onTicketCodeChange: (value: string) => void;
-  onCodeSubmit: (event: FormEvent<HTMLFormElement>) => void;
-  codePending: boolean;
-  codeError: TranslationKey | null;
-  reconnecting: boolean;
-  codePreview: TicketPreviewMessage | null;
-  codeTicket: TicketOption | null;
-  codeTicketOwned: boolean;
-  codeClaiming: boolean;
-  onCodeClaim: () => void;
-  onClearCode: () => void;
-  onScan: () => void;
-}) {
-  const { t } = useLanguage();
-  const codeInputId = useId();
-
-  return (
-    <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        data-testid="scan-qr-button"
-        onClick={onScan}
-        className="border-accent-gold bg-accent-gold text-accent-gold-ink min-h-12 rounded-lg border-2 px-5 py-3 text-base font-semibold shadow-sm transition hover:brightness-105 active:translate-y-px"
-      >
-        {t("scanButton")}
-      </button>
-      <form
-        onSubmit={onCodeSubmit}
-        data-testid="ticket-code-form"
-        className="flex flex-col gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"
-      >
-        <label htmlFor={codeInputId} className="text-sm font-medium">
-          {t("ticketCodeLabel")}
-        </label>
-        <div className="flex gap-2">
-          <input
-            id={codeInputId}
-            name="ticket-code"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            maxLength={6}
-            value={ticketCode}
-            onChange={(event) =>
-              onTicketCodeChange(
-                event.target.value
-                  .toUpperCase()
-                  .replace(/[^A-Z0-9]/g, "")
-                  .slice(0, 6),
-              )
-            }
-            placeholder={t("ticketCodePlaceholder")}
-            className="min-w-0 flex-1 rounded-lg border border-zinc-300 px-3 py-2 font-mono text-lg tracking-widest uppercase dark:border-zinc-700 dark:bg-zinc-900"
-          />
-          <button
-            type="submit"
-            disabled={codePending || reconnecting}
-            className="festive-cta min-h-11 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-60"
-          >
-            {t("ticketCodeButton")}
-          </button>
-        </div>
-        {codePending ? (
-          <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400">
-            {t("ticketCodeSearching")}
-          </p>
-        ) : null}
-        {codeError ? (
-          <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-            {t(codeError)}
-          </p>
-        ) : null}
-      </form>
-      {codePreview ? (
-        <section
-          data-testid="ticket-code-preview"
-          className="ticket-paper flex flex-col gap-3 rounded-xl p-4"
-        >
-          {codeTicket && !codeTicketOwned ? (
-            <>
-              <p className="text-center font-mono text-3xl tracking-widest">
-                {codeTicket.code}
-              </p>
-              {codeTicket.tickets.length > 1 ? (
-                <p className="text-center text-sm font-medium">
-                  {t("claimPreviewSet", { count: codeTicket.tickets.length })}
-                </p>
-              ) : null}
-              <div className="flex flex-col gap-3">
-                {codeTicket.tickets.map((ticket) => (
-                  <TicketGrid key={ticket.id} rows={ticket.rows} />
-                ))}
-              </div>
-              <p className="text-sm font-medium">{t("claimPreviewHeading")}</p>
-              <button
-                type="button"
-                data-testid="ticket-code-claim"
-                onClick={onCodeClaim}
-                disabled={codeClaiming || reconnecting}
-                className="festive-cta min-h-12 rounded-lg px-5 py-3 text-base font-semibold disabled:opacity-60"
-              >
-                {t(codeClaiming ? "claiming" : "claimButton")}
-              </button>
-            </>
-          ) : (
-            <p className="text-sm font-medium">
-              {codeTicketOwned
-                ? t("claimSuccess")
-                : (codePreviewMessage(codePreview, t) ?? t("claimNotFound"))}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={onClearCode}
-            className="self-start text-sm underline"
-          >
-            {t("scanClose")}
-          </button>
-        </section>
-      ) : null}
-    </div>
-  );
 }
 
 function NicknameForm({
@@ -752,20 +445,4 @@ function NicknameForm({
       ) : null}
     </form>
   );
-}
-
-type Translate = ReturnType<typeof useLanguage>["t"];
-
-function codePreviewMessage(
-  preview: TicketPreviewMessage,
-  t: Translate,
-): string | null {
-  if (preview.status === "owned") return t("claimSuccess");
-  if (preview.status === "claimed") {
-    return t("claimClaimedBy", { nickname: preview.ownerNickname ?? "?" });
-  }
-  if (preview.status === "revoked") return t("claimRevoked");
-  if (preview.status === "closed") return t("claimClosed");
-  if (preview.status === "not-found") return t("claimNotFound");
-  return null;
 }

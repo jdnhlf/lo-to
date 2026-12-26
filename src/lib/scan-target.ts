@@ -1,5 +1,6 @@
 type ScanTarget =
-  { kind: "ticket"; path: string } | { kind: "join"; pin: string };
+  | { kind: "join"; pin: string }
+  | { kind: "player"; pin: string; playerId: string };
 
 export function readScanTarget(
   value: string,
@@ -15,18 +16,14 @@ export function readScanTarget(
   }
 
   if (url.origin !== origin) return null;
+  if (url.pathname !== "/j" || url.hash) return null;
 
-  const ticket = /^\/t\/([^/]+)$/.exec(url.pathname);
-  if (ticket && !url.search && !url.hash) {
-    return { kind: "ticket", path: `/t/${ticket[1]}` };
-  }
+  const pin = url.searchParams.get("pin");
+  if (pin === null || !/^\d{6}$/.test(pin)) return null;
 
-  if (url.pathname === "/j" && !url.hash) {
-    const pin = url.searchParams.get("pin");
-    if (pin !== null && /^\d{6}$/.test(pin)) {
-      return { kind: "join", pin };
-    }
-  }
+  const playerId = url.searchParams.get("player");
+  if (playerId === null) return { kind: "join", pin };
+  if (playerId.length === 0) return null;
 
-  return null;
+  return { kind: "player", pin, playerId };
 }

@@ -7,7 +7,7 @@ The Cloudflare Worker holding live session state in Durable Objects. It owns hos
 - `index.ts` routes `/admin/credentials`, the four `/admin/passkey` routes, `/sessions` and `/internal/release-pin` to the `RegistryServer` Durable Object, and WebSocket traffic to one PartyServer Durable Object per session. `/health` returns `{"ok": true}`.
 - `registry.ts` stores credential hashes and PINs in Durable Object SQLite, allocates unique six-digit PINs, releases them on close, and rate-limits PIN lookups and session creation by client IP. It also stores admin passkeys and verifies their registration and login.
 - `auth.ts` generates credentials, signs HMAC-SHA256 tokens, and signs passkey challenges and admin sessions.
-- `session.ts` is the session room. It initialises from the host token and keeps join, resume, lobby roles, presence, co-host promotion, the ticket desk, claims, marks, draws, settings, Kinh, results and rematch in Durable Object SQLite, so a reconnect restores the seat and the game.
+- `session.ts` is the session room. It initialises from the host token and keeps join, resume, lobby roles, presence, co-host promotion, host ticket assignment, previous tickets, marks, draws, settings, Kinh, results and rematch in Durable Object SQLite, so a reconnect restores the seat and the game.
 - `wrangler.jsonc` binds the `SessionServer` and `RegistryServer` Durable Objects, declares their SQLite migrations and turns on observability.
 - `*.test.ts` run inside workerd through `@cloudflare/vitest-plugin` and drive the Worker with `exports.default.fetch`, including the WebSocket upgrade. `load.test.ts` runs a full game with 200 players, 400 tickets and 20 draws in the same suite.
 
@@ -15,7 +15,10 @@ The Cloudflare Worker holding live session state in Durable Objects. It owns hos
 
 - A host disconnect pauses the game, a co-host can resume and draw, and after two minutes the longest-present player is offered host controls.
 - An empty session closes after ten minutes, releases its PIN and is wiped an hour after close.
-- A session holds at most 200 players. Joins are refused once the game is finished. Joins are rate-limited per client IP (300 a minute), and ticket previews and claims are rate-limited per player (30 a minute).
+- A session holds at most 200 players. Joins are refused once the game is finished. Joins are rate-limited per client IP (300 a minute); tickets have no preview or claim rate limits because host and co-host assignment replaces claiming.
+- Host or co-host assigns an absolute ticket count per player; each ticket row holds `gridsPerTicket * 3` rows and no ticket carries a code or token. Assignment generates or deletes whole tickets immediately and is rejected when the game is finished.
+- `gridsPerTicket` and `maxTicketsPerPlayer` reject updates outside the lobby. Rematch snapshots active tickets whole into previous tickets for player keep selection in the lobby; starting the game or removing a player deletes previous tickets.
+- Session state uses the new `player_tickets`, `ticket_marks` and `previous_tickets` tables. On first init of an older room the Worker copies legacy `tickets` grouped by `set_id` and remaps legacy `marks` into the new tables, and copies `tickets_per_set` into `grids_per_ticket`; legacy tables and column stay intact so an older Worker can roll back. The 200-player cap and join and lookup rate limits stay.
 - A session room is at `ws://localhost:8787/parties/session-server/<sessionId>`. Connect with `?token=<token>` to resume a host, co-host or player seat, or with `?pin=<pin>` for a new player, which must then send a `join` message. A host connection creates the session on first contact. The presentation screen connects with `?present=1&pin=<pin>`, and the PIN must match the session PIN.
 
 ## Host credentials
@@ -51,9 +54,9 @@ Playwright drives the WebAuthn ceremony with a Chromium virtual authenticator.
 
 - Admin credential routes require `Authorization: Bearer <ADMIN_TOKEN>` or a valid 30 minute admin session from a passkey. `/internal/release-pin` requires `ADMIN_TOKEN`.
 - Passkey challenges and admin sessions are HMAC-SHA256 signed with `TOKEN_SECRET` and checked in constant time.
-- Host, co-host, player and ticket tokens are HMAC-SHA256 signed and bound to the session id.
+- Host, co-host and player session tokens are HMAC-SHA256 signed and bound to the session id.
 - A presentation connection requires the session PIN, receives only the public payload and cannot mutate the session.
-- PIN lookups, session creation, passkey login options and passkey login verification are rate-limited per client IP. Joins, ticket previews and claims are rate-limited inside the session room.
+- PIN lookups, session creation, passkey login options and passkey login verification are rate-limited per client IP. Joins are rate-limited inside the session room.
 - `ADMIN_TOKEN` and `TOKEN_SECRET` stay in Worker bindings and are never sent to the browser.
 
 `ADMIN_ORIGIN` defaults to `https://jdnhlf-lo-to.vercel.app` in `wrangler.jsonc`. It is the public web origin that runs the WebAuthn ceremony, not the Worker origin. Override it per environment, for example `ADMIN_ORIGIN=http://localhost:3000` in `.dev.vars`. Secret setup and the credentials CLI are in [../CONTRIBUTING.md](../CONTRIBUTING.md#secrets-and-credentials).

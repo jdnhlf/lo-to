@@ -7,23 +7,13 @@ import {
   type Page,
 } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { createHost, openHostTab } from "./host-session";
+import { createHost, joinPlayer, openHostTab } from "./host-session";
 import { PHONE_VIEWPORT, visualContext } from "./visual";
 
 const HOST_JOIN_LINK_STYLE =
   'a[href*="/j?pin="] { display: block; width: 16rem; white-space: nowrap; }';
 
 test.use(visualContext());
-
-async function joinPlayer(page: Page, pin: string, nickname: string) {
-  await page.goto(`/j?pin=${pin}`);
-  await page.getByLabel("Nickname").fill(nickname);
-  await page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(page.getByTestId("player-lobby")).toBeVisible();
-  await expect(
-    page.getByTestId("nickname-form").getByLabel("Nickname"),
-  ).toHaveValue(nickname);
-}
 
 async function newPlayerPage(
   browser: Browser,
@@ -180,6 +170,7 @@ test(
       );
       await expect(player.page).toHaveScreenshot("player-lobby.png", {
         fullPage: true,
+        mask: [player.page.getByTestId("player-qr")],
       });
       await captureEvidence(player.page, testInfo, "04-player-lobby.png");
 

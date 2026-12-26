@@ -1,6 +1,6 @@
 # e2e/
 
-Playwright covers the journeys that must not break: the home page, admin credentials, session creation from a credential, joining and claiming by link, code or QR scan, the ticket desk, host tabs, settings, the live game and marking, Kinh, rematch, the presentation screen, reconnect and resilience, co-host promotion and the host archive. Separate browser contexts stand in for host, player and presentation. Add a spec here when a user-visible flow changes.
+Playwright covers the journeys that must not break: the home page, admin credentials, session creation from a credential, joining, host player-QR scan and ticket assignment, previous-ticket keep, host tabs, settings, the live game and marking, Kinh, rematch, the presentation screen, reconnect and resilience, co-host promotion and the host archive. Separate browser contexts stand in for host, player and presentation. Add a spec here when a user-visible flow changes.
 
 `pnpm test:e2e` runs Chromium only against the production server. The Playwright config starts `pnpm start` on `http://127.0.0.1:3000` and `pnpm worker:e2e` on `http://127.0.0.1:8787`, so run `pnpm build` first. Tests default the stored language to English because the app defaults to Vietnamese.
 

@@ -10,12 +10,13 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
+import { AssignTicketsDialog } from "@/components/assign-tickets-dialog";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
+import { HostTickets } from "@/components/host-tickets";
 import { LanguageToggle } from "@/components/language-toggle";
 import { LobbyList } from "@/components/lobby-list";
 import { ReconnectNotice } from "@/components/reconnect-notice";
-import { TicketDesk } from "@/components/ticket-desk";
 import { useLanguage } from "@/components/language-provider";
 import { gameHttpUrl } from "@/lib/game-url";
 import { archiveFinishedGame, removeArchivedGame } from "@/lib/host-archive";
@@ -30,7 +31,11 @@ import {
   type SessionConnection,
 } from "@/lib/use-session-socket";
 import { useStoredHostSession } from "@/lib/use-stored-session";
-import type { ClientMessage, SessionState } from "../../../../shared/protocol";
+import type {
+  ClientMessage,
+  Player,
+  SessionState,
+} from "../../../../shared/protocol";
 
 const HOST_TABS = [
   "general",
@@ -72,6 +77,9 @@ export function HostClient({ credential }: { credential: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<TranslationKey | null>(null);
   const [terminal, setTerminal] = useState<TranslationKey | null>(null);
+  const [assigningPlayerId, setAssigningPlayerId] = useState<string | null>(
+    null,
+  );
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -97,6 +105,10 @@ export function HostClient({ credential }: { credential: string }) {
 
   useSessionLanguage(hostState?.session.settings.language);
 
+  const assigningPlayer =
+    hostState?.session.players.find(
+      (player) => player.id === assigningPlayerId,
+    ) ?? null;
   const finishedSession = useRef<SessionState | null>(null);
 
   const finishedAt =
@@ -136,6 +148,10 @@ export function HostClient({ credential }: { credential: string }) {
   function startGame() {
     socket.send({ type: "start-game" });
     router.push(tabHref(credential, "play"));
+  }
+
+  function openAssignment(player: Player) {
+    setAssigningPlayerId(player.id);
   }
 
   const socketError = socket.error
@@ -401,6 +417,18 @@ export function HostClient({ credential }: { credential: string }) {
                 renderActions={(player) =>
                   player.role === "host" ? null : (
                     <>
+                      {player.role === "player" ? (
+                        <button
+                          type="button"
+                          data-testid="assign-tickets-button"
+                          data-player-id={player.id}
+                          disabled={hostState.session.status === "finished"}
+                          onClick={() => openAssignment(player)}
+                          className="min-h-10 rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium disabled:opacity-60 dark:border-zinc-700"
+                        >
+                          {t("assignTickets")}
+                        </button>
+                      ) : null}
                       {player.role !== "cohost" ? (
                         <button
                           type="button"
@@ -437,10 +465,9 @@ export function HostClient({ credential }: { credential: string }) {
               data-testid="host-panel-tickets"
               className="flex flex-col gap-4"
             >
-              <TicketDesk
+              <HostTickets
                 session={hostState.session}
-                desk={hostState.desk}
-                send={socket.send}
+                onAssign={openAssignment}
               />
             </section>
           ) : (
@@ -451,10 +478,22 @@ export function HostClient({ credential }: { credential: string }) {
               <HostSettings
                 settings={hostState.session.settings}
                 canSave={hostState.role === "host"}
+                locked={hostState.session.status !== "lobby"}
                 send={socket.send}
               />
             </section>
           )}
+
+          {assigningPlayer ? (
+            <AssignTicketsDialog
+              key={assigningPlayer.id}
+              player={assigningPlayer}
+              tickets={hostState.session.tickets}
+              maxTickets={hostState.session.settings.maxTicketsPerPlayer}
+              send={socket.send}
+              onClose={() => setAssigningPlayerId(null)}
+            />
+          ) : null}
         </>
       ) : !mounted || (connection && !errorKey) ? (
         <p className="text-sm text-zinc-500 dark:text-zinc-400">

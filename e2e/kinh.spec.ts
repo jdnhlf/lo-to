@@ -6,7 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { claimFromLink, createHost, openHostTab } from "./host-session";
+import { createHost, joinAndAssign, openHostTab } from "./host-session";
 import { PHONE_VIEWPORT } from "./visual";
 
 async function drawPhysical(host: Page, number: string) {
@@ -26,21 +26,12 @@ async function claimedTicket(
 ) {
   const pin = await createHost(host, request);
 
-  await openHostTab(host, "tickets");
-  await host.getByLabel("How many tickets").fill("1");
-  await host.getByRole("button", { name: "Generate" }).click();
-  await expect(host.getByTestId("ticket-row")).toHaveCount(1);
-  const ticketToken = await host
-    .getByTestId("ticket-row")
-    .getAttribute("data-ticket-token");
-  expect(ticketToken).toBeTruthy();
-
   const context = await browser.newContext({
     viewport: PHONE_VIEWPORT,
   });
   const player = await context.newPage();
 
-  await claimFromLink(player, ticketToken ?? "", "Mai");
+  await joinAndAssign(host, player, pin, "Mai", 1);
 
   const claimed = player.getByTestId("my-tickets");
   await expect(claimed).toContainText("My tickets");

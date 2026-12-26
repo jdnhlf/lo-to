@@ -86,7 +86,7 @@ test("device language overrides the host default", async ({
   await playerContext.close();
 });
 
-test("claim link and connected player follow live host language changes", async ({
+test("join page and connected player follow live host language changes", async ({
   browser,
   page,
   request,
@@ -116,26 +116,17 @@ test("claim link and connected player follow live host language changes", async 
   await expect(playerPage.locator("html")).toHaveAttribute("lang", "en");
   await playerContext.close();
 
-  await openHostTab(page, "tickets");
-  await page.getByLabel("How many sets").fill("1");
-  await page.getByRole("button", { name: "Generate" }).click();
-  const row = page.getByTestId("ticket-row").first();
-  await expect(row).toBeVisible();
-  const ticketToken = await row.getAttribute("data-ticket-token");
-  expect(ticketToken).toBeTruthy();
-
-  const claimContext = await browser.newContext({
+  const joinContext = await browser.newContext({
     storageState: { cookies: [], origins: [] },
   });
-  const claimPage = await claimContext.newPage();
-  await claimPage.goto(`/t/${ticketToken}`);
-  await claimPage.getByLabel("Nickname").fill("Tuan");
-  await claimPage.getByRole("button", { name: "Vào", exact: true }).click();
-  await expect(claimPage.getByTestId("ticket-preview")).toContainText(
-    "Claim this ticket?",
-  );
-  await expect(claimPage.locator("html")).toHaveAttribute("lang", "en");
-  await claimContext.close();
+  const joinPage = await joinContext.newPage();
+  await joinPage.goto(`/j?pin=${pinValue}`);
+  await expect(joinPage.locator("html")).toHaveAttribute("lang", "vi");
+  await joinPage.getByLabel("Nickname").fill("Tuan");
+  await joinPage.getByRole("button", { name: "Vào", exact: true }).click();
+  await expect(joinPage.getByTestId("player-lobby")).toBeVisible();
+  await expect(joinPage.locator("html")).toHaveAttribute("lang", "en");
+  await joinContext.close();
 });
 
 test("leaving a session page restores the Vietnamese default", async ({
