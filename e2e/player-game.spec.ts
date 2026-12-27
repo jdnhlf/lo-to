@@ -14,9 +14,9 @@ async function drawPhysical(page: Page, number: string) {
 }
 
 function overviewCell(overview: Locator, number: string): Locator {
-  return overview.locator(
-    `[data-testid="overview-cell"][data-number="${number}"]`,
-  );
+  return overview
+    .locator(`[data-testid="overview-cell"][data-number="${number}"]`)
+    .first();
 }
 
 test("marks numbers on the ticket list and keeps them after reload", async ({
