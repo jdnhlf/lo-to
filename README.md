@@ -6,16 +6,16 @@ Vietnamese fairground bingo, played live with friends. The host opens a session,
 
 1. The organiser issues a single-use owner credential from the admin screen at `/a` and sends the host link to the host.
 2. The host opens the host link to create a session, then shares the six-digit PIN, join link and QR code from the General tab. A TV can open the presentation screen at `/p?pin=<pin>`.
-3. The host generates tickets on the ticket desk and prints or shares them. Each ticket has a QR link and a six-character code.
-4. Players join at `/j` by PIN, by opening a ticket or join link, or by scanning a QR code with their phone camera, then claim a ticket.
-5. The host starts the game and draws numbers, either from the server pool or by entering a number called out loud. Players mark their tickets and call Kinh when a row is complete.
+3. The host assigns tickets on the Tickets tab by scanning a player's QR code or picking the player in the list or Participants tab. Tickets appear on the player's screen immediately; there is no claim step.
+4. Players join at `/j` by PIN or join link and show their player QR to the host. The lobby shows their assigned tickets and lets them keep previous tickets after a rematch.
+5. The host starts the game and draws numbers, either from the server pool or by entering a number called out loud. Players mark their tickets and call Kinh when a row is complete. Ticket limits and grids per ticket lock at start; hosts can still assign or lower tickets during play.
 6. The host accepts or rejects a winning claim. A rejected claim clears the result, drops rematch votes and resumes the same game. After a result, players vote to play again and the host starts a rematch.
 
 ## Screens
 
 - Admin (`/a`) is the passkey-protected screen for creating and revoking host credentials.
 - Host (`/h/<credential>`) runs the session from five tabs: General, Play, Participants, Tickets and Settings. The host can also promote players to co-host, so a co-host opens the host screen in their own tab, resumes after a disconnect and draws numbers.
-- Player (`/j`, `/t/<token>`) joins a session, claims a ticket, marks numbers and calls Kinh from a phone.
+- Player (`/j`) joins a session, shows a player QR for ticket assignment, marks numbers and calls Kinh from a phone.
 - Presentation (`/p?pin=<pin>`) is the read-only screen for a TV, with no game controls. It resolves the session from the PIN.
 
 ## Features

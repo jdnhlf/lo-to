@@ -5,7 +5,6 @@ import {
   type WSMessage,
 } from "partyserver";
 import type {
-  ClaimRejectedMessage,
   CohostState,
   ErrorCode,
   Game,
@@ -17,6 +16,7 @@ import type {
   PlayerState,
   PlayerTicket,
   PresentationMessage,
+  PreviousTicket,
   PublicState,
   Role,
   RoleState,
@@ -25,8 +25,6 @@ import type {
   SessionStatus,
   Settings,
   Ticket,
-  TicketDesk,
-  TicketOption,
 } from "../shared/protocol";
 import {
   drawNext,
@@ -36,14 +34,14 @@ import {
   verifyClaim,
   type GameStats,
 } from "../shared/game/rules";
-import { generateTickets, RANGE_MAX, TICKET_ROWS } from "../shared/game/ticket";
 import {
-  signTicketToken,
-  signToken,
-  verifyTicketToken,
-  verifyToken,
-  type TokenPayload,
-} from "./auth";
+  generateTickets,
+  MAX_TICKETS,
+  RANGE_MAX,
+  ticketGrids,
+  type TicketNumbers,
+} from "../shared/game/ticket";
+import { signToken, verifyToken, type TokenPayload } from "./auth";
 import { RateLimiter } from "./rate-limit";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
@@ -53,7 +51,7 @@ type SessionRow = {
   status: string;
   language: string;
   max_tickets_per_player: number | null;
-  tickets_per_set: number;
+  grids_per_ticket: number;
   false_claim_penalty_kind: string;
   false_claim_penalty_draws: number;
   cohosts_can_play: number;
@@ -74,21 +72,26 @@ type PlayerRow = {
 
 type TicketRow = {
   id: string;
-  set_id: string;
-  code: string;
   rows: string;
-  owner_id: string | null;
-  revoked: number;
+  owner_id: string;
   created_at: number;
-  token: string;
-  display_code?: string;
 };
 
-type DeskRow = {
-  generated: number;
-  claimed: number;
-  unclaimed: number;
-  revoked: number;
+type LegacyTicketRow = {
+  id: string;
+  set_id?: string | null;
+  rows: string;
+  owner_id: string | null;
+  revoked?: number;
+  created_at: number;
+};
+
+type PreviousTicketRow = {
+  id: string;
+  owner_id: string;
+  rows: string;
+  selected: number;
+  used: number;
 };
 
 type GameRow = {
@@ -116,40 +119,19 @@ type TimerRow = {
   closed_at: number | null;
 };
 
-const EMPTY_DESK: TicketDesk = {
-  generated: 0,
-  claimed: 0,
-  unclaimed: 0,
-  revoked: 0,
-};
-
-const TICKET_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const TICKET_CODE_LENGTH = 6;
-const MAX_TICKET_BATCH = 200;
 const MAX_SESSION_NAME = 40;
 const MAX_PLAYERS = 200;
 const JOIN_RATE_LIMIT = 300;
-const TICKET_RATE_LIMIT = 30;
 const TAKEOVER_MS = 2 * 60 * 1000;
 const EMPTY_CLOSE_MS = 10 * 60 * 1000;
 const WIPE_MS = 60 * 60 * 1000;
 const AUTO_REVEAL_MS = 5000;
 
 const PLAYER_SELECT =
-  "SELECT p.*, (SELECT COUNT(*) FROM tickets t " +
-  "WHERE t.owner_id = p.id AND t.revoked = 0) AS ticket_count, " +
+  "SELECT p.*, (SELECT COUNT(*) FROM player_tickets t " +
+  "WHERE t.owner_id = p.id) AS ticket_count, " +
   "(SELECT until_draw FROM claim_locks WHERE player_id = p.id) " +
   "AS claim_locked_until FROM players p";
-
-const DESK_SELECT =
-  "SELECT " +
-  "COUNT(*) AS generated, " +
-  "COALESCE(SUM(CASE WHEN owner_id IS NOT NULL AND revoked = 0 " +
-  "THEN 1 ELSE 0 END), 0) AS claimed, " +
-  "COALESCE(SUM(CASE WHEN owner_id IS NULL AND revoked = 0 " +
-  "THEN 1 ELSE 0 END), 0) AS unclaimed, " +
-  "COALESCE(SUM(CASE WHEN revoked = 1 THEN 1 ELSE 0 END), 0) AS revoked " +
-  "FROM tickets";
 
 export class SessionServer extends Server<Env> {
   static options = { hibernate: true };
@@ -166,7 +148,7 @@ export class SessionServer extends Server<Env> {
         "status TEXT NOT NULL, " +
         "language TEXT NOT NULL DEFAULT 'vi', " +
         "max_tickets_per_player INTEGER, " +
-        "tickets_per_set INTEGER NOT NULL DEFAULT 3, " +
+        "grids_per_ticket INTEGER NOT NULL DEFAULT 3, " +
         "false_claim_penalty_kind TEXT NOT NULL, " +
         "false_claim_penalty_draws INTEGER NOT NULL, " +
         "cohosts_can_play INTEGER NOT NULL, " +
@@ -176,22 +158,28 @@ export class SessionServer extends Server<Env> {
     const sessionColumns = this.ctx.storage.sql
       .exec<{ name: string }>("PRAGMA table_info(session)")
       .toArray();
+    const sessionNames = new Set(sessionColumns.map((entry) => entry.name));
     for (const column of ["range_top", "draw_mode", "auto_draw", "pace"]) {
-      if (sessionColumns.some((entry) => entry.name === column)) {
+      if (sessionNames.has(column)) {
         this.ctx.storage.sql.exec(`ALTER TABLE session DROP COLUMN ${column}`);
       }
     }
-    if (!sessionColumns.some((entry) => entry.name === "manual_reveal")) {
+    if (!sessionNames.has("manual_reveal")) {
       this.ctx.storage.sql.exec(
         "ALTER TABLE session ADD COLUMN manual_reveal INTEGER NOT NULL DEFAULT 1",
       );
     }
-    if (!sessionColumns.some((entry) => entry.name === "tickets_per_set")) {
+    if (!sessionNames.has("grids_per_ticket")) {
       this.ctx.storage.sql.exec(
-        "ALTER TABLE session ADD COLUMN tickets_per_set INTEGER NOT NULL DEFAULT 3",
+        "ALTER TABLE session ADD COLUMN grids_per_ticket INTEGER NOT NULL DEFAULT 3",
       );
+      if (sessionNames.has("tickets_per_set")) {
+        this.ctx.storage.sql.exec(
+          "UPDATE session SET grids_per_ticket = tickets_per_set",
+        );
+      }
     }
-    if (!sessionColumns.some((entry) => entry.name === "language")) {
+    if (!sessionNames.has("language")) {
       this.ctx.storage.sql.exec(
         "ALTER TABLE session ADD COLUMN language TEXT NOT NULL DEFAULT 'vi'",
       );
@@ -205,30 +193,29 @@ export class SessionServer extends Server<Env> {
         "connected INTEGER NOT NULL, " +
         "joined_at INTEGER NOT NULL)",
     );
+    const hadPlayerTickets = this.tableExists("player_tickets");
+    const legacyTicketsExisted = this.tableExists("tickets");
+    this.createPlayerTicketsTable();
     this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS tickets (" +
-        "id TEXT PRIMARY KEY, " +
-        "set_id TEXT NOT NULL DEFAULT '', " +
-        "code TEXT NOT NULL UNIQUE, " +
-        "rows TEXT NOT NULL, " +
-        "owner_id TEXT, " +
-        "revoked INTEGER NOT NULL, " +
-        "created_at INTEGER NOT NULL, " +
-        "token TEXT NOT NULL)",
+      "CREATE TABLE IF NOT EXISTS ticket_marks (" +
+        "ticket_id TEXT NOT NULL, " +
+        "number INTEGER NOT NULL, " +
+        "PRIMARY KEY (ticket_id, number))",
     );
-    const ticketColumns = this.ctx.storage.sql
-      .exec<{ name: string }>("PRAGMA table_info(tickets)")
-      .toArray();
-    if (!ticketColumns.some((entry) => entry.name === "set_id")) {
-      this.ctx.storage.sql.exec(
-        "ALTER TABLE tickets ADD COLUMN set_id TEXT NOT NULL DEFAULT ''",
-      );
+    if (!hadPlayerTickets && legacyTicketsExisted) {
+      this.migrateTickets();
     }
     this.ctx.storage.sql.exec(
-      "UPDATE tickets SET set_id = id WHERE set_id = ''",
+      "CREATE TABLE IF NOT EXISTS previous_tickets (" +
+        "id TEXT PRIMARY KEY, " +
+        "owner_id TEXT NOT NULL, " +
+        "rows TEXT NOT NULL, " +
+        "selected INTEGER NOT NULL DEFAULT 0, " +
+        "used INTEGER NOT NULL DEFAULT 0)",
     );
     this.ctx.storage.sql.exec(
-      "CREATE INDEX IF NOT EXISTS tickets_owner ON tickets(owner_id)",
+      "CREATE INDEX IF NOT EXISTS previous_tickets_owner " +
+        "ON previous_tickets(owner_id)",
     );
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS game (" +
@@ -253,12 +240,6 @@ export class SessionServer extends Server<Env> {
         "ALTER TABLE game ADD COLUMN reveal_at INTEGER",
       );
     }
-    this.ctx.storage.sql.exec(
-      "CREATE TABLE IF NOT EXISTS marks (" +
-        "ticket_id TEXT NOT NULL, " +
-        "number INTEGER NOT NULL, " +
-        "PRIMARY KEY (ticket_id, number))",
-    );
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS claim_locks (" +
         "player_id TEXT PRIMARY KEY, " +
@@ -287,6 +268,89 @@ export class SessionServer extends Server<Env> {
         "closed_at INTEGER)",
     );
     RateLimiter.ensureSchema(this.ctx.storage.sql);
+  }
+
+  private tableExists(table: string): boolean {
+    return (
+      this.ctx.storage.sql
+        .exec<{ name: string }>(`PRAGMA table_info(${table})`)
+        .toArray().length > 0
+    );
+  }
+
+  private createPlayerTicketsTable(): void {
+    this.ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS player_tickets (" +
+        "id TEXT PRIMARY KEY, " +
+        "rows TEXT NOT NULL, " +
+        "owner_id TEXT NOT NULL, " +
+        "created_at INTEGER NOT NULL)",
+    );
+    this.ctx.storage.sql.exec(
+      "CREATE INDEX IF NOT EXISTS player_tickets_owner " +
+        "ON player_tickets(owner_id)",
+    );
+  }
+
+  private migrateTickets(): void {
+    this.ctx.storage.transactionSync(() => {
+      const oldRows = this.ctx.storage.sql
+        .exec<LegacyTicketRow>(
+          "SELECT rowid AS rowid, * FROM tickets ORDER BY rowid",
+        )
+        .toArray();
+      const oldMarks = this.tableExists("marks")
+        ? this.ctx.storage.sql
+            .exec<{ ticket_id: string; number: number }>(
+              "SELECT ticket_id, number FROM marks ORDER BY ticket_id, number",
+            )
+            .toArray()
+        : [];
+      const groups = new Map<string, LegacyTicketRow[]>();
+      for (const row of oldRows) {
+        if (typeof row.owner_id !== "string" || row.revoked === 1) continue;
+        const key = row.set_id || row.id;
+        const group = groups.get(key);
+        if (group) group.push(row);
+        else groups.set(key, [row]);
+      }
+
+      const keptIdByOldId = new Map<string, string>();
+      const tickets: TicketRow[] = [];
+      for (const [setId, group] of groups.entries()) {
+        const lead = group.find((row) => row.id === setId) ?? group[0];
+        const keptId = lead.id;
+        const rows = group.flatMap((row) => parseTicketRows(row.rows));
+        for (const row of group) keptIdByOldId.set(row.id, keptId);
+        tickets.push({
+          id: keptId,
+          rows: JSON.stringify(rows),
+          owner_id: group[0].owner_id as string,
+          created_at: group[0].created_at,
+        });
+      }
+
+      for (const ticket of tickets) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
+            "VALUES (?, ?, ?, ?)",
+          ticket.id,
+          ticket.rows,
+          ticket.owner_id,
+          ticket.created_at,
+        );
+      }
+      for (const mark of oldMarks) {
+        const ticketId = keptIdByOldId.get(mark.ticket_id);
+        if (!ticketId) continue;
+        this.ctx.storage.sql.exec(
+          "INSERT OR IGNORE INTO ticket_marks (ticket_id, number) " +
+            "VALUES (?, ?)",
+          ticketId,
+          mark.number,
+        );
+      }
+    });
   }
 
   async onConnect(
@@ -383,23 +447,13 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (received.type === "generate-tickets") {
-      await this.generateTicketBatch(connection, player, received);
+    if (received.type === "assign-tickets") {
+      this.assignTickets(connection, player, received);
       return;
     }
 
-    if (received.type === "revoke-ticket") {
-      this.revokeTicket(connection, player, received);
-      return;
-    }
-
-    if (received.type === "claim-ticket") {
-      await this.claimTicket(connection, player, received);
-      return;
-    }
-
-    if (received.type === "preview-ticket") {
-      await this.previewTicket(connection, player, received);
+    if (received.type === "select-previous-ticket") {
+      this.selectPreviousTicket(connection, player, received);
       return;
     }
 
@@ -668,7 +722,7 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    if (!claimingOpen(session.status as SessionStatus)) {
+    if (!participationOpen(session.status as SessionStatus)) {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -797,6 +851,14 @@ export class SessionServer extends Server<Env> {
     }
 
     const raw = input as Record<string, unknown>;
+    const locksTicketSettings =
+      Object.hasOwn(raw, "maxTicketsPerPlayer") ||
+      Object.hasOwn(raw, "gridsPerTicket");
+    if (locksTicketSettings && session.status !== "lobby") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
     const next: Settings = { ...toSettings(session) };
     let recognised = 0;
 
@@ -817,7 +879,7 @@ export class SessionServer extends Server<Env> {
         (typeof value !== "number" ||
           !Number.isInteger(value) ||
           value < 1 ||
-          value > 200)
+          value > MAX_TICKETS)
       ) {
         this.sendError(connection, "invalid-message");
         return;
@@ -826,8 +888,8 @@ export class SessionServer extends Server<Env> {
       recognised += 1;
     }
 
-    if (Object.hasOwn(raw, "ticketsPerSet")) {
-      const value = raw.ticketsPerSet;
+    if (Object.hasOwn(raw, "gridsPerTicket")) {
+      const value = raw.gridsPerTicket;
       if (
         typeof value !== "number" ||
         !Number.isInteger(value) ||
@@ -837,7 +899,7 @@ export class SessionServer extends Server<Env> {
         this.sendError(connection, "invalid-message");
         return;
       }
-      next.ticketsPerSet = value;
+      next.gridsPerTicket = value;
       recognised += 1;
     }
 
@@ -909,12 +971,12 @@ export class SessionServer extends Server<Env> {
 
     this.ctx.storage.sql.exec(
       "UPDATE session SET language = ?, max_tickets_per_player = ?, " +
-        "tickets_per_set = ?, false_claim_penalty_kind = ?, " +
+        "grids_per_ticket = ?, false_claim_penalty_kind = ?, " +
         "false_claim_penalty_draws = ?, cohosts_can_play = ?, " +
         "manual_reveal = ?, session_name = ? WHERE id = ?",
       next.language,
       next.maxTicketsPerPlayer,
-      next.ticketsPerSet,
+      next.gridsPerTicket,
       next.falseClaimPenalty.kind,
       next.falseClaimPenalty.kind === "sit-out"
         ? next.falseClaimPenalty.draws
@@ -1076,12 +1138,16 @@ export class SessionServer extends Server<Env> {
     }
 
     this.ctx.storage.sql.exec(
-      "DELETE FROM marks WHERE ticket_id IN " +
-        "(SELECT id FROM tickets WHERE owner_id = ?)",
+      "DELETE FROM ticket_marks WHERE ticket_id IN " +
+        "(SELECT id FROM player_tickets WHERE owner_id = ?)",
       targetId,
     );
     this.ctx.storage.sql.exec(
-      "DELETE FROM tickets WHERE owner_id = ?",
+      "DELETE FROM player_tickets WHERE owner_id = ?",
+      targetId,
+    );
+    this.ctx.storage.sql.exec(
+      "DELETE FROM previous_tickets WHERE owner_id = ?",
       targetId,
     );
     this.ctx.storage.sql.exec(
@@ -1103,70 +1169,7 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private async generateTicketBatch(
-    connection: Connection,
-    player: PlayerRow,
-    message: Record<string, unknown>,
-  ): Promise<void> {
-    if (player.role !== "host" && player.role !== "cohost") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-
-    const session = this.sessionRow();
-    if (!session) {
-      this.sendError(connection, "session-not-found");
-      return;
-    }
-
-    const count = message.count;
-    if (
-      typeof count !== "number" ||
-      !Number.isInteger(count) ||
-      count < 1 ||
-      count > MAX_TICKET_BATCH
-    ) {
-      this.sendError(connection, "invalid-message");
-      return;
-    }
-
-    const secret = this.env.TOKEN_SECRET;
-    const setSize = session.tickets_per_set;
-    const ids = Array.from({ length: count * setSize }, () =>
-      crypto.randomUUID(),
-    );
-    const tokens = await Promise.all(
-      ids.map((id) => signTicketToken(this.name, id, session.pin, secret)),
-    );
-    const createdAt = Date.now();
-
-    this.ctx.storage.transactionSync(() => {
-      const existing = this.ticketRows();
-      const generated = generateTickets(ids.length, {
-        existing: existing.map((row) => parseTicketRows(row.rows)),
-      });
-      const taken = new Set(existing.map((row) => row.code));
-
-      for (const [index, rows] of generated.entries()) {
-        const setId = ids[Math.floor(index / setSize) * setSize];
-        this.ctx.storage.sql.exec(
-          "INSERT INTO tickets " +
-            "(id, set_id, code, rows, owner_id, revoked, created_at, token) " +
-            "VALUES (?, ?, ?, ?, NULL, 0, ?, ?)",
-          ids[index],
-          setId,
-          uniqueTicketCode(taken),
-          JSON.stringify(rows),
-          createdAt,
-          tokens[index],
-        );
-      }
-    });
-
-    this.broadcastState();
-  }
-
-  private revokeTicket(
+  private assignTickets(
     connection: Connection,
     player: PlayerRow,
     message: Record<string, unknown>,
@@ -1181,200 +1184,183 @@ export class SessionServer extends Server<Env> {
       this.sendError(connection, "session-not-found");
       return;
     }
-    if (session.status !== "lobby" && session.status !== "claiming") {
-      this.sendError(connection, "claiming-closed");
+    if (!participationOpen(session.status as SessionStatus)) {
+      this.sendError(connection, "not-allowed");
       return;
     }
 
-    const ticketId = message.ticketId;
-    if (typeof ticketId !== "string") {
+    const targetId = message.playerId;
+    if (typeof targetId !== "string") {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+    const target = this.playerRow(targetId);
+    if (!target || target.role !== "player") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const count = message.count;
+    if (
+      typeof count !== "number" ||
+      !Number.isInteger(count) ||
+      count < 0 ||
+      count > MAX_TICKETS ||
+      (session.max_tickets_per_player !== null &&
+        count > session.max_tickets_per_player)
+    ) {
       this.sendError(connection, "invalid-message");
       return;
     }
 
-    const ticket = this.ticketRow(ticketId);
-    if (!ticket) {
+    const current = target.ticket_count;
+    if (count > current) {
+      const add = count - current;
+      const createdAt = Date.now();
+      const status = session.status as SessionStatus;
+      this.ctx.storage.transactionSync(() => {
+        const selected =
+          status === "lobby"
+            ? this.ctx.storage.sql
+                .exec<PreviousTicketRow>(
+                  "SELECT * FROM previous_tickets " +
+                    "WHERE owner_id = ? AND selected = 1 AND used = 0 " +
+                    "ORDER BY rowid LIMIT ?",
+                  target.id,
+                  add,
+                )
+                .toArray()
+            : [];
+        let inserted = 0;
+        for (const previous of selected) {
+          this.ctx.storage.sql.exec(
+            "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
+              "VALUES (?, ?, ?, ?)",
+            previous.id,
+            previous.rows,
+            target.id,
+            createdAt,
+          );
+          this.ctx.storage.sql.exec(
+            "UPDATE previous_tickets SET used = 1 WHERE id = ?",
+            previous.id,
+          );
+          inserted += 1;
+        }
+
+        const remaining = add - inserted;
+        if (remaining > 0) {
+          const grids = generateTickets(remaining * session.grids_per_ticket, {
+            existing: this.existingGridKeys(status),
+          });
+          for (let index = 0; index < remaining; index += 1) {
+            const rows = grids
+              .slice(
+                index * session.grids_per_ticket,
+                (index + 1) * session.grids_per_ticket,
+              )
+              .flat();
+            this.ctx.storage.sql.exec(
+              "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
+                "VALUES (?, ?, ?, ?)",
+              crypto.randomUUID(),
+              JSON.stringify(rows),
+              target.id,
+              createdAt,
+            );
+          }
+        }
+      });
+    } else if (count < current) {
+      const remove = current - count;
+      this.ctx.storage.transactionSync(() => {
+        const newest = this.ctx.storage.sql
+          .exec<{ id: string }>(
+            "SELECT id FROM player_tickets WHERE owner_id = ? " +
+              "ORDER BY rowid DESC LIMIT ?",
+            target.id,
+            remove,
+          )
+          .toArray();
+        for (const row of newest) {
+          this.ctx.storage.sql.exec(
+            "DELETE FROM ticket_marks WHERE ticket_id = ?",
+            row.id,
+          );
+          this.ctx.storage.sql.exec(
+            "DELETE FROM player_tickets WHERE id = ?",
+            row.id,
+          );
+          if (session.status === "lobby") {
+            this.ctx.storage.sql.exec(
+              "UPDATE previous_tickets SET used = 0 " +
+                "WHERE id = ? AND owner_id = ?",
+              row.id,
+              target.id,
+            );
+          }
+        }
+      });
+    }
+
+    this.broadcastState();
+  }
+
+  private selectPreviousTicket(
+    connection: Connection,
+    player: PlayerRow,
+    message: Record<string, unknown>,
+  ): void {
+    if (player.role !== "player") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const session = this.sessionRow();
+    if (!session) {
+      this.sendError(connection, "session-not-found");
+      return;
+    }
+    if (session.status !== "lobby") {
+      this.sendError(connection, "not-allowed");
+      return;
+    }
+
+    const previousTicketId = message.previousTicketId;
+    const selected = message.selected;
+    if (typeof previousTicketId !== "string" || typeof selected !== "boolean") {
+      this.sendError(connection, "invalid-message");
+      return;
+    }
+    const previous = this.previousTicketRow(previousTicketId);
+    if (!previous || previous.owner_id !== player.id) {
       this.sendError(connection, "ticket-not-found");
       return;
     }
-    const set = this.setTickets(ticket.set_id);
-    if (set.some((row) => row.owner_id !== null)) {
-      this.sendError(connection, "ticket-claimed");
-      return;
-    }
-    if (set.some((row) => row.revoked === 1)) {
-      this.sendError(connection, "ticket-revoked");
-      return;
-    }
-
-    this.ctx.storage.sql.exec(
-      "UPDATE tickets SET revoked = 1 WHERE set_id = ?",
-      ticket.set_id,
-    );
-    this.broadcastState();
-  }
-
-  private async previewTicket(
-    connection: Connection,
-    player: PlayerRow,
-    message: Record<string, unknown>,
-  ): Promise<void> {
-    if (player.role !== "player") {
+    if (previous.used === 1) {
       this.sendError(connection, "not-allowed");
       return;
     }
 
-    const session = this.sessionRow();
-    if (!session) {
-      this.sendError(connection, "session-not-found");
-      return;
-    }
-
-    if (!this.allowRateLimit(`tickets:${player.id}`, TICKET_RATE_LIMIT)) {
-      this.sendError(connection, "rate-limited");
-      return;
-    }
-
-    const ticket = await this.resolveTicket(message);
-    const closed = !claimingOpen(session.status as SessionStatus);
-
-    if (closed || ticket === "invalid" || ticket === "missing") {
-      this.send(connection, {
-        type: "ticket-preview",
-        ticket: null,
-        status: closed ? "closed" : "not-found",
-        ownerNickname: null,
-      });
-      return;
-    }
-
-    const set = this.setTickets(ticket.set_id);
-    const tickets = set.length > 0 ? set : [ticket];
-
-    if (tickets.some((row) => row.revoked === 1)) {
-      this.send(connection, {
-        type: "ticket-preview",
-        ticket: null,
-        status: "revoked",
-        ownerNickname: null,
-      });
-      return;
-    }
-
-    const owned = tickets.find((row) => row.owner_id !== null);
-    if (owned && owned.owner_id === player.id) {
-      this.send(connection, {
-        type: "ticket-preview",
-        ticket: toTicketOption(tickets),
-        status: "owned",
-        ownerNickname: player.nickname,
-      });
-      return;
-    }
-
-    if (owned) {
-      const owner = this.playerRow(owned.owner_id ?? "");
-      this.send(connection, {
-        type: "ticket-preview",
-        ticket: null,
-        status: "claimed",
-        ownerNickname: owner?.nickname ?? null,
-      });
-      return;
-    }
-
-    this.send(connection, {
-      type: "ticket-preview",
-      ticket: toTicketOption(tickets),
-      status: "available",
-      ownerNickname: null,
-    });
-  }
-
-  private async claimTicket(
-    connection: Connection,
-    player: PlayerRow,
-    message: Record<string, unknown>,
-  ): Promise<void> {
-    if (player.role !== "player") {
-      this.sendError(connection, "not-allowed");
-      return;
-    }
-
-    const session = this.sessionRow();
-    if (!session) {
-      this.sendError(connection, "session-not-found");
-      return;
-    }
-
-    if (!this.allowRateLimit(`tickets:${player.id}`, TICKET_RATE_LIMIT)) {
-      this.sendError(connection, "rate-limited");
-      return;
-    }
-
-    if (!claimingOpen(session.status as SessionStatus)) {
-      this.claimRejected(connection, "closed", null);
-      return;
-    }
-
-    const ticket = await this.resolveTicket(message);
-    if (ticket === "invalid" || ticket === "missing") {
-      this.claimRejected(connection, "not-found", null);
-      return;
-    }
-    const set = this.setTickets(ticket.set_id);
-    const tickets = set.length > 0 ? set : [ticket];
-    if (tickets.some((row) => row.revoked === 1)) {
-      this.claimRejected(connection, "revoked", null);
-      return;
-    }
-    const owned = tickets.find((row) => row.owner_id !== null);
-    if (owned) {
-      const owner = this.playerRow(owned.owner_id ?? "");
-      this.claimRejected(connection, "claimed", owner?.nickname ?? null);
-      return;
-    }
-
-    const limit = session.max_tickets_per_player;
-    if (
-      limit !== null &&
-      this.ticketCount(player.id) + tickets.length > limit
-    ) {
-      this.claimRejected(connection, "limit", null);
-      return;
-    }
-
     this.ctx.storage.sql.exec(
-      "UPDATE tickets SET owner_id = ? WHERE set_id = ?",
-      player.id,
-      ticket.set_id,
+      "UPDATE previous_tickets SET selected = ? WHERE id = ?",
+      selected ? 1 : 0,
+      previousTicketId,
     );
     this.broadcastState();
   }
 
-  private async resolveTicket(
-    message: Record<string, unknown>,
-  ): Promise<TicketRow | "invalid" | "missing"> {
-    if (typeof message.token === "string") {
-      const payload = await verifyTicketToken(
-        message.token,
-        this.env.TOKEN_SECRET,
-      );
-      if (payload && payload.sid === this.name) {
-        return this.ticketRow(payload.tid) ?? "missing";
+  private existingGridKeys(status: SessionStatus): TicketNumbers[] {
+    const keys: TicketNumbers[] = [];
+    for (const row of this.ticketRows()) {
+      keys.push(...ticketGrids(parseTicketRows(row.rows)));
+    }
+    if (status === "lobby") {
+      for (const row of this.previousTicketRows()) {
+        keys.push(...ticketGrids(parseTicketRows(row.rows)));
       }
     }
-
-    if (typeof message.ticketId === "string") {
-      return this.ticketRow(message.ticketId) ?? "missing";
-    }
-
-    if (typeof message.code === "string") {
-      const code = message.code.trim().toUpperCase();
-      if (code) return this.ticketRowByCode(code) ?? "missing";
-    }
-
-    return "invalid";
+    return keys;
   }
 
   private async startGame(
@@ -1406,6 +1392,7 @@ export class SessionServer extends Server<Env> {
         "VALUES (1, '[]', NULL, ?, NULL)",
       Date.now(),
     );
+    this.ctx.storage.sql.exec("DELETE FROM previous_tickets");
     await this.scheduleAlarm();
     this.broadcastState();
   }
@@ -1593,7 +1580,7 @@ export class SessionServer extends Server<Env> {
     }
 
     const ticket = this.ticketRow(ticketId);
-    if (!ticket || ticket.owner_id !== player.id || ticket.revoked === 1) {
+    if (!ticket || ticket.owner_id !== player.id) {
       this.sendError(connection, "ticket-not-found");
       return;
     }
@@ -1606,13 +1593,14 @@ export class SessionServer extends Server<Env> {
 
     if (add) {
       this.ctx.storage.sql.exec(
-        "INSERT OR IGNORE INTO marks (ticket_id, number) VALUES (?, ?)",
+        "INSERT OR IGNORE INTO ticket_marks (ticket_id, number) " +
+          "VALUES (?, ?)",
         ticketId,
         number,
       );
     } else {
       this.ctx.storage.sql.exec(
-        "DELETE FROM marks WHERE ticket_id = ? AND number = ?",
+        "DELETE FROM ticket_marks WHERE ticket_id = ? AND number = ?",
         ticketId,
         number,
       );
@@ -1646,16 +1634,21 @@ export class SessionServer extends Server<Env> {
       typeof ticketId !== "string" ||
       typeof rowIndex !== "number" ||
       !Number.isInteger(rowIndex) ||
-      rowIndex < 0 ||
-      rowIndex >= TICKET_ROWS
+      rowIndex < 0
     ) {
       this.sendError(connection, "invalid-message");
       return;
     }
 
     const ticket = this.ticketRow(ticketId);
-    if (!ticket || ticket.owner_id !== player.id || ticket.revoked === 1) {
+    if (!ticket || ticket.owner_id !== player.id) {
       this.sendError(connection, "ticket-not-found");
+      return;
+    }
+
+    const rows = parseTicketRows(ticket.rows);
+    if (rowIndex >= rows.length) {
+      this.sendError(connection, "invalid-message");
       return;
     }
 
@@ -1668,11 +1661,7 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    const claim = verifyClaim(
-      parseTicketRows(ticket.rows),
-      game.drawn,
-      rowIndex,
-    );
+    const claim = verifyClaim(rows, game.drawn, rowIndex);
 
     if (claim.verified) {
       await this.finishWithWin(
@@ -1841,8 +1830,14 @@ export class SessionServer extends Server<Env> {
     }
 
     this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec("DELETE FROM tickets");
-      this.ctx.storage.sql.exec("DELETE FROM marks");
+      this.ctx.storage.sql.exec("DELETE FROM previous_tickets");
+      this.ctx.storage.sql.exec(
+        "INSERT INTO previous_tickets " +
+          "(id, owner_id, rows, selected, used) " +
+          "SELECT id, owner_id, rows, 0, 0 FROM player_tickets ORDER BY rowid",
+      );
+      this.ctx.storage.sql.exec("DELETE FROM player_tickets");
+      this.ctx.storage.sql.exec("DELETE FROM ticket_marks");
       this.ctx.storage.sql.exec("DELETE FROM claim_locks");
       this.ctx.storage.sql.exec("DELETE FROM rematch_votes");
       this.ctx.storage.sql.exec("DELETE FROM game");
@@ -2106,8 +2101,8 @@ export class SessionServer extends Server<Env> {
   private ticketsInPlay(): { rows: number[][] }[] {
     return this.ctx.storage.sql
       .exec<TicketRow>(
-        "SELECT * FROM tickets " +
-          "WHERE owner_id IS NOT NULL AND revoked = 0 ORDER BY rowid",
+        "SELECT * FROM player_tickets WHERE owner_id IS NOT NULL " +
+          "ORDER BY rowid",
       )
       .toArray()
       .map((row) => ({ rows: parseTicketRows(row.rows) }));
@@ -2171,10 +2166,7 @@ export class SessionServer extends Server<Env> {
     const settings = toSettings(session);
 
     if (player.role === "host" || player.role === "cohost") {
-      const state = {
-        session: this.sessionState(session, status, settings),
-        desk: this.deskCounts(),
-      };
+      const state = { session: this.sessionState(session, status, settings) };
       return player.role === "host"
         ? ({ role: "host", ...state } satisfies HostState)
         : ({ role: "cohost", ...state } satisfies CohostState);
@@ -2189,6 +2181,7 @@ export class SessionServer extends Server<Env> {
       settings,
       me: toPlayer(player),
       tickets: this.playerTickets(player.id, game.drawn),
+      previousTickets: this.previousTickets(player.id),
       drawn: game.drawn,
       result: ownResult(game.result, player.id),
       hostOffer: this.timersRow().offered_player_id === player.id,
@@ -2200,21 +2193,13 @@ export class SessionServer extends Server<Env> {
     status: SessionStatus,
     settings: Settings,
   ): SessionState {
-    const rows = this.ticketRows();
-    const setCodes = new Map<string, string>();
-    for (const row of rows) {
-      if (row.id === row.set_id) setCodes.set(row.set_id, row.code);
-    }
-
     return {
       id: session.id,
       pin: session.pin,
       status,
       settings,
       players: this.playerRows().map(toPlayer),
-      tickets: rows.map((row) =>
-        toTicket(row, setCodes.get(row.set_id) ?? row.code),
-      ),
+      tickets: this.ticketRows().map(toTicket),
       game: this.gameState(),
     };
   }
@@ -2263,7 +2248,7 @@ export class SessionServer extends Server<Env> {
     this.ctx.storage.sql.exec(
       "INSERT INTO session (" +
         "id, pin, status, language, " +
-        "max_tickets_per_player, tickets_per_set, false_claim_penalty_kind, " +
+        "max_tickets_per_player, grids_per_ticket, false_claim_penalty_kind, " +
         "false_claim_penalty_draws, cohosts_can_play, manual_reveal, " +
         "session_name" +
         ") VALUES (?, ?, 'lobby', 'vi', NULL, 3, " +
@@ -2367,32 +2352,47 @@ export class SessionServer extends Server<Env> {
   private ticketRow(id: string): TicketRow | null {
     return (
       this.ctx.storage.sql
-        .exec<TicketRow>("SELECT * FROM tickets WHERE id = ?", id)
-        .toArray()[0] ?? null
-    );
-  }
-
-  private ticketRowByCode(code: string): TicketRow | null {
-    return (
-      this.ctx.storage.sql
-        .exec<TicketRow>("SELECT * FROM tickets WHERE code = ?", code)
+        .exec<TicketRow>("SELECT * FROM player_tickets WHERE id = ?", id)
         .toArray()[0] ?? null
     );
   }
 
   private ticketRows(): TicketRow[] {
     return this.ctx.storage.sql
-      .exec<TicketRow>("SELECT * FROM tickets ORDER BY rowid")
+      .exec<TicketRow>("SELECT * FROM player_tickets ORDER BY rowid")
       .toArray();
   }
 
-  private setTickets(setId: string): TicketRow[] {
+  private previousTicketRow(id: string): PreviousTicketRow | null {
+    return (
+      this.ctx.storage.sql
+        .exec<PreviousTicketRow>(
+          "SELECT * FROM previous_tickets WHERE id = ?",
+          id,
+        )
+        .toArray()[0] ?? null
+    );
+  }
+
+  private previousTicketRows(): PreviousTicketRow[] {
     return this.ctx.storage.sql
-      .exec<TicketRow>(
-        "SELECT * FROM tickets WHERE set_id = ? ORDER BY rowid",
-        setId,
-      )
+      .exec<PreviousTicketRow>("SELECT * FROM previous_tickets ORDER BY rowid")
       .toArray();
+  }
+
+  private previousTickets(playerId: string): PreviousTicket[] {
+    return this.ctx.storage.sql
+      .exec<PreviousTicketRow>(
+        "SELECT * FROM previous_tickets WHERE owner_id = ? ORDER BY rowid",
+        playerId,
+      )
+      .toArray()
+      .map((row) => ({
+        id: row.id,
+        rows: parseTicketRows(row.rows),
+        selected: row.selected === 1,
+        used: row.used === 1,
+      }));
   }
 
   private playerTickets(
@@ -2401,9 +2401,7 @@ export class SessionServer extends Server<Env> {
   ): PlayerTicket[] {
     return this.ctx.storage.sql
       .exec<TicketRow>(
-        "SELECT t.*, COALESCE(s.code, t.code) AS display_code " +
-          "FROM tickets t LEFT JOIN tickets s ON s.id = t.set_id " +
-          "WHERE t.owner_id = ? AND t.revoked = 0 ORDER BY t.rowid",
+        "SELECT * FROM player_tickets WHERE owner_id = ? ORDER BY rowid",
         playerId,
       )
       .toArray()
@@ -2411,7 +2409,6 @@ export class SessionServer extends Server<Env> {
         const rows = parseTicketRows(row.rows);
         return {
           id: row.id,
-          code: row.display_code ?? row.code,
           rows,
           marks: this.ticketMarks(row.id),
           status: ticketStatus(rows, drawn),
@@ -2422,33 +2419,11 @@ export class SessionServer extends Server<Env> {
   private ticketMarks(ticketId: string): number[] {
     return this.ctx.storage.sql
       .exec<{ number: number }>(
-        "SELECT number FROM marks WHERE ticket_id = ? ORDER BY number",
+        "SELECT number FROM ticket_marks WHERE ticket_id = ? ORDER BY number",
         ticketId,
       )
       .toArray()
       .map((row) => row.number);
-  }
-
-  private ticketCount(playerId: string): number {
-    const row = this.ctx.storage.sql
-      .exec<{ count: number }>(
-        "SELECT COUNT(*) AS count FROM tickets " +
-          "WHERE owner_id = ? AND revoked = 0",
-        playerId,
-      )
-      .toArray()[0];
-    return row?.count ?? 0;
-  }
-
-  private deskCounts(): TicketDesk {
-    const row = this.ctx.storage.sql.exec<DeskRow>(DESK_SELECT).toArray()[0];
-    if (!row) return { ...EMPTY_DESK };
-    return {
-      generated: row.generated,
-      claimed: row.claimed,
-      unclaimed: row.unclaimed,
-      revoked: row.revoked,
-    };
   }
 
   private allowRateLimit(bucket: string, limit: number): boolean {
@@ -2469,21 +2444,9 @@ export class SessionServer extends Server<Env> {
   ): void {
     this.send(connection, { type: "error", code, message });
   }
-
-  private claimRejected(
-    connection: Connection,
-    reason: ClaimRejectedMessage["reason"],
-    ownerNickname: string | null,
-  ): void {
-    this.send(connection, {
-      type: "claim-rejected",
-      reason,
-      ownerNickname,
-    });
-  }
 }
 
-function claimingOpen(status: SessionStatus): boolean {
+function participationOpen(status: SessionStatus): boolean {
   return (
     status === "lobby" ||
     status === "claiming" ||
@@ -2525,7 +2488,7 @@ function toSettings(row: SessionRow): Settings {
   return {
     language: toLanguage(row.language),
     maxTicketsPerPlayer: row.max_tickets_per_player,
-    ticketsPerSet: row.tickets_per_set,
+    gridsPerTicket: row.grids_per_ticket,
     falseClaimPenalty:
       row.false_claim_penalty_kind === "sit-out"
         ? { kind: "sit-out", draws: row.false_claim_penalty_draws }
@@ -2559,52 +2522,17 @@ function ownResult(
   return { won: false, winningRow: null };
 }
 
-function toTicket(row: TicketRow, code: string): Ticket {
+function toTicket(row: TicketRow): Ticket {
   return {
     id: row.id,
-    setId: row.set_id,
-    code,
     rows: parseTicketRows(row.rows),
     ownerId: row.owner_id,
-    revoked: row.revoked === 1,
     createdAt: row.created_at,
-    token: row.token,
   };
 }
 
 function parseTicketRows(rows: string): number[][] {
   return JSON.parse(rows) as number[][];
-}
-
-function toTicketOption(rows: TicketRow[]): TicketOption {
-  const lead = rows.find((row) => row.id === row.set_id) ?? rows[0];
-  return {
-    id: lead.id,
-    code: lead.code,
-    rows: parseTicketRows(lead.rows),
-    tickets: rows.map((row) => ({
-      id: row.id,
-      rows: parseTicketRows(row.rows),
-    })),
-  };
-}
-
-function uniqueTicketCode(taken: Set<string>): string {
-  for (let attempt = 0; attempt < 1000; attempt += 1) {
-    const code = randomTicketCode();
-    if (taken.has(code)) continue;
-    taken.add(code);
-    return code;
-  }
-  throw new Error("Cannot allocate a unique ticket code");
-}
-
-function randomTicketCode(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(TICKET_CODE_LENGTH));
-  return Array.from(
-    bytes,
-    (byte) => TICKET_CODE_ALPHABET[byte % TICKET_CODE_ALPHABET.length],
-  ).join("");
 }
 
 function hostNickname(url: URL): string {

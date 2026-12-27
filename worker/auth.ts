@@ -8,14 +8,6 @@ export type TokenPayload = {
   pin?: string;
 };
 
-export type TicketTokenPayload = {
-  kind: "ticket";
-  sid: string;
-  tid: string;
-  pin: string;
-  iat: number;
-};
-
 export type PasskeyChallengePurpose = "register" | "login";
 
 export type PasskeyChallengePayload = {
@@ -66,30 +58,6 @@ export async function verifyToken(
 ): Promise<TokenPayload | null> {
   const payload = await verifiedPayload(token, secret);
   return isTokenPayload(payload) ? payload : null;
-}
-
-export async function signTicketToken(
-  sessionId: string,
-  ticketId: string,
-  pin: string,
-  secret: string,
-): Promise<string> {
-  const payload: TicketTokenPayload = {
-    kind: "ticket",
-    sid: sessionId,
-    tid: ticketId,
-    pin,
-    iat: Date.now(),
-  };
-  return signedPayload(payload, secret);
-}
-
-export async function verifyTicketToken(
-  token: string,
-  secret: string,
-): Promise<TicketTokenPayload | null> {
-  const payload = await verifiedPayload(token, secret);
-  return isTicketTokenPayload(payload) ? payload : null;
 }
 
 export async function signPasskeyChallenge(
@@ -192,18 +160,6 @@ function isTokenPayload(value: unknown): value is TokenPayload {
     typeof candidate.sub === "string" &&
     typeof candidate.iat === "number" &&
     (candidate.pin === undefined || typeof candidate.pin === "string")
-  );
-}
-
-function isTicketTokenPayload(value: unknown): value is TicketTokenPayload {
-  if (typeof value !== "object" || value === null) return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    candidate.kind === "ticket" &&
-    typeof candidate.sid === "string" &&
-    typeof candidate.tid === "string" &&
-    typeof candidate.pin === "string" &&
-    typeof candidate.iat === "number"
   );
 }
 

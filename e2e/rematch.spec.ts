@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { claimFromLink, createHost, openHostTab } from "./host-session";
+import { createHost, joinAndAssign, openHostTab } from "./host-session";
 
 test("a rematch vote resets the session and the player can rename", async ({
   page,
@@ -8,20 +8,11 @@ test("a rematch vote resets the session and the player can rename", async ({
 }) => {
   const pin = await createHost(page, request);
 
-  await openHostTab(page, "tickets");
-  await page.getByLabel("How many tickets").fill("1");
-  await page.getByRole("button", { name: "Generate" }).click();
-  await expect(page.getByTestId("ticket-row")).toHaveCount(1);
-  const ticketToken = await page
-    .getByTestId("ticket-row")
-    .getAttribute("data-ticket-token");
-  expect(ticketToken).toBeTruthy();
-
   const context = await browser.newContext();
   const player = await context.newPage();
 
   try {
-    await claimFromLink(player, ticketToken ?? "", "Mai");
+    await joinAndAssign(page, player, pin, "Mai", 1);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
@@ -53,13 +44,11 @@ test("a rematch vote resets the session and the player can rename", async ({
     ).toBeVisible();
 
     await openHostTab(page, "tickets");
-    await expect(page.getByLabel("How many tickets")).toBeVisible();
-    await expect(page.getByTestId("desk-counts").locator("dd")).toHaveText([
-      "0",
-      "0",
-      "0",
-      "0",
-    ]);
+    await expect(
+      page.getByTestId("player-row").filter({ hasText: "Mai" }),
+    ).toContainText("0 tickets");
+    await expect(page.getByTestId("assign-tickets-button")).toBeVisible();
+    await expect(page.getByTestId("ticket-row")).toHaveCount(0);
 
     await expect(player.getByTestId("player-lobby")).toBeVisible();
     await expect(
@@ -67,6 +56,7 @@ test("a rematch vote resets the session and the player can rename", async ({
     ).toHaveValue("Mai");
     await expect(player.getByTestId("lobby")).toHaveCount(0);
     await expect(player.getByTestId("ticket-code")).toHaveCount(0);
+    await expect(player.getByTestId("previous-ticket")).toHaveCount(1);
 
     const nicknameForm = player.getByTestId("nickname-form");
     await nicknameForm.getByLabel("Nickname").fill("Linh");

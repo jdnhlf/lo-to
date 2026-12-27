@@ -24,7 +24,7 @@ export async function createHost(
   request: APIRequestContext,
   name = "Chu Nha",
   sessionName = "Saturday night",
-  ticketsPerSet: string | null = "1",
+  gridsPerTicket: string | null = "1",
 ): Promise<string> {
   const credential = await issueCredential(request);
 
@@ -35,13 +35,15 @@ export async function createHost(
   const pin = page.getByTestId("pin-display");
   await expect(pin).toHaveText(/^\d{6}$/);
 
-  if (sessionName || ticketsPerSet !== null) {
+  if (sessionName || gridsPerTicket !== null) {
     await openHostTab(page, "settings");
     if (sessionName) {
       await page.getByTestId("settings-name").fill(sessionName);
     }
-    if (ticketsPerSet !== null) {
-      await page.getByTestId("settings-set-size").selectOption(ticketsPerSet);
+    if (gridsPerTicket !== null) {
+      await page
+        .getByTestId("settings-grids-per-ticket")
+        .selectOption(gridsPerTicket);
     }
     await page.getByTestId("settings-save").click();
     await openHostTab(page, "general");
@@ -60,15 +62,51 @@ export async function openHostTab(page: Page, tab: HostTab): Promise<void> {
   await expect(page.getByTestId(`host-panel-${tab}`)).toBeVisible();
 }
 
-export async function claimFromLink(
+export async function joinPlayer(
   page: Page,
-  token: string,
+  pin: string,
   nickname: string,
 ): Promise<void> {
-  await page.goto(`/t/${token}`);
+  await page.goto(`/j?pin=${pin}`);
   await page.getByLabel("Nickname").fill(nickname);
   await page.getByRole("button", { name: "Join", exact: true }).click();
-  await page.getByTestId("claim-button").click();
-  await expect(page).toHaveURL(/\/j\?pin=\d{6}$/);
-  await expect(page.getByTestId("my-tickets")).toBeVisible();
+  await expect(page.getByTestId("player-lobby")).toBeVisible();
+  await expect(
+    page.getByTestId("nickname-form").getByLabel("Nickname"),
+  ).toHaveValue(nickname);
+}
+
+export async function assignTickets(
+  host: Page,
+  nickname: string,
+  count: number,
+): Promise<void> {
+  await openHostTab(host, "tickets");
+  const row = host.getByTestId("player-row").filter({ hasText: nickname });
+  await expect(row).toBeVisible();
+  await row.getByTestId("assign-tickets-button").click();
+
+  const dialog = host.getByTestId("assign-tickets-dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByTestId("assign-count").fill(String(count));
+  await dialog.getByTestId("assign-save").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(row).toContainText(
+    count === 1 ? "1 ticket" : `${count} tickets`,
+  );
+}
+
+export async function joinAndAssign(
+  host: Page,
+  player: Page,
+  pin: string,
+  nickname: string,
+  count = 1,
+): Promise<void> {
+  await joinPlayer(player, pin, nickname);
+  await assignTickets(host, nickname, count);
+  await expect(player.getByTestId("player-lobby")).toBeVisible();
+  await expect(player.getByTestId("my-tickets").locator("li")).toHaveCount(
+    count,
+  );
 }

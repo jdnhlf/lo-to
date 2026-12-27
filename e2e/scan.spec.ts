@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import QRCode from "qrcode";
-import { createHost, openHostTab } from "./host-session";
+import { createHost, joinPlayer, openHostTab } from "./host-session";
+import { PHONE_VIEWPORT } from "./visual";
 
 async function showQrInCamera(page: Page, value: string): Promise<void> {
   const qr = QRCode.create(value, { errorCorrectionLevel: "M" });
@@ -51,51 +52,60 @@ async function showQrInCamera(page: Page, value: string): Promise<void> {
   );
 }
 
-test("keeps the player seat after scanning and claiming a ticket", async ({
+test("host scans a player QR to assign tickets and the QR hides at finish", async ({
   page,
   request,
   browser,
 }, testInfo) => {
   const baseURL = testInfo.project.use.baseURL ?? "http://127.0.0.1:3000";
   const pin = await createHost(page, request);
-  await openHostTab(page, "tickets");
-  await page.getByLabel("How many tickets").fill("1");
-  await page.getByRole("button", { name: "Generate" }).click();
-
-  const row = page.getByTestId("ticket-row").first();
-  await expect(row).toBeVisible();
-  const token = await row.getAttribute("data-ticket-token");
-  const code =
-    (await row.getByTestId("ticket-code").textContent())?.trim() ?? "";
-  expect(token).toBeTruthy();
-
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    viewport: PHONE_VIEWPORT,
+  });
   const player = await context.newPage();
-  await showQrInCamera(player, `${baseURL}/t/${token}`);
 
   try {
-    await player.goto(`/j?pin=${pin}`);
-    await player.getByLabel("Nickname").fill("Mai");
-    await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("player-lobby")).toBeVisible();
-    await expect(
-      player.getByTestId("nickname-form").getByLabel("Nickname"),
-    ).toHaveValue("Mai");
+    await joinPlayer(player, pin, "Mai");
+    await expect(player.getByTestId("player-qr")).toHaveAttribute(
+      "src",
+      /^data:image\/png/,
+    );
+    await expect(player.getByTestId("player-qr-section")).toContainText(
+      "Show this to the host to get or change your tickets.",
+    );
 
-    await player
-      .getByRole("button", { name: "Scan ticket QR", exact: true })
-      .click();
-    await player.waitForURL(`/t/${token}`, { timeout: 15000 });
-    await expect(player.getByTestId("ticket-preview")).toContainText(code);
-    await player.getByTestId("claim-button").click();
-    await expect(player).toHaveURL(`/j?pin=${pin}`);
-    await expect(player.getByTestId("my-tickets")).toContainText(code);
-    await expect(player.getByTestId("player-lobby")).toBeVisible();
-    await expect(
-      player.getByTestId("nickname-form").getByLabel("Nickname"),
-    ).toHaveValue("Mai");
-    await expect(player.getByTestId("lobby")).toHaveCount(0);
-    await expect(player.getByTestId("error-message")).toHaveCount(0);
+    await openHostTab(page, "tickets");
+    const row = page.getByTestId("player-row").filter({ hasText: "Mai" });
+    await expect(row).toBeVisible();
+    const playerId = await row.getAttribute("data-player-id");
+    expect(playerId).toBeTruthy();
+
+    await showQrInCamera(page, `${baseURL}/j?pin=${pin}&player=${playerId}`);
+    await page.reload();
+    await expect(page.getByTestId("host-panel-tickets")).toBeVisible();
+
+    await page.getByTestId("scan-player-qr").click();
+    const dialog = page.getByTestId("assign-tickets-dialog");
+    await expect(dialog).toBeVisible({ timeout: 15000 });
+    await expect(dialog).toContainText("Tickets for Mai");
+    await dialog.getByTestId("assign-count").fill("1");
+    await dialog.getByTestId("assign-save").click();
+    await expect(dialog).toHaveCount(0);
+
+    const mine = player.getByTestId("my-tickets");
+    await expect(mine.locator("li")).toHaveCount(1);
+    await expect(mine.getByTestId("ticket-grid")).toHaveCount(1);
+
+    await openHostTab(page, "general");
+    await page.getByRole("button", { name: "Start game" }).click();
+    await expect(player.getByTestId("player-game")).toBeVisible();
+    await expect(player.getByTestId("player-qr")).toBeVisible();
+
+    await openHostTab(page, "play");
+    await page.getByRole("button", { name: "End game" }).click();
+    await page.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(player.getByTestId("player-result")).toBeVisible();
+    await expect(player.getByTestId("player-qr")).toHaveCount(0);
   } finally {
     await context.close();
   }

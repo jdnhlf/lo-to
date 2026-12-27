@@ -1,5 +1,10 @@
 import { expect, test } from "@playwright/test";
-import { createHost, openHostTab } from "./host-session";
+import {
+  assignTickets,
+  createHost,
+  joinPlayer,
+  openHostTab,
+} from "./host-session";
 
 test("a promoted player lands on the host screen", async ({
   page,
@@ -11,15 +16,11 @@ test("a promoted player lands on the host screen", async ({
 
   const context = await browser.newContext();
   const player = await context.newPage();
+  const tuanContext = await browser.newContext();
+  const tuan = await tuanContext.newPage();
 
   try {
-    await player.goto(`/j?pin=${pin}`);
-    await player.getByLabel("Nickname").fill("Mai");
-    await player.getByRole("button", { name: "Join", exact: true }).click();
-    await expect(player.getByTestId("player-lobby")).toBeVisible();
-    await expect(
-      player.getByTestId("nickname-form").getByLabel("Nickname"),
-    ).toHaveValue("Mai");
+    await joinPlayer(player, pin, "Mai");
 
     const row = page.getByTestId("player-row").filter({ hasText: "Mai" });
     await row.getByRole("button", { name: "Make co-host" }).click();
@@ -31,7 +32,12 @@ test("a promoted player lands on the host screen", async ({
       player.getByTestId("host-session-title").filter({ visible: true }),
     ).toHaveText("Saturday night");
     await expect(player.getByText("Start a session")).toHaveCount(0);
+
+    await joinPlayer(tuan, pin, "Tuan");
+    await assignTickets(player, "Tuan", 1);
+    await expect(tuan.getByTestId("my-tickets").locator("li")).toHaveCount(1);
   } finally {
+    await tuanContext.close();
     await context.close();
   }
 });

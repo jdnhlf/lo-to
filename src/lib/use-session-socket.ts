@@ -2,13 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
-  ClaimRejectedMessage,
   ClientMessage,
   ErrorMessage,
   HostTokenMessage,
   RoleState,
   ServerMessage,
-  TicketPreviewMessage,
 } from "../../shared/protocol";
 import { gameWebSocketUrl } from "./game-url";
 
@@ -29,8 +27,6 @@ export type SessionSocket = {
   token: string | null;
   hostToken: HostTokenMessage | null;
   error: ErrorMessage | null;
-  claimRejection: ClaimRejectedMessage | null;
-  ticketPreview: TicketPreviewMessage | null;
   closeCode: number | null;
   connected: boolean;
   reconnecting: boolean;
@@ -43,8 +39,6 @@ type Snapshot = {
   token: string | null;
   hostToken: HostTokenMessage | null;
   error: ErrorMessage | null;
-  claimRejection: ClaimRejectedMessage | null;
-  ticketPreview: TicketPreviewMessage | null;
   closeCode: number | null;
   connected: boolean;
   reconnecting: boolean;
@@ -55,8 +49,6 @@ const EMPTY = {
   token: null,
   hostToken: null,
   error: null,
-  claimRejection: null,
-  ticketPreview: null,
   closeCode: null,
   connected: false,
   reconnecting: false,
@@ -191,12 +183,6 @@ export function useSessionSocket(
           if (message.type === "host-token") {
             return { ...previous, hostToken: message };
           }
-          if (message.type === "claim-rejected") {
-            return { ...previous, claimRejection: message };
-          }
-          if (message.type === "ticket-preview") {
-            return { ...previous, ticketPreview: message };
-          }
           if (message.type === "error") {
             return { ...previous, error: message };
           }
@@ -215,7 +201,6 @@ export function useSessionSocket(
             connected: false,
             reconnecting: false,
             hostToken: null,
-            ticketPreview: null,
             closeCode: event.code,
           }));
           onCloseRef.current?.(event.code);
@@ -304,16 +289,8 @@ export function useSessionSocket(
     setSnapshot((previous) => {
       if (!previous) return previous;
 
-      const clearError = previous.error !== null;
-      const clearRejection =
-        message.type === "claim-ticket" && previous.claimRejection !== null;
-      if (!clearError && !clearRejection) return previous;
-
-      return {
-        ...previous,
-        error: clearError ? null : previous.error,
-        claimRejection: clearRejection ? null : previous.claimRejection,
-      };
+      if (previous.error === null) return previous;
+      return { ...previous, error: null };
     });
 
     const socket = socketRef.current;

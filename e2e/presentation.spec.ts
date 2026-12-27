@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { createHost, openHostTab } from "./host-session";
+import { assignTickets, createHost, openHostTab } from "./host-session";
 import { visualContext } from "./visual";
 
 const PRESENTATION_VIEWPORT = { width: 1280, height: 800 };
@@ -49,13 +49,6 @@ test(
     expect(href).toBeTruthy();
     const presentationUrl = new URL(href ?? "");
     const presentationPath = `${presentationUrl.pathname}${presentationUrl.search}`;
-
-    await openHostTab(page, "tickets");
-    await page.getByLabel("How many tickets").fill("1");
-    await page.getByRole("button", { name: "Generate" }).click();
-    await expect(page.getByTestId("ticket-row")).toHaveCount(1);
-    const ticketCode = await page.getByTestId("ticket-code").textContent();
-    expect(ticketCode).toBeTruthy();
 
     const presentationContext = await browser.newContext(
       visualContext(PRESENTATION_VIEWPORT),
@@ -146,6 +139,13 @@ test(
         ],
       });
 
+      await assignTickets(page, "Mai", 1);
+      const maiId = await page
+        .getByTestId("player-row")
+        .filter({ hasText: "Mai" })
+        .getAttribute("data-player-id");
+      expect(maiId).toBeTruthy();
+
       await openHostTab(page, "general");
       await page.getByRole("button", { name: "Start game" }).click();
       await expect(
@@ -200,7 +200,8 @@ test(
 
       const body = presentation.locator("body");
       await expect(body).not.toContainText("Mai");
-      await expect(body).not.toContainText(ticketCode ?? "");
+      await expect(body).not.toContainText(maiId ?? "");
+      await expect(body).not.toContainText("player=");
       await expect(
         presentation.getByRole("button", { name: "Draw", exact: true }),
       ).toHaveCount(0);
@@ -222,6 +223,11 @@ test(
         "Saturday night",
       );
       await expect(presentation.getByTestId("present-stat")).toHaveCount(3);
+      await expect(
+        presentation
+          .getByTestId("present-stat")
+          .filter({ hasText: "Tickets in play" }),
+      ).toContainText("1");
     } finally {
       await presentationContext.close();
       await Promise.all(playerContexts.map((context) => context.close()));
@@ -236,10 +242,6 @@ test("fits the presentation on a phone and centers the drawn number", async ({
 }) => {
   const pin = await createHost(page, request);
   const href = await page.getByTestId("presentation-link").getAttribute("href");
-  await openHostTab(page, "tickets");
-  await page.getByLabel("How many tickets").fill("1");
-  await page.getByRole("button", { name: "Generate" }).click();
-  await expect(page.getByTestId("ticket-row")).toHaveCount(1);
 
   const presentationContext = await browser.newContext(
     visualContext({ width: 390, height: 844 }),
