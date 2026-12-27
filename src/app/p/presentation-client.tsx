@@ -358,9 +358,8 @@ function DrawingNumber({ number }: { number: number }) {
     return () => clearInterval(id);
   }, []);
 
-  const digits = String(number);
+  const digits = String(number).padStart(2, "0");
   const firstDigit = digits.slice(0, 1);
-  const spinning = digits.length > 1;
 
   return (
     <p
@@ -368,7 +367,7 @@ function DrawingNumber({ number }: { number: number }) {
       className="festive-number min-w-[2ch] animate-pulse text-center font-mono text-[clamp(4rem,20vw,8rem)] leading-none font-semibold tabular-nums sm:text-[clamp(6rem,14vw,11rem)]"
     >
       {firstDigit}
-      {spinning ? String((tick * 7) % 10) : null}
+      {String((tick * 7) % 10)}
     </p>
   );
 }
