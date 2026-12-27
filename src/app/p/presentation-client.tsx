@@ -254,10 +254,10 @@ function Live({ state }: { state: PublicState }) {
   return (
     <section className="flex flex-1 flex-col gap-6 sm:gap-8">
       <header className="flex flex-col items-center justify-center gap-4 text-center">
-        <div className="grid w-full grid-cols-2 items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-6">
+        <div className="grid w-full grid-cols-2 items-stretch gap-3 xl:grid-cols-3 xl:items-center xl:gap-6">
           <div
             data-testid="current-card"
-            className="festive-card col-span-2 flex w-full max-w-md flex-col items-center gap-1 justify-self-center rounded-[1.5rem] px-4 py-3 text-center sm:rounded-[2rem] sm:px-8 sm:py-4 lg:order-2 lg:col-span-1 lg:w-auto lg:max-w-sm"
+            className="festive-card col-span-2 flex w-full max-w-md flex-col items-center gap-1 justify-self-center rounded-[1.5rem] px-4 py-3 text-center sm:rounded-[2rem] sm:px-8 sm:py-4 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-auto xl:max-w-sm xl:px-6"
           >
             {state.sessionName ? (
               <p
@@ -282,13 +282,11 @@ function Live({ state }: { state: PublicState }) {
               </p>
             )}
           </div>
-          <dl className="min-w-0 lg:order-1 lg:w-full lg:max-w-xs lg:justify-self-end">
+          <dl className="col-span-2 grid min-w-0 grid-cols-2 gap-3 xl:col-span-1 xl:col-start-3 xl:row-start-1 xl:grid-cols-1">
             <StatCard
               label={t("hostStatOneAway")}
               value={state.stats.ticketsOneAway}
             />
-          </dl>
-          <dl className="min-w-0 lg:order-3 lg:w-full lg:max-w-xs lg:justify-self-start">
             <StatCard
               label={t("hostStatCompletedRows")}
               value={state.stats.ticketsWithCompletedRow}

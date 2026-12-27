@@ -185,33 +185,57 @@ test(
         hasText: "Tickets with a completed row",
       });
       await expect(completedRowsStat).toHaveCount(1);
+      const headerBox = await header.boundingBox();
       const currentCardBox = await currentCard.boundingBox();
       const almostWinBox = await almostWinStat.boundingBox();
       const completedRowsBox = await completedRowsStat.boundingBox();
+      const statsColumnBox = await liveStats
+        .first()
+        .locator("..")
+        .boundingBox();
+      expect(headerBox).not.toBeNull();
       expect(currentCardBox).not.toBeNull();
       expect(almostWinBox).not.toBeNull();
       expect(completedRowsBox).not.toBeNull();
-      if (currentCardBox && almostWinBox && completedRowsBox) {
-        expect(almostWinBox.x + almostWinBox.width).toBeLessThanOrEqual(
-          currentCardBox.x,
+      expect(statsColumnBox).not.toBeNull();
+      if (
+        headerBox &&
+        currentCardBox &&
+        almostWinBox &&
+        completedRowsBox &&
+        statsColumnBox
+      ) {
+        const headerCenter = headerBox.x + headerBox.width / 2;
+        const currentCardCenter = currentCardBox.x + currentCardBox.width / 2;
+        expect(Math.abs(currentCardCenter - headerCenter)).toBeLessThanOrEqual(
+          1,
+        );
+        expect(almostWinBox.x).toBeGreaterThanOrEqual(
+          currentCardBox.x + currentCardBox.width,
         );
         expect(completedRowsBox.x).toBeGreaterThanOrEqual(
           currentCardBox.x + currentCardBox.width,
         );
+        expect(almostWinBox.x).toBeGreaterThanOrEqual(statsColumnBox.x - 1);
+        expect(almostWinBox.x + almostWinBox.width).toBeLessThanOrEqual(
+          statsColumnBox.x + statsColumnBox.width + 1,
+        );
+        expect(completedRowsBox.x).toBeGreaterThanOrEqual(statsColumnBox.x - 1);
+        expect(completedRowsBox.x + completedRowsBox.width).toBeLessThanOrEqual(
+          statsColumnBox.x + statsColumnBox.width + 1,
+        );
         expect(
-          Math.abs(
-            almostWinBox.y +
-              almostWinBox.height / 2 -
-              (currentCardBox.y + currentCardBox.height / 2),
-          ),
-        ).toBeLessThanOrEqual(2);
+          Math.abs(almostWinBox.x - completedRowsBox.x),
+        ).toBeLessThanOrEqual(1);
         expect(
-          Math.abs(
-            completedRowsBox.y +
-              completedRowsBox.height / 2 -
-              (currentCardBox.y + currentCardBox.height / 2),
-          ),
-        ).toBeLessThanOrEqual(2);
+          Math.abs(almostWinBox.width - completedRowsBox.width),
+        ).toBeLessThanOrEqual(1);
+        expect(completedRowsBox.y).toBeGreaterThanOrEqual(
+          almostWinBox.y + almostWinBox.height,
+        );
+        const columnRatio = statsColumnBox.width / headerBox.width;
+        expect(columnRatio).toBeGreaterThanOrEqual(0.28);
+        expect(columnRatio).toBeLessThanOrEqual(0.38);
       }
       await expect(presentation.getByTestId("presentation")).not.toContainText(
         "Tickets in play",
@@ -354,6 +378,9 @@ test("fits the presentation on a phone and centers the drawn number", async ({
         mobileCardBox.y + mobileCardBox.height,
       );
       expect(Math.abs(firstStatBox.y - secondStatBox.y)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(firstStatBox.height - secondStatBox.height),
+      ).toBeLessThanOrEqual(1);
       expect(firstStatBox.x + firstStatBox.width).toBeLessThanOrEqual(
         secondStatBox.x,
       );
