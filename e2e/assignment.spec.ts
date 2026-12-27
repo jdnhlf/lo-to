@@ -161,7 +161,9 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
     const kept = mine.locator("li").first();
     await expect(kept).toHaveAttribute("data-ticket-id", initialTicketId ?? "");
     await expect(kept.getByTestId("ticket-grid")).toHaveCount(3);
-    await expect(kept.getByTestId("ticket-divider")).toHaveCount(2);
+    const keptSection = kept.getByTestId("ticket-grid").first();
+    await expect(keptSection).toHaveCSS("border-top-width", "2px");
+    await expect(keptSection).toHaveCSS("border-top-style", "dashed");
     await expect(kept.getByTestId("ticket-number")).toHaveText(initialNumbers);
     const fresh = mine.locator("li").nth(1);
     await expect(fresh).toBeVisible();

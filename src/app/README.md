@@ -35,7 +35,7 @@ An unknown tab name renders the general tab.
 ## Player behaviour
 
 - Players mark numbers and call Kinh from their ticket list. They see their own progress during play, then see the result and vote to play again.
-- The lobby lists each player's own assigned tickets under My tickets and does not list other players. New tickets render as three sections of three rows with a visual divider between sections; previous and legacy stored tickets render their stored rows unchanged.
+- The lobby lists each player's own assigned tickets under My tickets and does not list other players. New tickets render as three sections of three rows, each section its own ticket with the ticket border and padding and no overall border or padding around the nine rows; previous and legacy stored tickets render their stored rows unchanged.
 - The lobby shows a player QR for the host to scan, visible during play and paused and hidden when finished. It encodes `/j?pin=<pin>&player=<playerId>` with no resume token.
 - After a rematch the lobby lists whole previous tickets with keep toggles; only the owner can toggle an unused ticket, and selection affects future assignments only. Starting the game clears previous tickets.
 - Tickets appear immediately when the host assigns them; there is no claim button, ticket code form, ticket scanner or ticket link on player screens. Late joiners become players and can be assigned tickets during play.

@@ -61,7 +61,12 @@ test("shows three fixed sections on a new ticket without a grids control", async
     const myTickets = player.getByTestId("my-tickets");
     await expect(myTickets.locator("li")).toHaveCount(1);
     await expect(myTickets.getByTestId("ticket-grid")).toHaveCount(3);
-    await expect(myTickets.getByTestId("ticket-divider")).toHaveCount(2);
+    for (let index = 0; index < 3; index += 1) {
+      const section = myTickets.getByTestId("ticket-grid").nth(index);
+      await expect(section).toHaveCSS("border-top-width", "2px");
+      await expect(section).toHaveCSS("border-top-style", "dashed");
+    }
+    await expect(myTickets.getByTestId("ticket-divider")).toHaveCount(0);
     await expect(myTickets.getByTestId("ticket-number")).toHaveCount(45);
     await expect(
       page.getByTestId("player-row").filter({ hasText: "Mai" }),

@@ -15,7 +15,7 @@ export function PlayerTickets({ tickets }: { tickets: PlayerTicket[] }) {
           <li
             key={ticket.id}
             data-ticket-id={ticket.id}
-            className="flex flex-col gap-3 rounded-lg border border-zinc-200 px-3 py-2 dark:border-zinc-800"
+            className="flex flex-col gap-3"
           >
             <TicketGrid rows={ticket.rows} />
           </li>
