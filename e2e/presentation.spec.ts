@@ -422,23 +422,14 @@ test("fits the presentation on a phone and centers the drawn number", async ({
   }
 });
 
-test("plays a different reveal sound on each draw", async ({
+test("plays sparkle reveal sound on each draw", async ({
   page,
   request,
   browser,
 }) => {
-  const sounds = [
-    "/sounds/sparkle.mp3",
-    "/sounds/siren.mp3",
-    "/sounds/ticking-clock.mp3",
-    "/sounds/level-up.mp3",
-    "/sounds/glitch.mp3",
-    "/sounds/heartbeat.mp3",
-  ];
-  for (const sound of sounds) {
-    const response = await request.get(sound);
-    expect(response.ok()).toBe(true);
-  }
+  const sound = "/sounds/sparkle.mp3";
+  const response = await request.get(sound);
+  expect(response.ok()).toBe(true);
 
   await createHost(page, request);
   const href = await page.getByTestId("presentation-link").getAttribute("href");
@@ -470,16 +461,13 @@ test("plays a different reveal sound on each draw", async ({
     await page.getByRole("button", { name: "Start game" }).click();
     await drawPhysical(page, "7", false);
     await expect.poll(playedSounds).toHaveLength(1);
-    const first = (await playedSounds())[0];
-    expect(sounds).toContain(first);
+    expect((await playedSounds())[0]).toBe(sound);
 
     await page.getByTestId("reveal-button").click();
     await expect(page.getByTestId("reveal-button")).toHaveCount(0);
     await drawPhysical(page, "8", false);
     await expect.poll(playedSounds).toHaveLength(2);
-    const second = (await playedSounds())[1];
-    expect(sounds).toContain(second);
-    expect(second).not.toBe(first);
+    expect((await playedSounds())[1]).toBe(sound);
   } finally {
     await presentationContext.close();
   }
