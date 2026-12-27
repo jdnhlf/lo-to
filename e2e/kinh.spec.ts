@@ -54,12 +54,12 @@ async function claimedTicket(
   };
 }
 
-test("a Kinh claim with a complete row wins and shows the anonymous result", async ({
+test("a Kinh claim with a complete row wins and shows the winner nickname", async ({
   page,
   request,
   browser,
 }, testInfo) => {
-  const { context, player, firstRow } = await claimedTicket(
+  const { context, player, pin, firstRow } = await claimedTicket(
     page,
     browser,
     request,
@@ -71,12 +71,19 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
   await openHostTab(page, "play");
   const presentationContext = await browser.newContext();
   const presentation = await presentationContext.newPage();
+  const lateContext = await browser.newContext({ viewport: PHONE_VIEWPORT });
+  const late = await lateContext.newPage();
 
   try {
     await presentation.goto(presentationHref ?? "");
     await expect(
       presentation.getByTestId("presentation").filter({ visible: true }),
     ).toBeVisible();
+
+    await late.goto(`/j?pin=${pin}`);
+    await late.getByLabel("Nickname").fill("Tuan");
+    await late.getByRole("button", { name: "Join", exact: true }).click();
+    await expect(late.getByTestId("player-game")).toBeVisible();
 
     for (const number of firstRow) {
       await drawPhysical(page, number);
@@ -95,9 +102,11 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
       firstRow.join(", "),
     );
 
-    await expect(
-      presentation.getByText("Someone has claimed the win!"),
-    ).toBeVisible();
+    const lateResult = late.getByTestId("player-result");
+    await expect(lateResult).toBeVisible();
+    await expect(lateResult).toContainText("Mai called Kinh");
+
+    await expect(presentation.getByText("Mai called Kinh!")).toBeVisible();
     await expect(presentation.getByText("Checking the claim")).toBeVisible();
     await expect(presentation.getByTestId("winning-row")).toHaveText(
       firstRow.join(", "),
@@ -106,7 +115,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
 
     const hostResult = page.getByTestId("host-result");
     await expect(hostResult).toBeVisible();
-    await expect(hostResult).toContainText("A claim was verified");
+    await expect(hostResult).toContainText("Mai called Kinh");
     await expect(hostResult.getByTestId("winning-row")).toHaveText(
       firstRow.join(", "),
     );
@@ -126,9 +135,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     await expect(hostResult).toHaveCount(0);
     await expect(player.getByTestId("player-result")).toHaveCount(0);
     await expect(player.getByTestId("player-game")).toBeVisible();
-    await expect(
-      presentation.getByText("Someone has claimed the win!"),
-    ).toHaveCount(0);
+    await expect(presentation.getByText("Mai called Kinh!")).toHaveCount(0);
     await expect(
       presentation.getByRole("heading", { name: "Drawn numbers" }),
     ).toBeVisible();
@@ -139,6 +146,7 @@ test("a Kinh claim with a complete row wins and shows the anonymous result", asy
     await drawPhysical(page, String(nextNumber));
   } finally {
     await presentationContext.close();
+    await lateContext.close();
     await context.close();
   }
 });

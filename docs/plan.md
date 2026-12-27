@@ -85,9 +85,9 @@ Done when every connected client sees the same draw, marks survive reconnection,
 - Kinh pauses calling for the session and claims the open ticket.
 - Verification against drawn numbers. False claim resumes play and applies the configured sit-out by draw count.
 - End game button. A verified claim before it wins; otherwise the game is a draw.
-- Anonymous results: winning row, draws taken, tickets in play, one away, rows completed. The claimant's own screen says their claim won.
+- Results show the claiming player's nickname with the winning row, draws taken, tickets in play, one away and rows completed. The claimant's own screen says their claim won, other players see the winner's nickname, and draws keep the ended wording. Stats stay aggregate.
 
-Done when a true claim ends the game, a false claim resumes and sits the claimant out, and no result payload contains a nickname, player id or ticket id.
+Done when a true claim ends the game, a false claim resumes and sits the claimant out, and no public result payload contains a player id, ticket id or host nickname.
 
 ### 9. Auto-draw, settings and rematch
 
@@ -103,10 +103,10 @@ Done when auto-draw keeps calling across hibernation, and a rematch leaves no ga
 
 - Lobby: PIN, join QR, join link to the player screen, joined count and player word cloud.
 - Live: current number, drawn board, anonymous one-away and row-complete counts.
-- Results: anonymous stats only.
+- Results: the winner's nickname with the winning row and stats, or the draw wording; stats stay aggregate.
 - Read-only connection. No settings, controls, player ids, ticket ids, host nickname or player QR links.
 
-Done when the public payload contains only the player word cloud names as identity and a presentation connection cannot mutate state.
+Done when the public payload contains only nicknames as identity (the lobby word cloud and the winner nickname) and a presentation connection cannot mutate state.
 
 ### 11. Visual direction and language
 

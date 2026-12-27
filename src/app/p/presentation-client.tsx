@@ -363,6 +363,11 @@ function Finished({
 }) {
   const { t } = useLanguage();
   const won = result.outcome === "win";
+  const headline = won
+    ? result.winnerNickname
+      ? t("presentClaimWin", { nickname: result.winnerNickname })
+      : t("presentClaimWinAnonymous")
+    : t("hostResultDraw");
 
   return (
     <section className="flex flex-1 flex-col items-center justify-center gap-6 text-center sm:gap-8">
@@ -375,7 +380,7 @@ function Finished({
         </p>
       ) : null}
       <p className="festive-title max-w-full text-3xl font-semibold break-words sm:text-5xl">
-        {t(won ? "presentClaimWin" : "hostResultDraw")}
+        {headline}
       </p>
 
       {won ? (
