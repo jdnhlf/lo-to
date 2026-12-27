@@ -6,6 +6,7 @@ import {
   TICKET_ROWS,
   generateTicket,
   generateTickets,
+  maxTicketsForPlayer,
   ticketColumn,
   ticketGridRows,
   ticketGrids,
@@ -80,6 +81,16 @@ describe("generateTickets", () => {
     expect(() => generateTickets(-1, { random: seededRandom(7) })).toThrow(
       RangeError,
     );
+  });
+});
+
+describe("maxTicketsForPlayer", () => {
+  it("caps null at MAX_TICKETS", () => {
+    expect(maxTicketsForPlayer(null)).toBe(200);
+  });
+
+  it("uses a finite cap", () => {
+    expect(maxTicketsForPlayer(4)).toBe(4);
   });
 });
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  assignTickets,
+  addTickets,
   createHost,
   joinPlayer,
   openHostTab,
@@ -17,7 +17,7 @@ test("draws from the server, records a physical draw, draws again, pauses and re
 
   try {
     await joinPlayer(player, pin, "Mai");
-    await assignTickets(page, "Mai", 1);
+    await addTickets(page, "Mai", 1);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
@@ -28,9 +28,9 @@ test("draws from the server, records a physical draw, draws again, pauses and re
     );
 
     await openHostTab(page, "tickets");
-    await expect(page.getByTestId("assign-tickets-button")).toBeVisible();
+    await expect(page.getByTestId("add-tickets-button")).toBeVisible();
     await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
-    await assignTickets(page, "Mai", 2);
+    await addTickets(page, "Mai", 1);
     await expect(
       page.getByTestId("player-row").filter({ hasText: "Mai" }),
     ).toContainText("2 tickets");

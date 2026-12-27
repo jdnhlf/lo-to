@@ -1,13 +1,13 @@
 import { expect, test } from "@playwright/test";
 import {
-  assignTickets,
+  addTickets,
   createHost,
   joinPlayer,
   openHostTab,
 } from "./host-session";
 import { PHONE_VIEWPORT } from "./visual";
 
-test("host auto-assigns tickets, keeps previous tickets and locks ticket settings", async ({
+test("host adds tickets, keeps previous tickets and locks ticket settings", async ({
   page,
   request,
   browser,
@@ -61,26 +61,36 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
       .getByTestId("player-row")
       .filter({ hasText: "Mai" });
     await expect(maiHostRow).toBeVisible();
-    await maiHostRow.getByTestId("assign-tickets-button").click();
-    const dialog = page.getByTestId("assign-tickets-dialog");
+    const maiAddButton = maiHostRow.getByTestId("add-tickets-button");
+    await expect(maiAddButton).toHaveText("Add tickets");
+    await maiAddButton.click();
+    const dialog = page.getByTestId("add-tickets-dialog");
     await expect(dialog).toBeVisible();
-    const countInput = dialog.getByTestId("assign-count");
-    await countInput.fill("");
-    await dialog.getByTestId("assign-save").click();
-    await expect(dialog.getByTestId("assign-error")).toHaveText(
-      "Enter a whole number from 0 to 4.",
+    await expect(dialog).toContainText("Add tickets for Mai");
+    await expect(dialog).toContainText("Player can have up to 4 tickets.");
+    await expect(dialog.getByTestId("add-count")).toHaveValue("1");
+    await dialog.getByTestId("add-count").fill("");
+    await dialog.getByTestId("add-save").click();
+    await expect(dialog.getByTestId("add-error")).toHaveText(
+      "Enter a whole number from 1 to 4.",
     );
     await expect(dialog).toBeVisible();
     await expect(maiHostRow).toContainText("0 tickets");
     await expect(mai.getByTestId("my-tickets")).toHaveCount(0);
-    await countInput.fill("5");
-    await dialog.getByTestId("assign-save").click();
-    await expect(dialog.getByTestId("assign-error")).toHaveText(
-      "Enter a whole number from 0 to 4.",
+    await dialog.getByTestId("add-count").fill("0");
+    await dialog.getByTestId("add-save").click();
+    await expect(dialog.getByTestId("add-error")).toHaveText(
+      "Enter a whole number from 1 to 4.",
     );
     await expect(dialog).toBeVisible();
-    await countInput.fill("1");
-    await dialog.getByTestId("assign-save").click();
+    await dialog.getByTestId("add-count").fill("5");
+    await dialog.getByTestId("add-save").click();
+    await expect(dialog.getByTestId("add-error")).toHaveText(
+      "Enter a whole number from 1 to 4.",
+    );
+    await expect(dialog).toBeVisible();
+    await dialog.getByTestId("add-count").fill("1");
+    await dialog.getByTestId("add-save").click();
     await expect(dialog).toHaveCount(0);
     await expect(maiHostRow).toContainText("1 ticket");
 
@@ -97,13 +107,39 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
     expect(initialTicketId).toBeTruthy();
     expect(initialNumbers).toHaveLength(30);
 
+    await maiAddButton.click();
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("add-count")).toHaveValue("1");
+    await expect(dialog.getByTestId("add-current-tickets")).toBeVisible();
+    await expect(dialog.getByTestId("add-current-ticket")).toHaveCount(1);
+    await dialog.getByTestId("add-count").fill("1");
+    await dialog.getByTestId("add-save").click();
+    await expect(dialog).toHaveCount(0);
+    await expect(maiHostRow).toContainText("2 tickets");
+    await expect(maiMine.locator("li")).toHaveCount(2);
+    const afterExistingAdd = maiMine.locator("li");
+    await expect(afterExistingAdd.first()).toHaveAttribute(
+      "data-ticket-id",
+      initialTicketId ?? "",
+    );
+    await expect(
+      afterExistingAdd.first().getByTestId("ticket-number"),
+    ).toHaveText(initialNumbers);
+    const secondTicketId = await afterExistingAdd
+      .nth(1)
+      .getAttribute("data-ticket-id");
+    expect(secondTicketId).toBeTruthy();
+    expect(secondTicketId).not.toBe(initialTicketId);
+
     await joinPlayer(tuan, pin, "Tuan");
     await openHostTab(page, "participants");
     const tuanRow = page.getByTestId("player-row").filter({ hasText: "Tuan" });
-    await tuanRow.getByTestId("assign-tickets-button").click();
+    const tuanAddButton = tuanRow.getByTestId("add-tickets-button");
+    await expect(tuanAddButton).toHaveText("Add tickets");
+    await tuanAddButton.click();
     await expect(dialog).toBeVisible();
-    await dialog.getByTestId("assign-count").fill("1");
-    await dialog.getByTestId("assign-save").click();
+    await dialog.getByTestId("add-count").fill("1");
+    await dialog.getByTestId("add-save").click();
     await expect(dialog).toHaveCount(0);
     await expect(tuanRow).toContainText("1 ticket");
     await expect(tuan.getByTestId("my-tickets").locator("li")).toHaveCount(1);
@@ -129,12 +165,12 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
     await expect(page.getByTestId("host-result")).toBeVisible();
     await openHostTab(page, "tickets");
     await expect(page.getByTestId("scan-player-qr")).toBeDisabled();
-    await expect(
-      page.getByTestId("assign-tickets-button").first(),
-    ).toBeDisabled();
+    await expect(page.getByTestId("add-tickets-button").first()).toBeDisabled();
     await expect(page.getByTestId("host-panel-tickets")).toContainText(
-      "Tickets cannot be changed after the game finishes.",
+      "Tickets cannot be added after the game finishes.",
     );
+    await openHostTab(page, "participants");
+    await expect(page.getByTestId("add-tickets-button").first()).toBeDisabled();
     await openHostTab(page, "play");
     await page.getByTestId("rematch-button").click();
     await page.getByTestId("rematch-confirm").click();
@@ -148,11 +184,12 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
     await expect(page.getByTestId("settings-tickets-locked")).toHaveCount(0);
 
     await expect(mai.getByTestId("my-tickets")).toHaveCount(0);
-    const previousRow = mai.getByTestId("previous-ticket");
-    await expect(previousRow).toHaveCount(1);
-    await expect(previousRow).toHaveAttribute(
-      "data-previous-ticket-id",
-      initialTicketId ?? "",
+    const previousTickets = mai.getByTestId("previous-ticket");
+    await expect(previousTickets).toHaveCount(2);
+    const previousRow = mai.locator(
+      `[data-testid="previous-ticket"][data-previous-ticket-id="${
+        initialTicketId ?? ""
+      }"]`,
     );
     await expect(previousRow).toHaveAttribute("data-selected", "false");
     await expect(previousRow).toHaveAttribute("data-used", "false");
@@ -166,7 +203,7 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
     await expect(previousRow).toHaveAttribute("data-selected", "true");
     await expect(toggle).toBeChecked();
 
-    await assignTickets(page, "Mai", 2);
+    await addTickets(page, "Mai", 2);
     const mine = mai.getByTestId("my-tickets");
     await expect(mine.locator("li")).toHaveCount(2);
     const kept = mine.locator("li").first();
@@ -189,60 +226,126 @@ test("host auto-assigns tickets, keeps previous tickets and locks ticket setting
     await page
       .getByTestId("player-row")
       .filter({ hasText: "Mai" })
-      .getByTestId("assign-tickets-button")
+      .getByTestId("add-tickets-button")
       .click();
-    const lowerDialog = page.getByTestId("assign-tickets-dialog");
-    await expect(lowerDialog).toBeVisible();
-    const currentTickets = lowerDialog.getByTestId("assign-current-tickets");
-    await expect(
-      currentTickets.getByTestId("assign-current-ticket"),
-    ).toHaveCount(2);
+    const existingDialog = page.getByTestId("add-tickets-dialog");
+    await expect(existingDialog).toBeVisible();
+    const currentTickets = existingDialog.getByTestId("add-current-tickets");
+    await expect(currentTickets.getByTestId("add-current-ticket")).toHaveCount(
+      2,
+    );
     await expect(currentTickets.getByTestId("ticket-grid")).toHaveCount(4);
-    await lowerDialog.getByTestId("assign-cancel").click();
-    await expect(lowerDialog).toHaveCount(0);
+    await existingDialog.getByTestId("add-cancel").click();
+    await expect(existingDialog).toHaveCount(0);
 
-    await assignTickets(page, "Mai", 0);
-    await expect(mai.getByTestId("my-tickets")).toHaveCount(0);
-    await expect(previousRow).toHaveCount(1);
-    await expect(previousRow).toHaveAttribute("data-used", "false");
-    await expect(previousRow).toHaveAttribute("data-selected", "true");
-    await expect(toggle).toBeChecked();
-    await expect(toggle).toBeEnabled();
+    await addTickets(page, "Tuan", 2);
+    const tuanRowAfterRematch = page
+      .getByTestId("player-row")
+      .filter({ hasText: "Tuan" });
+    await openHostTab(page, "tickets");
+    await tuanRowAfterRematch.getByTestId("add-tickets-button").click();
+    const tuanDialog = page.getByTestId("add-tickets-dialog");
+    await expect(tuanDialog).toBeVisible();
+    await tuanDialog.getByTestId("add-count").fill("3");
+    await tuanDialog.getByTestId("add-save").click();
+    await expect(tuanDialog.getByTestId("add-error")).toHaveText(
+      "Enter a whole number from 1 to 2.",
+    );
+    await tuanDialog.getByTestId("add-count").fill("2");
+    await tuanDialog.getByTestId("add-save").click();
+    await expect(tuanDialog).toHaveCount(0);
+    await expect(tuanRowAfterRematch).toContainText("4 tickets");
 
-    await assignTickets(page, "Mai", 1);
-    await expect(mine.locator("li")).toHaveCount(1);
-    await expect(kept).toHaveAttribute("data-ticket-id", initialTicketId ?? "");
-    await expect(kept.getByTestId("ticket-number")).toHaveText(initialNumbers);
-    await expect(previousRow).toHaveAttribute("data-used", "true");
+    await tuanRowAfterRematch.getByTestId("add-tickets-button").click();
+    const maxedDialog = page.getByTestId("add-tickets-dialog");
+    await expect(maxedDialog).toBeVisible();
+    await expect(maxedDialog.getByTestId("add-maxed-hint")).toHaveText(
+      "This player already has the maximum number of tickets.",
+    );
+    await expect(maxedDialog.getByTestId("add-count")).toBeDisabled();
+    await expect(maxedDialog.getByTestId("add-count")).toHaveValue("0");
+    await expect(maxedDialog.getByTestId("add-save")).toBeDisabled();
+    await maxedDialog.getByTestId("add-cancel").click();
+    await expect(maxedDialog).toHaveCount(0);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByTestId("host-panel-play")).toBeVisible();
     const game = mai.getByTestId("player-game");
-    await expect(game.getByTestId("player-ticket")).toHaveCount(1);
-    const firstCell = game.getByTestId("overview-cell").first();
+    await expect(game.getByTestId("player-ticket")).toHaveCount(2);
+    const firstTicket = game.getByTestId("player-ticket").first();
+    await expect(firstTicket).toHaveAttribute(
+      "data-ticket-id",
+      initialTicketId ?? "",
+    );
+    const firstCell = firstTicket.getByTestId("overview-cell").first();
     await firstCell.click();
     await expect(firstCell).toHaveAttribute("aria-pressed", "true");
 
-    await assignTickets(page, "Mai", 0);
-    await expect(game.getByTestId("player-ticket")).toHaveCount(0);
-    await expect(game).toContainText("You have no tickets.");
-    await expect(mai.getByTestId("previous-tickets")).toHaveCount(0);
-    await expect(mai.getByTestId("previous-ticket")).toHaveCount(0);
-
-    await assignTickets(page, "Mai", 1);
-    const playingTicket = game.getByTestId("player-ticket");
-    await expect(playingTicket).toHaveCount(1);
-    await expect(playingTicket.getByTestId("overview-cell")).toHaveCount(30);
+    await addTickets(page, "Mai", 1);
+    await expect(game.getByTestId("player-ticket")).toHaveCount(3);
+    const playingTickets = game.getByTestId("player-ticket");
+    await expect(playingTickets.nth(0)).toHaveAttribute(
+      "data-ticket-id",
+      initialTicketId ?? "",
+    );
+    await expect(playingTickets.nth(1)).toHaveAttribute(
+      "data-ticket-id",
+      freshId ?? "",
+    );
+    const addedTicket = playingTickets.nth(2);
+    const addedTicketId = await addedTicket.getAttribute("data-ticket-id");
+    expect(addedTicketId).toBeTruthy();
+    expect(addedTicketId).not.toBe(initialTicketId);
+    expect(addedTicketId).not.toBe(freshId);
+    await expect(
+      playingTickets.nth(0).getByTestId("overview-cell").first(),
+    ).toHaveAttribute("aria-pressed", "true");
     await expect(
       game.locator('[data-testid="overview-cell"][aria-pressed="true"]'),
+    ).toHaveCount(1);
+    await expect(addedTicket.getByTestId("overview-cell")).toHaveCount(30);
+    await expect(
+      addedTicket.locator('[data-testid="overview-cell"][aria-pressed="true"]'),
     ).toHaveCount(0);
-    const playingTicketId = await playingTicket.getAttribute("data-ticket-id");
-    expect(playingTicketId).toBeTruthy();
-    expect(playingTicketId).not.toBe(initialTicketId);
     await expect(mai.getByTestId("previous-tickets")).toHaveCount(0);
   } finally {
     await maiContext.close();
     await tuanContext.close();
+  }
+});
+
+test("shows the maxed state when the per-player cap is lowered below existing tickets", async ({
+  page,
+  request,
+  browser,
+}) => {
+  const pin = await createHost(page, request);
+  const playerContext = await browser.newContext({ viewport: PHONE_VIEWPORT });
+  const player = await playerContext.newPage();
+
+  try {
+    await joinPlayer(player, pin, "Mai");
+    await addTickets(page, "Mai", 2);
+    await openHostTab(page, "settings");
+    await page.getByTestId("settings-max-tickets").fill("1");
+    await page.getByTestId("settings-save").click();
+    await page.reload();
+    await expect(page.getByTestId("settings-max-tickets")).toHaveValue("1");
+
+    await openHostTab(page, "tickets");
+    const row = page.getByTestId("player-row").filter({ hasText: "Mai" });
+    await expect(row).toContainText("2 tickets");
+    await row.getByTestId("add-tickets-button").click();
+    const dialog = page.getByTestId("add-tickets-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("add-maxed-hint")).toHaveText(
+      "This player already has the maximum number of tickets.",
+    );
+    await expect(dialog.getByTestId("add-count")).toBeDisabled();
+    await expect(dialog.getByTestId("add-count")).toHaveValue("0");
+    await expect(dialog.getByTestId("add-save")).toBeDisabled();
+  } finally {
+    await playerContext.close();
   }
 });

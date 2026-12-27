@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost, joinAndAssign, openHostTab } from "./host-session";
+import { createHost, joinAndAddTickets, openHostTab } from "./host-session";
 
 test("a rematch vote resets the session and the player can rename", async ({
   page,
@@ -12,7 +12,7 @@ test("a rematch vote resets the session and the player can rename", async ({
   const player = await context.newPage();
 
   try {
-    await joinAndAssign(page, player, pin, "Mai", 1);
+    await joinAndAddTickets(page, player, pin, "Mai", 1);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
@@ -47,7 +47,7 @@ test("a rematch vote resets the session and the player can rename", async ({
     await expect(
       page.getByTestId("player-row").filter({ hasText: "Mai" }),
     ).toContainText("0 tickets");
-    await expect(page.getByTestId("assign-tickets-button")).toBeVisible();
+    await expect(page.getByTestId("add-tickets-button")).toBeVisible();
     await expect(page.getByTestId("ticket-row")).toHaveCount(0);
 
     await expect(player.getByTestId("player-lobby")).toBeVisible();

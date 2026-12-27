@@ -76,7 +76,7 @@ export async function joinPlayer(
   ).toHaveValue(nickname);
 }
 
-export async function assignTickets(
+export async function addTickets(
   host: Page,
   nickname: string,
   count: number,
@@ -84,19 +84,22 @@ export async function assignTickets(
   await openHostTab(host, "tickets");
   const row = host.getByTestId("player-row").filter({ hasText: nickname });
   await expect(row).toBeVisible();
-  await row.getByTestId("assign-tickets-button").click();
+  const rowText = (await row.textContent()) ?? "";
+  const current = Number(rowText.match(/(\d+)\s+tickets?/)?.[1] ?? "0");
+  await row.getByTestId("add-tickets-button").click();
 
-  const dialog = host.getByTestId("assign-tickets-dialog");
+  const dialog = host.getByTestId("add-tickets-dialog");
   await expect(dialog).toBeVisible();
-  await dialog.getByTestId("assign-count").fill(String(count));
-  await dialog.getByTestId("assign-save").click();
+  await dialog.getByTestId("add-count").fill(String(count));
+  await dialog.getByTestId("add-save").click();
   await expect(dialog).toHaveCount(0);
+  const total = current + count;
   await expect(row).toContainText(
-    count === 1 ? "1 ticket" : `${count} tickets`,
+    total === 1 ? "1 ticket" : `${total} tickets`,
   );
 }
 
-export async function joinAndAssign(
+export async function joinAndAddTickets(
   host: Page,
   player: Page,
   pin: string,
@@ -104,7 +107,7 @@ export async function joinAndAssign(
   count = 1,
 ): Promise<void> {
   await joinPlayer(player, pin, nickname);
-  await assignTickets(host, nickname, count);
+  await addTickets(host, nickname, count);
   await expect(player.getByTestId("player-lobby")).toBeVisible();
   await expect(player.getByTestId("my-tickets").locator("li")).toHaveCount(
     count,

@@ -37,6 +37,7 @@ import {
 import {
   generateTickets,
   MAX_TICKETS,
+  maxTicketsForPlayer,
   RANGE_MAX,
   ticketGrids,
   type TicketNumbers,
@@ -448,7 +449,7 @@ export class SessionServer extends Server<Env> {
     }
 
     if (received.type === "assign-tickets") {
-      this.assignTickets(connection, player, received);
+      this.addTickets(connection, player, received);
       return;
     }
 
@@ -1169,7 +1170,7 @@ export class SessionServer extends Server<Env> {
     this.broadcastState();
   }
 
-  private assignTickets(
+  private addTickets(
     connection: Connection,
     player: PlayerRow,
     message: Record<string, unknown>,
@@ -1200,108 +1201,90 @@ export class SessionServer extends Server<Env> {
       return;
     }
 
-    const count = message.count;
-    if (
-      typeof count !== "number" ||
-      !Number.isInteger(count) ||
-      count < 0 ||
-      count > MAX_TICKETS ||
-      (session.max_tickets_per_player !== null &&
-        count > session.max_tickets_per_player)
-    ) {
-      this.sendError(connection, "invalid-message");
-      return;
+    const current = target.ticket_count;
+    const upper = maxTicketsForPlayer(session.max_tickets_per_player);
+    let delta: number;
+    if (message.add !== undefined) {
+      const add = message.add;
+      if (
+        typeof add !== "number" ||
+        !Number.isInteger(add) ||
+        add < 1 ||
+        current + add > upper
+      ) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      delta = add;
+    } else {
+      const count = message.count;
+      if (
+        typeof count !== "number" ||
+        !Number.isInteger(count) ||
+        count < current ||
+        count > upper
+      ) {
+        this.sendError(connection, "invalid-message");
+        return;
+      }
+      delta = count - current;
     }
 
-    const current = target.ticket_count;
-    if (count > current) {
-      const add = count - current;
-      const createdAt = Date.now();
-      const status = session.status as SessionStatus;
-      this.ctx.storage.transactionSync(() => {
-        const selected =
-          status === "lobby"
-            ? this.ctx.storage.sql
-                .exec<PreviousTicketRow>(
-                  "SELECT * FROM previous_tickets " +
-                    "WHERE owner_id = ? AND selected = 1 AND used = 0 " +
-                    "ORDER BY rowid LIMIT ?",
-                  target.id,
-                  add,
-                )
-                .toArray()
-            : [];
-        let inserted = 0;
-        for (const previous of selected) {
+    const createdAt = Date.now();
+    const status = session.status as SessionStatus;
+    this.ctx.storage.transactionSync(() => {
+      const selected =
+        status === "lobby"
+          ? this.ctx.storage.sql
+              .exec<PreviousTicketRow>(
+                "SELECT * FROM previous_tickets " +
+                  "WHERE owner_id = ? AND selected = 1 AND used = 0 " +
+                  "ORDER BY rowid LIMIT ?",
+                target.id,
+                delta,
+              )
+              .toArray()
+          : [];
+      let inserted = 0;
+      for (const previous of selected) {
+        this.ctx.storage.sql.exec(
+          "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
+            "VALUES (?, ?, ?, ?)",
+          previous.id,
+          previous.rows,
+          target.id,
+          createdAt,
+        );
+        this.ctx.storage.sql.exec(
+          "UPDATE previous_tickets SET used = 1 WHERE id = ?",
+          previous.id,
+        );
+        inserted += 1;
+      }
+
+      const remaining = delta - inserted;
+      if (remaining > 0) {
+        const grids = generateTickets(remaining * session.grids_per_ticket, {
+          existing: this.existingGridKeys(status),
+        });
+        for (let index = 0; index < remaining; index += 1) {
+          const rows = grids
+            .slice(
+              index * session.grids_per_ticket,
+              (index + 1) * session.grids_per_ticket,
+            )
+            .flat();
           this.ctx.storage.sql.exec(
             "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
               "VALUES (?, ?, ?, ?)",
-            previous.id,
-            previous.rows,
+            crypto.randomUUID(),
+            JSON.stringify(rows),
             target.id,
             createdAt,
           );
-          this.ctx.storage.sql.exec(
-            "UPDATE previous_tickets SET used = 1 WHERE id = ?",
-            previous.id,
-          );
-          inserted += 1;
         }
-
-        const remaining = add - inserted;
-        if (remaining > 0) {
-          const grids = generateTickets(remaining * session.grids_per_ticket, {
-            existing: this.existingGridKeys(status),
-          });
-          for (let index = 0; index < remaining; index += 1) {
-            const rows = grids
-              .slice(
-                index * session.grids_per_ticket,
-                (index + 1) * session.grids_per_ticket,
-              )
-              .flat();
-            this.ctx.storage.sql.exec(
-              "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
-                "VALUES (?, ?, ?, ?)",
-              crypto.randomUUID(),
-              JSON.stringify(rows),
-              target.id,
-              createdAt,
-            );
-          }
-        }
-      });
-    } else if (count < current) {
-      const remove = current - count;
-      this.ctx.storage.transactionSync(() => {
-        const newest = this.ctx.storage.sql
-          .exec<{ id: string }>(
-            "SELECT id FROM player_tickets WHERE owner_id = ? " +
-              "ORDER BY rowid DESC LIMIT ?",
-            target.id,
-            remove,
-          )
-          .toArray();
-        for (const row of newest) {
-          this.ctx.storage.sql.exec(
-            "DELETE FROM ticket_marks WHERE ticket_id = ?",
-            row.id,
-          );
-          this.ctx.storage.sql.exec(
-            "DELETE FROM player_tickets WHERE id = ?",
-            row.id,
-          );
-          if (session.status === "lobby") {
-            this.ctx.storage.sql.exec(
-              "UPDATE previous_tickets SET used = 0 " +
-                "WHERE id = ? AND owner_id = ?",
-              row.id,
-              target.id,
-            );
-          }
-        }
-      });
-    }
+      }
+    });
 
     this.broadcastState();
   }

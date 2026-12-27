@@ -133,7 +133,7 @@ function closeSocket(socket: WebSocket): void {
 
 describe("load", () => {
   it(
-    "runs a full game with 200 players and two assigned tickets each",
+    "runs a full game with 200 players and two added tickets each",
     { timeout: TEST_TIMEOUT_MS },
     async () => {
       const startedAt = Date.now();
@@ -203,6 +203,7 @@ describe("load", () => {
                 type: "assign-tickets",
                 playerId: player.playerId,
                 count: TICKETS_PER_PLAYER,
+                add: TICKETS_PER_PLAYER,
               }),
             );
           }
@@ -212,7 +213,7 @@ describe("load", () => {
             (state) =>
               state.role === "host" &&
               state.session.tickets.length === expectedTickets,
-            `assigned batch at ${start}`,
+            `added batch at ${start}`,
             60_000,
           );
         }

@@ -159,7 +159,9 @@ export type ResumeMessage = {
 export type AssignTicketsMessage = {
   type: "assign-tickets";
   playerId: string;
+  // Legacy absolute total for older Workers; the new Worker applies add as a delta.
   count: number;
+  add?: number;
 };
 
 export type SelectPreviousTicketMessage = {

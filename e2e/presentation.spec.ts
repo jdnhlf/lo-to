@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { assignTickets, createHost, openHostTab } from "./host-session";
+import { addTickets, createHost, openHostTab } from "./host-session";
 import { visualContext } from "./visual";
 
 const PRESENTATION_VIEWPORT = { width: 1280, height: 800 };
@@ -139,7 +139,7 @@ test(
         ],
       });
 
-      await assignTickets(page, "Mai", 1);
+      await addTickets(page, "Mai", 1);
       const maiId = await page
         .getByTestId("player-row")
         .filter({ hasText: "Mai" })

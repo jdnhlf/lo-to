@@ -10,10 +10,10 @@ import { readScanTarget } from "@/lib/scan-target";
 
 type HostTicketsProps = {
   session: SessionState;
-  onAssign: (player: Player) => void;
+  onAdd: (player: Player) => void;
 };
 
-export function HostTickets({ session, onAssign }: HostTicketsProps) {
+export function HostTickets({ session, onAdd }: HostTicketsProps) {
   const { t } = useLanguage();
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<TranslationKey | null>(null);
@@ -34,7 +34,7 @@ export function HostTickets({ session, onAssign }: HostTicketsProps) {
 
     setScanning(false);
     setScanError(null);
-    onAssign(player);
+    onAdd(player);
   }
 
   return (
@@ -57,7 +57,7 @@ export function HostTickets({ session, onAssign }: HostTicketsProps) {
         </button>
         {finished ? (
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t("assignClosedHint")}
+            {t("addClosedHint")}
           </p>
         ) : null}
         {scanError ? (
@@ -77,13 +77,13 @@ export function HostTickets({ session, onAssign }: HostTicketsProps) {
         renderActions={(player) => (
           <button
             type="button"
-            data-testid="assign-tickets-button"
+            data-testid="add-tickets-button"
             data-player-id={player.id}
             disabled={finished}
-            onClick={() => onAssign(player)}
+            onClick={() => onAdd(player)}
             className="min-h-10 rounded-lg border border-zinc-300 px-3 py-1 text-sm font-medium disabled:opacity-60 dark:border-zinc-700"
           >
-            {t("assignTickets")}
+            {t("addTickets")}
           </button>
         )}
       />
