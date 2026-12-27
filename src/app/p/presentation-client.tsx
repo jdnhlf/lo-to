@@ -254,32 +254,46 @@ function Live({ state }: { state: PublicState }) {
   return (
     <section className="flex flex-1 flex-col gap-6 sm:gap-8">
       <header className="flex flex-col items-center justify-center gap-4 text-center">
-        <div
-          data-testid="current-card"
-          className="festive-card flex w-full max-w-md flex-col items-center gap-1 rounded-[1.5rem] px-4 py-3 text-center sm:w-auto sm:max-w-none sm:rounded-[2rem] sm:px-8 sm:py-4"
-        >
-          {state.sessionName ? (
-            <p
-              data-testid="present-session-name"
-              className="text-accent-red max-w-full text-base font-semibold tracking-wide break-words sm:text-lg"
-            >
-              {state.sessionName}
+        <div className="grid w-full grid-cols-2 items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-6">
+          <div
+            data-testid="current-card"
+            className="festive-card col-span-2 flex w-full max-w-md flex-col items-center gap-1 justify-self-center rounded-[1.5rem] px-4 py-3 text-center sm:rounded-[2rem] sm:px-8 sm:py-4 lg:order-2 lg:col-span-1 lg:w-auto lg:max-w-sm"
+          >
+            {state.sessionName ? (
+              <p
+                data-testid="present-session-name"
+                className="text-accent-red max-w-full text-base font-semibold tracking-wide break-words sm:text-lg"
+              >
+                {state.sessionName}
+              </p>
+            ) : null}
+            <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
+              {t("gameCurrentNumber")}
             </p>
-          ) : null}
-          <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
-            {t("gameCurrentNumber")}
-          </p>
-          {drawing && state.currentNumber !== null ? (
-            <DrawingNumber number={state.currentNumber} />
-          ) : (
-            <p
-              key={state.currentNumber ?? "none"}
-              data-testid="current-number"
-              className="festive-number number-pop min-w-[2ch] text-center font-mono text-[clamp(4rem,20vw,8rem)] leading-none font-semibold tabular-nums sm:text-[clamp(6rem,14vw,11rem)]"
-            >
-              {state.currentNumber ?? "-"}
-            </p>
-          )}
+            {drawing && state.currentNumber !== null ? (
+              <DrawingNumber number={state.currentNumber} />
+            ) : (
+              <p
+                key={state.currentNumber ?? "none"}
+                data-testid="current-number"
+                className="festive-number number-pop min-w-[2ch] text-center font-mono text-[clamp(4rem,20vw,8rem)] leading-none font-semibold tabular-nums sm:text-[clamp(6rem,14vw,11rem)]"
+              >
+                {state.currentNumber ?? "-"}
+              </p>
+            )}
+          </div>
+          <dl className="min-w-0 lg:order-1 lg:w-full lg:max-w-xs lg:justify-self-end">
+            <StatCard
+              label={t("hostStatOneAway")}
+              value={state.stats.ticketsOneAway}
+            />
+          </dl>
+          <dl className="min-w-0 lg:order-3 lg:w-full lg:max-w-xs lg:justify-self-start">
+            <StatCard
+              label={t("hostStatCompletedRows")}
+              value={state.stats.ticketsWithCompletedRow}
+            />
+          </dl>
         </div>
         {state.status === "paused" ? (
           <p
@@ -291,61 +305,48 @@ function Live({ state }: { state: PublicState }) {
         ) : null}
       </header>
 
-      <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:gap-8">
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h2 className="text-accent-red text-2xl font-medium sm:text-3xl">
-              {t("gameBoardTitle")}
-            </h2>
-            <p className="text-muted-foreground text-lg sm:text-2xl">
-              {t("gameDrawnCount", { count: state.drawn.length })}
-            </p>
-          </div>
-          {visibleDrawn.length === 0 && !drawing ? (
-            <p className="text-muted-foreground text-lg sm:text-2xl">
-              {t("gameBoardEmpty")}
-            </p>
-          ) : (
-            <ul className="flex flex-wrap gap-2 sm:gap-3">
-              {sortedDrawn.map((number) => {
-                const latest = number === state.currentNumber && !drawing;
-                return (
-                  <li
-                    key={number}
-                    data-testid="drawn-chip"
-                    data-latest={latest ? "true" : "false"}
-                    className={
-                      latest
-                        ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
-                        : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-3xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
-                    }
-                  >
-                    {number}
-                  </li>
-                );
-              })}
-              {drawing ? (
-                <li
-                  data-testid="pending-chip"
-                  className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
-                >
-                  ?
-                </li>
-              ) : null}
-            </ul>
-          )}
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h2 className="text-accent-red text-2xl font-medium sm:text-3xl">
+            {t("gameBoardTitle")}
+          </h2>
+          <p className="text-muted-foreground text-lg sm:text-2xl">
+            {t("gameDrawnCount", { count: state.drawn.length })}
+          </p>
         </div>
-
-        <dl className="grid grid-cols-2 gap-3 sm:w-64 sm:shrink-0 sm:grid-cols-1">
-          <StatCard
-            label={t("hostStatOneAway")}
-            value={state.stats.ticketsOneAway}
-          />
-          <StatCard
-            label={t("hostStatCompletedRows")}
-            value={state.stats.ticketsWithCompletedRow}
-          />
-        </dl>
+        {visibleDrawn.length === 0 && !drawing ? (
+          <p className="text-muted-foreground text-lg sm:text-2xl">
+            {t("gameBoardEmpty")}
+          </p>
+        ) : (
+          <ul className="flex flex-wrap gap-2 sm:gap-3">
+            {sortedDrawn.map((number) => {
+              const latest = number === state.currentNumber && !drawing;
+              return (
+                <li
+                  key={number}
+                  data-testid="drawn-chip"
+                  data-latest={latest ? "true" : "false"}
+                  className={
+                    latest
+                      ? "bg-accent-gold text-accent-gold-ink border-accent-red rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
+                      : "border-accent-gold/60 bg-card text-foreground rounded-lg border-2 px-3 py-1.5 font-mono text-3xl sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
+                  }
+                >
+                  {number}
+                </li>
+              );
+            })}
+            {drawing ? (
+              <li
+                data-testid="pending-chip"
+                className="bg-accent-gold text-accent-gold-ink border-accent-red animate-pulse rounded-lg border-2 px-3 py-1.5 font-mono text-3xl shadow-lg sm:rounded-xl sm:px-5 sm:py-2 sm:text-5xl"
+              >
+                ?
+              </li>
+            ) : null}
+          </ul>
+        )}
       </div>
     </section>
   );
@@ -447,7 +448,7 @@ function StatCard({ label, value }: { label: string; value: number }) {
   return (
     <div
       data-testid="present-stat"
-      className="festive-card rounded-xl px-3 py-2 sm:rounded-2xl sm:px-4 sm:py-3"
+      className="festive-card h-full rounded-xl px-3 py-2 sm:rounded-2xl sm:px-4 sm:py-3"
     >
       <dt className="text-muted-foreground text-sm sm:text-base">{label}</dt>
       <dd className="text-accent-red font-mono text-2xl font-semibold sm:text-4xl">

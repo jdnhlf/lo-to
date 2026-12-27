@@ -174,12 +174,45 @@ test(
       );
       await expect(presentation.getByTestId("drawn-chip")).toHaveCount(1);
       await expect(presentation.getByTestId("drawn-chip")).toHaveText("7");
-      const liveStats = presentation.getByTestId("present-stat");
+      const header = presentation.locator("header");
+      await expect(header.getByTestId("current-card")).toHaveCount(1);
+      await expect(presentation.getByTestId("present-stat")).toHaveCount(2);
+      const liveStats = header.getByTestId("present-stat");
       await expect(liveStats).toHaveCount(2);
-      await expect(liveStats.filter({ hasText: "Almost win" })).toHaveCount(1);
-      await expect(
-        liveStats.filter({ hasText: "Tickets with a completed row" }),
-      ).toHaveCount(1);
+      const almostWinStat = liveStats.filter({ hasText: "Almost win" });
+      await expect(almostWinStat).toHaveCount(1);
+      const completedRowsStat = liveStats.filter({
+        hasText: "Tickets with a completed row",
+      });
+      await expect(completedRowsStat).toHaveCount(1);
+      const currentCardBox = await currentCard.boundingBox();
+      const almostWinBox = await almostWinStat.boundingBox();
+      const completedRowsBox = await completedRowsStat.boundingBox();
+      expect(currentCardBox).not.toBeNull();
+      expect(almostWinBox).not.toBeNull();
+      expect(completedRowsBox).not.toBeNull();
+      if (currentCardBox && almostWinBox && completedRowsBox) {
+        expect(almostWinBox.x + almostWinBox.width).toBeLessThanOrEqual(
+          currentCardBox.x,
+        );
+        expect(completedRowsBox.x).toBeGreaterThanOrEqual(
+          currentCardBox.x + currentCardBox.width,
+        );
+        expect(
+          Math.abs(
+            almostWinBox.y +
+              almostWinBox.height / 2 -
+              (currentCardBox.y + currentCardBox.height / 2),
+          ),
+        ).toBeLessThanOrEqual(2);
+        expect(
+          Math.abs(
+            completedRowsBox.y +
+              completedRowsBox.height / 2 -
+              (currentCardBox.y + currentCardBox.height / 2),
+          ),
+        ).toBeLessThanOrEqual(2);
+      }
       await expect(presentation.getByTestId("presentation")).not.toContainText(
         "Tickets in play",
       );
@@ -197,6 +230,31 @@ test(
       ).toBeVisible();
       await presentation.getByRole("button", { name: "EN" }).click();
       await expect(presentation.getByText("Current number")).toBeVisible();
+
+      await page.getByRole("button", { name: "Pause", exact: true }).click();
+      const pausedBadge = header.getByTestId("present-paused");
+      await expect(pausedBadge).toHaveText("Game paused");
+      const pausedBox = await pausedBadge.boundingBox();
+      const pausedCardBox = await currentCard.boundingBox();
+      const pausedAlmostBox = await almostWinStat.boundingBox();
+      const pausedCompletedBox = await completedRowsStat.boundingBox();
+      expect(pausedBox).not.toBeNull();
+      expect(pausedCardBox).not.toBeNull();
+      expect(pausedAlmostBox).not.toBeNull();
+      expect(pausedCompletedBox).not.toBeNull();
+      if (pausedBox && pausedCardBox && pausedAlmostBox && pausedCompletedBox) {
+        const upperRowBottom = Math.max(
+          pausedCardBox.y + pausedCardBox.height,
+          pausedAlmostBox.y + pausedAlmostBox.height,
+          pausedCompletedBox.y + pausedCompletedBox.height,
+        );
+        expect(pausedBox.y).toBeGreaterThanOrEqual(upperRowBottom);
+        const cardCenter = pausedCardBox.x + pausedCardBox.width / 2;
+        const badgeCenter = pausedBox.x + pausedBox.width / 2;
+        expect(Math.abs(badgeCenter - cardCenter)).toBeLessThanOrEqual(1);
+      }
+      await page.getByRole("button", { name: "Resume", exact: true }).click();
+      await expect(pausedBadge).toHaveCount(0);
 
       const body = presentation.locator("body");
       await expect(body).not.toContainText("Mai");
@@ -275,6 +333,34 @@ test("fits the presentation on a phone and centers the drawn number", async ({
     if (viewport && numberBox) {
       const center = numberBox.x + numberBox.width / 2;
       expect(Math.abs(center - viewport.width / 2)).toBeLessThanOrEqual(1);
+    }
+
+    const mobileHeader = presentation.locator("header");
+    await expect(presentation.getByTestId("present-stat")).toHaveCount(2);
+    const mobileStats = mobileHeader.getByTestId("present-stat");
+    await expect(mobileStats).toHaveCount(2);
+    const mobileCard = mobileHeader.getByTestId("current-card");
+    const mobileCardBox = await mobileCard.boundingBox();
+    const firstStatBox = await mobileStats.nth(0).boundingBox();
+    const secondStatBox = await mobileStats.nth(1).boundingBox();
+    expect(mobileCardBox).not.toBeNull();
+    expect(firstStatBox).not.toBeNull();
+    expect(secondStatBox).not.toBeNull();
+    if (viewport && mobileCardBox && firstStatBox && secondStatBox) {
+      expect(firstStatBox.y).toBeGreaterThanOrEqual(
+        mobileCardBox.y + mobileCardBox.height,
+      );
+      expect(secondStatBox.y).toBeGreaterThanOrEqual(
+        mobileCardBox.y + mobileCardBox.height,
+      );
+      expect(Math.abs(firstStatBox.y - secondStatBox.y)).toBeLessThanOrEqual(1);
+      expect(firstStatBox.x + firstStatBox.width).toBeLessThanOrEqual(
+        secondStatBox.x,
+      );
+      for (const box of [firstStatBox, secondStatBox]) {
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+      }
     }
 
     await page.getByRole("button", { name: "End game" }).click();
