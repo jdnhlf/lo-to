@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { HostState, RoleState } from "../shared/protocol";
+import { ticketGrids } from "../shared/game/ticket";
 
 const ADMIN_URL = "https://example.com/admin/credentials";
 const SESSIONS_URL = "https://example.com/sessions";
@@ -150,19 +151,6 @@ describe("load", () => {
         const host = loadClient(hostSocket);
         await host.waitFor((state) => state.role === "host", "host connection");
 
-        hostSocket.send(
-          JSON.stringify({
-            type: "update-settings",
-            settings: { gridsPerTicket: 1 },
-          }),
-        );
-        await host.waitFor(
-          (state) =>
-            state.role === "host" &&
-            state.session.settings.gridsPerTicket === 1,
-          "single grid tickets",
-        );
-
         const players: Array<{ client: LoadClient; playerId: string }> = [];
 
         async function join(index: number): Promise<void> {
@@ -285,7 +273,11 @@ describe("load", () => {
           if (!state || state.role !== "player") return false;
           return (
             state.tickets.length === TICKETS_PER_PLAYER &&
-            state.tickets.every((ticket) => ticket.rows.length === 3)
+            state.tickets.every(
+              (ticket) =>
+                ticket.rows.length === 9 &&
+                ticketGrids(ticket.rows).length === 3,
+            )
           );
         });
         expect(allOwnTickets).toBe(true);

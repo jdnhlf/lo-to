@@ -15,7 +15,6 @@ export type FalseClaimPenalty =
 export type Settings = {
   language: Language;
   maxTicketsPerPlayer: number | null;
-  gridsPerTicket: number;
   falseClaimPenalty: FalseClaimPenalty;
   cohostsCanPlay: boolean;
   manualReveal: boolean;

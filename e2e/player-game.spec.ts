@@ -40,7 +40,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
     const numbers = await claimed
       .getByTestId("ticket-number")
       .allTextContents();
-    expect(numbers).toHaveLength(15);
+    expect(numbers).toHaveLength(45);
     const firstRow = numbers.slice(0, 5);
 
     await openHostTab(page, "general");

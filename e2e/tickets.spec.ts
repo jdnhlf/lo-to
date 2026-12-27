@@ -43,14 +43,15 @@ test(
   },
 );
 
-test("defaults grids per ticket to three", async ({
+test("shows three fixed sections on a new ticket without a grids control", async ({
   page,
   request,
   browser,
 }) => {
-  const pin = await createHost(page, request, "Chu Nha", "", null);
+  const pin = await createHost(page, request, "Chu Nha", "");
   await openHostTab(page, "settings");
-  await expect(page.getByTestId("settings-grids-per-ticket")).toHaveValue("3");
+  await expect(page.getByTestId("settings-grids-per-ticket")).toHaveCount(0);
+  await expect(page.getByLabel("Grids per ticket")).toHaveCount(0);
 
   const context = await browser.newContext();
   const player = await context.newPage();
