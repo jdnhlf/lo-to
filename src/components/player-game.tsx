@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ticketGrids, ticketGridRows } from "../../shared/game/ticket";
 import type { TicketStatus } from "../../shared/game/rules";
 import type {
@@ -122,38 +122,43 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
 
                 <div className="flex flex-col gap-3">
                   {ticketGrids(ticket.rows).map((grid, gridIndex) => (
-                    <div
-                      key={gridIndex}
-                      className="grid grid-cols-9 gap-1 sm:gap-2"
-                    >
-                      {ticketGridRows(grid).flatMap((row, rowIndex) =>
-                        row.map((number, columnIndex) =>
-                          number === null ? (
-                            <span
-                              key={`${gridIndex}-${rowIndex}-${columnIndex}`}
-                              aria-hidden="true"
-                              className="min-h-9"
-                            />
-                          ) : (
-                            <button
-                              key={`${gridIndex}-${rowIndex}-${columnIndex}`}
-                              type="button"
-                              data-testid="overview-cell"
-                              data-number={number}
-                              aria-pressed={ticket.marks.includes(number)}
-                              onClick={() => toggleMark(ticket, number)}
-                              className={
-                                ticket.marks.includes(number)
-                                  ? "bg-accent-red text-background flex min-h-9 min-w-6 items-center justify-center rounded border border-transparent px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg"
-                                  : "flex min-h-9 min-w-6 items-center justify-center rounded border border-zinc-300 px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
-                              }
-                            >
-                              {number}
-                            </button>
+                    <Fragment key={gridIndex}>
+                      {gridIndex > 0 ? (
+                        <hr
+                          data-testid="ticket-divider"
+                          className="w-full border-t-2 border-zinc-400 dark:border-zinc-600"
+                        />
+                      ) : null}
+                      <div className="grid grid-cols-9 gap-1 sm:gap-2">
+                        {ticketGridRows(grid).flatMap((row, rowIndex) =>
+                          row.map((number, columnIndex) =>
+                            number === null ? (
+                              <span
+                                key={`${gridIndex}-${rowIndex}-${columnIndex}`}
+                                aria-hidden="true"
+                                className="min-h-9"
+                              />
+                            ) : (
+                              <button
+                                key={`${gridIndex}-${rowIndex}-${columnIndex}`}
+                                type="button"
+                                data-testid="overview-cell"
+                                data-number={number}
+                                aria-pressed={ticket.marks.includes(number)}
+                                onClick={() => toggleMark(ticket, number)}
+                                className={
+                                  ticket.marks.includes(number)
+                                    ? "bg-accent-red text-background flex min-h-9 min-w-6 items-center justify-center rounded border border-transparent px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg"
+                                    : "flex min-h-9 min-w-6 items-center justify-center rounded border border-zinc-300 px-0.5 py-1 font-mono text-base font-semibold sm:px-1 sm:text-lg dark:border-zinc-700"
+                                }
+                              >
+                                {number}
+                              </button>
+                            ),
                           ),
-                        ),
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    </Fragment>
                   ))}
                 </div>
 

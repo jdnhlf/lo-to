@@ -55,6 +55,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
     await expect(game.getByTestId("current-number")).toHaveCount(0);
     const ticketCard = game.getByTestId("player-ticket");
     await expect(ticketCard).toHaveCount(1);
+    await expect(ticketCard.getByTestId("ticket-divider")).toHaveCount(2);
     await expect(ticketCard.getByTestId("ticket-status")).toHaveCount(0);
     await expect(ticketCard.getByTestId("kinh-button")).toBeEnabled();
 
