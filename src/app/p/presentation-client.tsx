@@ -11,14 +11,7 @@ import { usePresentationSocket } from "@/lib/use-presentation-socket";
 import { useSessionLanguage } from "@/lib/use-session-language";
 import { useQrDataUrl } from "@/lib/use-qr-data-url";
 
-const REVEAL_SOUNDS = [
-  "/sounds/sparkle.mp3",
-  "/sounds/siren.mp3",
-  "/sounds/ticking-clock.mp3",
-  "/sounds/level-up.mp3",
-  "/sounds/glitch.mp3",
-  "/sounds/heartbeat.mp3",
-] as const;
+const REVEAL_SOUND = "/sounds/sparkle.mp3";
 const REVEAL_SOUND_VOLUME = 0.9;
 const GESTURE_EVENTS = ["pointerdown", "touchend", "keydown", "click"] as const;
 
@@ -189,35 +182,24 @@ function Live({ state }: { state: PublicState }) {
   const drawing = state.currentNumber !== null && !state.revealed;
   const visibleDrawn = drawing ? state.drawn.slice(0, -1) : state.drawn;
   const sortedDrawn = visibleDrawn.toSorted((left, right) => left - right);
-  const audioRef = useRef<HTMLAudioElement[]>([]);
-  const lastSoundRef = useRef(-1);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
-    const tracks = REVEAL_SOUNDS.map((src) => {
-      const audio = new Audio(src);
-      audio.preload = "auto";
-      audio.loop = true;
-      audio.volume = REVEAL_SOUND_VOLUME;
-      return audio;
-    });
-    audioRef.current = tracks;
-    lastSoundRef.current = -1;
+    const audio = new Audio(REVEAL_SOUND);
+    audio.preload = "auto";
+    audio.loop = true;
+    audio.volume = REVEAL_SOUND_VOLUME;
+    audioRef.current = audio;
 
     return () => {
-      for (const audio of tracks) audio.pause();
-      if (audioRef.current === tracks) audioRef.current = [];
+      audio.pause();
+      if (audioRef.current === audio) audioRef.current = null;
     };
   }, []);
 
   useEffect(() => {
-    const tracks = audioRef.current;
-    if (!drawing || tracks.length === 0) return;
-    let index = Math.floor(Math.random() * tracks.length);
-    if (tracks.length > 1 && index === lastSoundRef.current) {
-      index = (index + 1) % tracks.length;
-    }
-    lastSoundRef.current = index;
-    const audio = tracks[index];
+    const audio = audioRef.current;
+    if (!drawing || !audio) return;
 
     let cancelled = false;
     let retry: (() => void) | null = null;
