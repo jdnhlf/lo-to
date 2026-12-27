@@ -26,10 +26,6 @@ export function archiveFinishedGame(session: SessionState): void {
   const entries = readEntries();
   if (entries.some((entry) => entryId(entry) === id)) return;
 
-  const winner = result.winnerPlayerId
-    ? session.players.find((player) => player.id === result.winnerPlayerId)
-    : undefined;
-
   const entry: ArchiveEntry = {
     id,
     sessionId: session.id,
@@ -37,7 +33,7 @@ export function archiveFinishedGame(session: SessionState): void {
     sessionName: session.settings.sessionName,
     finishedAt: result.finishedAt,
     outcome: result.outcome,
-    winnerNickname: winner?.nickname ?? null,
+    winnerNickname: result.winnerNickname ?? null,
     winningRow: result.winningRow ? [...result.winningRow] : null,
     stats: result.stats,
     drawnCount: session.game.drawn.length,

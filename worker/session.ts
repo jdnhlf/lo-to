@@ -107,6 +107,7 @@ type GameRow = {
 type GameResultRow = {
   outcome: string;
   winner_player_id: string | null;
+  winner_nickname: string | null;
   winning_ticket_id: string | null;
   winning_row: string | null;
   stats: string;
@@ -251,11 +252,20 @@ export class SessionServer extends Server<Env> {
         "id INTEGER PRIMARY KEY CHECK (id = 1), " +
         "outcome TEXT NOT NULL, " +
         "winner_player_id TEXT, " +
+        "winner_nickname TEXT, " +
         "winning_ticket_id TEXT, " +
         "winning_row TEXT, " +
         "stats TEXT NOT NULL, " +
         "finished_at INTEGER NOT NULL)",
     );
+    const resultColumns = this.ctx.storage.sql
+      .exec<{ name: string }>("PRAGMA table_info(game_results)")
+      .toArray();
+    if (!resultColumns.some((entry) => entry.name === "winner_nickname")) {
+      this.ctx.storage.sql.exec(
+        "ALTER TABLE game_results ADD COLUMN winner_nickname TEXT",
+      );
+    }
     this.ctx.storage.sql.exec(
       "CREATE TABLE IF NOT EXISTS rematch_votes (" +
         "player_id TEXT PRIMARY KEY)",
@@ -1631,6 +1641,7 @@ export class SessionServer extends Server<Env> {
       await this.finishWithWin(
         session,
         player.id,
+        player.nickname,
         ticket.id,
         claim.row,
         game.drawn,
@@ -1689,9 +1700,9 @@ export class SessionServer extends Server<Env> {
       );
       this.ctx.storage.sql.exec(
         "INSERT OR REPLACE INTO game_results " +
-          "(id, outcome, winner_player_id, winning_ticket_id, " +
-          "winning_row, stats, finished_at) " +
-          "VALUES (1, 'draw', NULL, NULL, NULL, ?, ?)",
+          "(id, outcome, winner_player_id, winner_nickname, " +
+          "winning_ticket_id, winning_row, stats, finished_at) " +
+          "VALUES (1, 'draw', NULL, NULL, NULL, NULL, ?, ?)",
         JSON.stringify(stats),
         finishedAt,
       );
@@ -1738,6 +1749,7 @@ export class SessionServer extends Server<Env> {
   private async finishWithWin(
     session: SessionRow,
     playerId: string,
+    nickname: string,
     ticketId: string,
     row: number[],
     drawn: readonly number[],
@@ -1756,10 +1768,11 @@ export class SessionServer extends Server<Env> {
       );
       this.ctx.storage.sql.exec(
         "INSERT OR REPLACE INTO game_results " +
-          "(id, outcome, winner_player_id, winning_ticket_id, " +
-          "winning_row, stats, finished_at) " +
-          "VALUES (1, 'win', ?, ?, ?, ?, ?)",
+          "(id, outcome, winner_player_id, winner_nickname, " +
+          "winning_ticket_id, winning_row, stats, finished_at) " +
+          "VALUES (1, 'win', ?, ?, ?, ?, ?, ?)",
         playerId,
+        nickname,
         ticketId,
         JSON.stringify(row),
         JSON.stringify(stats),
@@ -2194,6 +2207,7 @@ export class SessionServer extends Server<Env> {
       result: result
         ? {
             outcome: result.outcome,
+            winnerNickname: result.winnerNickname,
             winningRow: result.winningRow,
             stats: result.stats,
           }
@@ -2279,9 +2293,24 @@ export class SessionServer extends Server<Env> {
       .toArray()[0];
     if (!row) return null;
 
+    let winnerNickname: string | null = null;
+    if (row.outcome === "win") {
+      winnerNickname = row.winner_nickname;
+      if (winnerNickname === null && row.winner_player_id) {
+        winnerNickname =
+          this.ctx.storage.sql
+            .exec<{ nickname: string }>(
+              "SELECT nickname FROM players WHERE id = ?",
+              row.winner_player_id,
+            )
+            .toArray()[0]?.nickname ?? null;
+      }
+    }
+
     return {
       outcome: row.outcome as GameResult["outcome"],
       winnerPlayerId: row.winner_player_id,
+      winnerNickname,
       winningTicketId: row.winning_ticket_id,
       winningRow: row.winning_row
         ? (JSON.parse(row.winning_row) as number[])
@@ -2479,10 +2508,12 @@ function ownResult(
   playerId: string,
 ): OwnResult | null {
   if (!result) return null;
+  const winnerNickname =
+    result.outcome === "win" ? result.winnerNickname : null;
   if (result.outcome === "win" && result.winnerPlayerId === playerId) {
-    return { won: true, winningRow: result.winningRow };
+    return { won: true, winnerNickname, winningRow: result.winningRow };
   }
-  return { won: false, winningRow: null };
+  return { won: false, winnerNickname, winningRow: null };
 }
 
 function toTicket(row: TicketRow): Ticket {

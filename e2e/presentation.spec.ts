@@ -30,7 +30,7 @@ async function drawPhysical(host: Page, number: string, reveal = true) {
 }
 
 test(
-  "the presentation shows the PIN, live numbers and the anonymous result",
+  "the presentation shows the PIN, live numbers and the draw result",
   { tag: "@visual" },
   async ({ page, request, browser }, testInfo) => {
     const pin = await createHost(page, request);

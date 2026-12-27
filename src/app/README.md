@@ -28,13 +28,14 @@ An unknown tab name renders the general tab.
 - Adding tickets uses a positive count: each submit adds whole tickets to the player's existing tickets without replacing or removing earlier tickets or marks. Selected previous tickets fill slots first, then fresh unique 9-row tickets; adding never lowers or removes tickets.
 - The host draws manually, either from the server or by entering a number called out loud. The host sees each number at once, and the presentation screen holds a drawing animation until the host taps Reveal; with Reveal turned off in settings, the number announces itself after five seconds. Draw and physical controls wait while a number is pending.
 - Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
+- The Play tab result names the claiming player on a win, or says the game ended in a draw.
 - A host can reject a winning claim, even when its row is complete, which clears the result, drops rematch votes and resumes the same game.
 - The session name from settings heads the host, player and presentation screens.
 - Promoting a player to co-host opens the host screen in their tab.
 
 ## Player behaviour
 
-- Players mark numbers and call Kinh from their ticket list. They see their own progress during play, then see the result and vote to play again.
+- Players mark numbers and call Kinh from their ticket list. They see their own progress during play, then see the result and vote to play again. On a win the result names the claiming player, the claimant's own screen says their claim won, and a draw keeps "The game has ended."
 - The lobby lists each player's own tickets under My tickets and does not list other players. New tickets render as three sections of three rows, each section its own ticket with the ticket border and padding and no overall border or padding around the nine rows; previous and legacy stored tickets render their stored rows unchanged.
 - The lobby shows a player QR for the host to scan, visible during play and paused and hidden when finished. It encodes `/j?pin=<pin>&player=<playerId>` with no resume token.
 - After a rematch the lobby lists whole previous tickets with keep toggles; only the owner can toggle an unused ticket, and selection affects future additions only. Starting the game clears previous tickets.
@@ -42,10 +43,10 @@ An unknown tab name renders the general tab.
 
 ## Presentation behaviour
 
-- The presentation screen takes only the public payload of PIN, status, joined count, player names for the lobby word cloud, drawn numbers sorted ascending, reveal state, anonymous stats and the public result, and has no game controls, player ids, ticket ids or player QR links.
+- The presentation screen takes only the public payload of PIN, status, joined count, player names for the lobby word cloud, drawn numbers sorted ascending, reveal state, aggregate stats and the public result with the winner nickname, and has no game controls, player ids, ticket ids or player QR links.
 - A language toggle switches English and Vietnamese on the device. Screens without a device choice follow the host's default language. Its lobby join link opens the player screen.
 - A pending draw rolls through numbers and hides the last chip until the host reveals it.
-- A win is announced as "Someone has claimed the win" with a paused note and the winning row, so the table checks the claim together.
+- A win is announced as "{nickname} called Kinh!" with a paused note and the winning row, so the table checks the claim together, falling back to "Someone has claimed the win!" when the winner nickname is unavailable.
 - The count and word cloud are players plus co-hosts when the session lets co-hosts play.
 
 ## Client session connection

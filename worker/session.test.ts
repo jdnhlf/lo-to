@@ -909,6 +909,7 @@ describe("presentation screen", () => {
 
     expect(state.result).toEqual({
       outcome: "win",
+      winnerNickname: "Mai",
       winningRow: row,
       stats: hostState.session.game.result?.stats,
     });
@@ -1865,6 +1866,7 @@ describe("Kinh and results", () => {
     expect(hostState.session.game.result).toEqual({
       outcome: "win",
       winnerPlayerId: maiId,
+      winnerNickname: "Mai",
       winningTicketId: maiTicket.id,
       winningRow: row,
       stats: {
@@ -1877,22 +1879,32 @@ describe("Kinh and results", () => {
     });
 
     const maiState = playerStateOf((await maiResult).state);
-    expect(maiState.result).toEqual({ won: true, winningRow: row });
+    expect(maiState.result).toEqual({
+      won: true,
+      winnerNickname: "Mai",
+      winningRow: row,
+    });
     expect(maiState.me.claimLockedUntilDrawCount).toBeNull();
 
     const tuanState = playerStateOf((await tuanResult).state);
-    expect(tuanState.result).toEqual({ won: false, winningRow: null });
+    expect(tuanState.result).toEqual({
+      won: false,
+      winnerNickname: "Mai",
+      winningRow: null,
+    });
 
     const presenter = await connectPresentation(session);
     const publicResult = (await presenter.next("public-state")).state.result;
     expect(publicResult).toEqual({
       outcome: "win",
+      winnerNickname: "Mai",
       winningRow: row,
       stats: hostState.session.game.result?.stats,
     });
     expect(Object.keys(publicResult ?? {}).sort()).toEqual([
       "outcome",
       "stats",
+      "winnerNickname",
       "winningRow",
     ]);
   });
@@ -1989,10 +2001,15 @@ describe("Kinh and results", () => {
       winningRow: row,
     });
     const maiState = playerStateOf((await maiResult).state);
-    expect(maiState.result).toEqual({ won: true, winningRow: row });
+    expect(maiState.result).toEqual({
+      won: true,
+      winnerNickname: "Mai",
+      winningRow: row,
+    });
     expect(maiState.me.claimLockedUntilDrawCount).toBeNull();
     expect(playerStateOf((await tuanResult).state).result).toEqual({
       won: false,
+      winnerNickname: "Mai",
       winningRow: null,
     });
   });
@@ -2154,6 +2171,7 @@ describe("Kinh and results", () => {
     expect(hostState.session.game.result).toEqual({
       outcome: "draw",
       winnerPlayerId: null,
+      winnerNickname: null,
       winningTicketId: null,
       winningRow: null,
       stats: {
@@ -2166,6 +2184,7 @@ describe("Kinh and results", () => {
     });
     expect(playerStateOf((await maiResult).state).result).toEqual({
       won: false,
+      winnerNickname: null,
       winningRow: null,
     });
     await tuan.next("state");
@@ -2217,7 +2236,11 @@ describe("Kinh and results", () => {
     });
     const maiResumed = playerStateOf((await maiBack.next("resumed")).state);
     expect(maiResumed.me.claimLockedUntilDrawCount).toBe(3);
-    expect(maiResumed.result).toEqual({ won: false, winningRow: null });
+    expect(maiResumed.result).toEqual({
+      won: false,
+      winnerNickname: null,
+      winningRow: null,
+    });
     await host.next("state");
     await tuan.next("state");
 
@@ -2229,6 +2252,7 @@ describe("Kinh and results", () => {
     expect(hostResumed.session.game.result).toMatchObject({
       outcome: "draw",
       winnerPlayerId: null,
+      winnerNickname: null,
       winningTicketId: null,
       winningRow: null,
     });
@@ -2276,9 +2300,56 @@ describe("Kinh and results", () => {
     }
     expect(state.result).toEqual({
       outcome: "win",
+      winnerNickname: "Mai",
       winningRow: row,
       stats: result?.stats,
     });
+  });
+
+  it("falls back to the live player nickname for a legacy result without a snapshot", async () => {
+    const { session, host, mai, tuan, maiJoined, maiTicket } =
+      await twoPlayerGame();
+    const maiId = playerStateOf(maiJoined.state).me.id;
+    const row = maiTicket.rows[0];
+    for (const number of row) {
+      await physicalDraw(host, number);
+      await mai.next("state");
+      await tuan.next("state");
+    }
+
+    const hostResult = host.next("state");
+    const maiResult = mai.next("state");
+    const tuanResult = tuan.next("state");
+    mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex: 0 });
+    await hostResult;
+    await maiResult;
+    await tuanResult;
+
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec(
+        "UPDATE game_results SET winner_nickname = NULL WHERE id = 1",
+      );
+    });
+
+    const presenter = await connectPresentation(session);
+    const publicResult = (await presenter.next("public-state")).state.result;
+    expect(publicResult?.winnerNickname).toBe("Mai");
+
+    const hostBack = await connect(session.sessionId, {
+      token: session.hostToken,
+    });
+    const hostResumed = hostStateOf((await hostBack.next("resumed")).state);
+    expect(hostResumed.session.game.result?.winnerNickname).toBe("Mai");
+
+    const removal = host.next("state");
+    host.send({ type: "remove-player", playerId: maiId });
+    await removal;
+
+    const presenterAfter = await connectPresentation(session);
+    const resultAfter = (await presenterAfter.next("public-state")).state
+      .result;
+    expect(resultAfter?.winnerNickname).toBeNull();
+    expect(resultAfter?.outcome).toBe("win");
   });
 });
 

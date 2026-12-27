@@ -64,6 +64,7 @@ export type Claim = {
 export type GameResult = {
   outcome: "win" | "draw";
   winnerPlayerId: string | null;
+  winnerNickname: string | null;
   winningTicketId: string | null;
   winningRow: number[] | null;
   stats: GameStats;
@@ -93,6 +94,7 @@ export type SessionState = {
 
 export type PublicResult = {
   outcome: "win" | "draw";
+  winnerNickname: string | null;
   winningRow: number[] | null;
   stats: GameStats;
 };
@@ -114,6 +116,7 @@ export type PublicState = {
 
 export type OwnResult = {
   won: boolean;
+  winnerNickname: string | null;
   winningRow: number[] | null;
 };
 

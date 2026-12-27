@@ -303,7 +303,11 @@ function ResultPanel({
     >
       <h2 className="text-lg font-medium">{t("hostResultTitle")}</h2>
       <p className="text-base font-medium">
-        {t(result.outcome === "win" ? "hostResultWin" : "hostResultDraw")}
+        {result.outcome === "win"
+          ? result.winnerNickname
+            ? t("hostResultWin", { nickname: result.winnerNickname })
+            : t("hostResultWinAnonymous")
+          : t("hostResultDraw")}
       </p>
 
       {result.winningRow ? (

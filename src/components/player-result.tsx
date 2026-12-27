@@ -19,13 +19,16 @@ export function PlayerResult({ result, tickets, send }: PlayerResultProps) {
   const { t } = useLanguage();
   const [voted, setVoted] = useState(false);
   const won = result?.won === true && result.winningRow !== null;
+  const headline = won
+    ? t("playerResultWon")
+    : result?.winnerNickname
+      ? t("playerResultWinner", { nickname: result.winnerNickname })
+      : t("playerResultFinished");
 
   return (
     <section data-testid="player-result" className="flex flex-col gap-4">
       <div className="rounded-xl border border-zinc-200 px-4 py-6 text-center dark:border-zinc-800">
-        <p className="text-lg font-medium">
-          {t(won ? "playerResultWon" : "playerResultFinished")}
-        </p>
+        <p className="text-lg font-medium">{headline}</p>
         {won ? (
           <p className="mt-3 flex flex-col gap-1">
             <span className="text-xs font-medium tracking-widest text-zinc-500 uppercase">
