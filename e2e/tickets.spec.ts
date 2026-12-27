@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 import { captureEvidence } from "./evidence";
 import {
-  assignTickets,
+  addTickets,
   createHost,
-  joinAndAssign,
+  joinAndAddTickets,
   joinPlayer,
   openHostTab,
 } from "./host-session";
@@ -12,7 +12,7 @@ import { PHONE_VIEWPORT, visualContext } from "./visual";
 test.use(visualContext());
 
 test(
-  "assigns tickets to players from the tickets tab",
+  "adds tickets to players from the tickets tab",
   { tag: "@visual" },
   async ({ page, request, browser }, testInfo) => {
     const pin = await createHost(page, request);
@@ -24,8 +24,8 @@ test(
     try {
       await joinPlayer(mai, pin, "Mai");
       await joinPlayer(tuan, pin, "Tuan");
-      await assignTickets(page, "Mai", 2);
-      await assignTickets(page, "Tuan", 1);
+      await addTickets(page, "Mai", 2);
+      await addTickets(page, "Tuan", 1);
 
       const rows = page.getByTestId("player-row");
       await expect(rows).toHaveCount(2);
@@ -67,7 +67,7 @@ test(
     const player = await context.newPage();
 
     try {
-      await joinAndAssign(page, player, pin, "Mai", 1);
+      await joinAndAddTickets(page, player, pin, "Mai", 1);
       const myTickets = player.getByTestId("my-tickets");
       await expect(myTickets.locator("li")).toHaveCount(1);
       await expect(myTickets.getByTestId("ticket-grid")).toHaveCount(3);

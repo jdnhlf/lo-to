@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { createHost, joinAndAssign, openHostTab } from "./host-session";
+import { createHost, joinAndAddTickets, openHostTab } from "./host-session";
 import { PHONE_VIEWPORT } from "./visual";
 
 async function drawPhysical(page: Page, number: string) {
@@ -32,7 +32,7 @@ test("marks numbers on the ticket list and keeps them after reload", async ({
   const player = await context.newPage();
 
   try {
-    await joinAndAssign(page, player, pin, "Mai", 1);
+    await joinAndAddTickets(page, player, pin, "Mai", 1);
 
     const claimed = player.getByTestId("my-tickets");
     await expect(claimed).toContainText("My tickets");

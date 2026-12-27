@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { createHost, joinAndAssign, openHostTab } from "./host-session";
+import { createHost, joinAndAddTickets, openHostTab } from "./host-session";
 
 type ArchiveEntry = {
   id: string;
@@ -39,7 +39,7 @@ test("finished games stay in the host archive across reload, rematch and session
   const player = await context.newPage();
 
   try {
-    await joinAndAssign(page, player, pin, "Mai", 1);
+    await joinAndAddTickets(page, player, pin, "Mai", 1);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();

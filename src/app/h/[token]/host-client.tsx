@@ -10,7 +10,7 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
-import { AssignTicketsDialog } from "@/components/assign-tickets-dialog";
+import { AddTicketsDialog } from "@/components/add-tickets-dialog";
 import { HostGame } from "@/components/host-game";
 import { HostSettings } from "@/components/host-settings";
 import { HostTickets } from "@/components/host-tickets";
@@ -77,9 +77,7 @@ export function HostClient({ credential }: { credential: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<TranslationKey | null>(null);
   const [terminal, setTerminal] = useState<TranslationKey | null>(null);
-  const [assigningPlayerId, setAssigningPlayerId] = useState<string | null>(
-    null,
-  );
+  const [addingPlayerId, setAddingPlayerId] = useState<string | null>(null);
   const mounted = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -105,10 +103,9 @@ export function HostClient({ credential }: { credential: string }) {
 
   useSessionLanguage(hostState?.session.settings.language);
 
-  const assigningPlayer =
-    hostState?.session.players.find(
-      (player) => player.id === assigningPlayerId,
-    ) ?? null;
+  const addingPlayer =
+    hostState?.session.players.find((player) => player.id === addingPlayerId) ??
+    null;
   const finishedSession = useRef<SessionState | null>(null);
 
   const finishedAt =
@@ -150,8 +147,8 @@ export function HostClient({ credential }: { credential: string }) {
     router.push(tabHref(credential, "play"));
   }
 
-  function openAssignment(player: Player) {
-    setAssigningPlayerId(player.id);
+  function openAdd(player: Player) {
+    setAddingPlayerId(player.id);
   }
 
   const socketError = socket.error
@@ -420,13 +417,13 @@ export function HostClient({ credential }: { credential: string }) {
                       {player.role === "player" ? (
                         <button
                           type="button"
-                          data-testid="assign-tickets-button"
+                          data-testid="add-tickets-button"
                           data-player-id={player.id}
                           disabled={hostState.session.status === "finished"}
-                          onClick={() => openAssignment(player)}
+                          onClick={() => openAdd(player)}
                           className="min-h-10 rounded-lg border border-zinc-300 px-3 py-1 text-xs font-medium disabled:opacity-60 dark:border-zinc-700"
                         >
-                          {t("assignTickets")}
+                          {t("addTickets")}
                         </button>
                       ) : null}
                       {player.role !== "cohost" ? (
@@ -465,10 +462,7 @@ export function HostClient({ credential }: { credential: string }) {
               data-testid="host-panel-tickets"
               className="flex flex-col gap-4"
             >
-              <HostTickets
-                session={hostState.session}
-                onAssign={openAssignment}
-              />
+              <HostTickets session={hostState.session} onAdd={openAdd} />
             </section>
           ) : (
             <section
@@ -484,14 +478,14 @@ export function HostClient({ credential }: { credential: string }) {
             </section>
           )}
 
-          {assigningPlayer ? (
-            <AssignTicketsDialog
-              key={assigningPlayer.id}
-              player={assigningPlayer}
+          {addingPlayer ? (
+            <AddTicketsDialog
+              key={addingPlayer.id}
+              player={addingPlayer}
               tickets={hostState.session.tickets}
               maxTickets={hostState.session.settings.maxTicketsPerPlayer}
               send={socket.send}
-              onClose={() => setAssigningPlayerId(null)}
+              onClose={() => setAddingPlayerId(null)}
             />
           ) : null}
         </>

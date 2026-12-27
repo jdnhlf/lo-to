@@ -6,7 +6,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { captureEvidence } from "./evidence";
-import { createHost, joinAndAssign, openHostTab } from "./host-session";
+import { createHost, joinAndAddTickets, openHostTab } from "./host-session";
 import { PHONE_VIEWPORT } from "./visual";
 
 async function drawPhysical(host: Page, number: string) {
@@ -31,7 +31,7 @@ async function claimedTicket(
   });
   const player = await context.newPage();
 
-  await joinAndAssign(host, player, pin, "Mai", 1);
+  await joinAndAddTickets(host, player, pin, "Mai", 1);
 
   const claimed = player.getByTestId("my-tickets");
   await expect(claimed).toContainText("My tickets");

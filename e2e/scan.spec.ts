@@ -52,7 +52,7 @@ async function showQrInCamera(page: Page, value: string): Promise<void> {
   );
 }
 
-test("host scans a player QR to assign tickets and the QR hides at finish", async ({
+test("host scans a player QR to add tickets and the QR hides at finish", async ({
   page,
   request,
   browser,
@@ -85,11 +85,11 @@ test("host scans a player QR to assign tickets and the QR hides at finish", asyn
     await expect(page.getByTestId("host-panel-tickets")).toBeVisible();
 
     await page.getByTestId("scan-player-qr").click();
-    const dialog = page.getByTestId("assign-tickets-dialog");
+    const dialog = page.getByTestId("add-tickets-dialog");
     await expect(dialog).toBeVisible({ timeout: 15000 });
-    await expect(dialog).toContainText("Tickets for Mai");
-    await dialog.getByTestId("assign-count").fill("1");
-    await dialog.getByTestId("assign-save").click();
+    await expect(dialog).toContainText("Add tickets for Mai");
+    await dialog.getByTestId("add-count").fill("1");
+    await dialog.getByTestId("add-save").click();
     await expect(dialog).toHaveCount(0);
 
     const mine = player.getByTestId("my-tickets");

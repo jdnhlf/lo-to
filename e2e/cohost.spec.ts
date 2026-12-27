@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  assignTickets,
+  addTickets,
   createHost,
   joinPlayer,
   openHostTab,
@@ -34,7 +34,7 @@ test("a promoted player lands on the host screen", async ({
     await expect(player.getByText("Start a session")).toHaveCount(0);
 
     await joinPlayer(tuan, pin, "Tuan");
-    await assignTickets(player, "Tuan", 1);
+    await addTickets(player, "Tuan", 1);
     await expect(tuan.getByTestId("my-tickets").locator("li")).toHaveCount(1);
   } finally {
     await tuanContext.close();

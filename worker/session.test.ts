@@ -114,19 +114,25 @@ function staffStateOf(state: RoleState) {
   return state;
 }
 
-async function assignTickets(
+async function addTickets(
   client: TestClient,
   playerId: string,
   count: number,
+  total = count,
 ) {
   const state = client.next("state");
-  client.send({ type: "assign-tickets", playerId, count });
+  client.send({
+    type: "assign-tickets",
+    playerId,
+    count: total,
+    add: count,
+  });
   return staffStateOf((await state).state);
 }
 
-function assignmentRejected(
+function addTicketsRejected(
   client: TestClient,
-  message: { playerId: unknown; count: unknown },
+  message: { playerId: unknown; count: unknown; add?: unknown },
 ) {
   const error = client.next("error");
   client.send({ type: "assign-tickets", ...message });
@@ -595,7 +601,7 @@ describe("resuming", () => {
     const { client, joined } = await joinPlayer(session, "Mai");
     const player = playerStateOf(joined.state).me;
     await host.next("state");
-    const assigned = await assignTickets(host, player.id, 1);
+    const assigned = await addTickets(host, player.id, 1);
     const ticket = assigned.session.tickets[0];
     await client.next("state");
 
@@ -835,6 +841,7 @@ describe("presentation screen", () => {
       type: "assign-tickets",
       playerId: session.hostPlayerId,
       count: 1,
+      add: 1,
     });
     presenter.send({
       type: "select-previous-ticket",
@@ -953,10 +960,10 @@ async function twoPlayerGame() {
 
   const maiId = playerStateOf(mai.joined.state).me.id;
   const tuanId = playerStateOf(tuan.joined.state).me.id;
-  await assignTickets(host, maiId, 1);
+  await addTickets(host, maiId, 1);
   await mai.client.next("state");
   await tuan.client.next("state");
-  const assigned = await assignTickets(host, tuanId, 1);
+  const assigned = await addTickets(host, tuanId, 1);
   await mai.client.next("state");
   await tuan.client.next("state");
 
@@ -966,7 +973,7 @@ async function twoPlayerGame() {
   const tuanTicket = assigned.session.tickets.find(
     (ticket) => ticket.ownerId === tuanId,
   );
-  if (!maiTicket || !tuanTicket) throw new Error("Missing assigned tickets");
+  if (!maiTicket || !tuanTicket) throw new Error("Missing added tickets");
 
   await startGame(host);
   await mai.client.next("state");
@@ -1056,8 +1063,8 @@ describe("host actions", () => {
   });
 });
 
-describe("ticket assignment", () => {
-  it("assigns fixed three-grid tickets regardless of the stored setting", async () => {
+describe("adding tickets", () => {
+  it("adds fixed three-grid tickets regardless of the stored setting", async () => {
     const { session, host } = await startSession();
     const { client, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
@@ -1066,7 +1073,7 @@ describe("ticket assignment", () => {
       state.storage.sql.exec("UPDATE session SET grids_per_ticket = 2");
     });
 
-    const state = await assignTickets(host, maiId, 1);
+    const state = await addTickets(host, maiId, 1);
     const ticket = state.session.tickets[0];
     expect(ticket.ownerId).toBe(maiId);
     expect(ticket.rows).toHaveLength(9);
@@ -1088,13 +1095,13 @@ describe("ticket assignment", () => {
     ).toBe(1);
   });
 
-  it("assigns immediately when raising and deletes newest tickets and marks when lowering", async () => {
+  it("adds tickets to an existing player, preserving earlier ticket ids and marks", async () => {
     const { session, host } = await startSession();
     const { client, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
 
-    const assigned = await assignTickets(host, maiId, 3);
+    const assigned = await addTickets(host, maiId, 3);
     const original = assigned.session.tickets.map((ticket) => ticket.id);
     expect(assigned.session.tickets).toHaveLength(3);
     expect(
@@ -1105,21 +1112,24 @@ describe("ticket assignment", () => {
     await startGame(host);
     await client.next("state");
 
-    const newest = assigned.session.tickets[2];
-    const marked = await markNumber(client, newest.id, newest.rows[0][0]);
+    const first = assigned.session.tickets[0];
+    const marked = await markNumber(client, first.id, first.rows[0][0]);
     expect(
-      marked.tickets.find((ticket) => ticket.id === newest.id)?.marks,
-    ).toEqual([newest.rows[0][0]]);
+      marked.tickets.find((ticket) => ticket.id === first.id)?.marks,
+    ).toEqual([first.rows[0][0]]);
     await host.next("state");
 
-    const lowered = await assignTickets(host, maiId, 1);
-    expect(lowered.session.tickets.map((ticket) => ticket.id)).toEqual([
-      original[0],
-    ]);
-    const afterLower = playerStateOf((await client.next("state")).state);
-    expect(afterLower.tickets.map((ticket) => ticket.id)).toEqual([
-      original[0],
-    ]);
+    const added = await addTickets(host, maiId, 2, 5);
+    expect(added.session.tickets).toHaveLength(5);
+    expect(
+      added.session.tickets.slice(0, 3).map((ticket) => ticket.id),
+    ).toEqual(original);
+    const afterAdd = playerStateOf((await client.next("state")).state);
+    expect(afterAdd.tickets).toHaveLength(5);
+    expect(afterAdd.tickets.slice(0, 3).map((ticket) => ticket.id)).toEqual(
+      original,
+    );
+    expect(afterAdd.tickets[0].marks).toEqual([first.rows[0][0]]);
     const marks = await runInDurableObject(
       sessionStub(session),
       (_instance, state) =>
@@ -1127,7 +1137,37 @@ describe("ticket assignment", () => {
           .exec<{ count: number }>("SELECT COUNT(*) AS count FROM ticket_marks")
           .toArray()[0]?.count ?? 0,
     );
-    expect(marks).toBe(0);
+    expect(marks).toBe(1);
+  });
+
+  it("adds upward from a legacy absolute count without add", async () => {
+    const { session, host } = await startSession();
+    const { client, joined } = await joinPlayer(session, "Mai");
+    const maiId = playerStateOf(joined.state).me.id;
+    await host.next("state");
+
+    const initial = await addTickets(host, maiId, 1);
+    const originalId = initial.session.tickets[0].id;
+    await client.next("state");
+
+    const state = host.next("state");
+    host.send({ type: "assign-tickets", playerId: maiId, count: 3 });
+    const legacy = staffStateOf((await state).state);
+    expect(legacy.session.tickets).toHaveLength(3);
+    expect(legacy.session.tickets[0].id).toBe(originalId);
+  });
+
+  it("rejects a legacy absolute count below the current ticket count", async () => {
+    const { session, host } = await startSession();
+    const { joined } = await joinPlayer(session, "Mai");
+    const maiId = playerStateOf(joined.state).me.id;
+    await host.next("state");
+
+    await addTickets(host, maiId, 3);
+    await expect(
+      addTicketsRejected(host, { playerId: maiId, count: 2 }),
+    ).resolves.toMatchObject({ code: "invalid-message" });
+    await expect(tableCounts(session)).resolves.toMatchObject({ tickets: 3 });
   });
 
   it("keeps fresh grids unique across active tickets", async () => {
@@ -1138,8 +1178,8 @@ describe("ticket assignment", () => {
     await host.next("state");
     const maiId = playerStateOf(mai.joined.state).me.id;
     const tuanId = playerStateOf(tuan.joined.state).me.id;
-    await assignTickets(host, maiId, 10);
-    const state = await assignTickets(host, tuanId, 10);
+    await addTickets(host, maiId, 10);
+    const state = await addTickets(host, tuanId, 10);
     const keys = gridKeys(state.session.tickets);
     expect(keys).toHaveLength(20 * GRIDS_PER_TICKET);
     expect(new Set(keys).size).toBe(20 * GRIDS_PER_TICKET);
@@ -1151,51 +1191,56 @@ describe("ticket assignment", () => {
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
 
-    for (const count of [-1, 201, 1.5, "2"]) {
+    for (const count of [0, 201, 1.5, "2"]) {
       await expect(
-        assignmentRejected(host, { playerId: maiId, count }),
+        addTicketsRejected(host, { playerId: maiId, count, add: count }),
       ).resolves.toMatchObject({ code: "invalid-message" });
     }
     await expect(
-      assignmentRejected(host, { playerId: 5, count: 1 }),
+      addTicketsRejected(host, { playerId: 5, count: 1, add: 1 }),
     ).resolves.toMatchObject({ code: "invalid-message" });
     await expect(
-      assignmentRejected(host, { playerId: "missing", count: 1 }),
+      addTicketsRejected(host, { playerId: "missing", count: 1, add: 1 }),
     ).resolves.toMatchObject({ code: "not-allowed" });
     await expect(
-      assignmentRejected(host, {
+      addTicketsRejected(host, {
         playerId: session.hostPlayerId,
         count: 1,
+        add: 1,
       }),
     ).resolves.toMatchObject({ code: "not-allowed" });
 
     await updateSettings(host, { maxTicketsPerPlayer: 2 });
     await expect(
-      assignmentRejected(host, { playerId: maiId, count: 3 }),
+      addTicketsRejected(host, { playerId: maiId, count: 3, add: 3 }),
     ).resolves.toMatchObject({ code: "invalid-message" });
-    const capped = await assignTickets(host, maiId, 2);
+    const capped = await addTickets(host, maiId, 2);
     expect(capped.session.tickets).toHaveLength(2);
+    await expect(
+      addTicketsRejected(host, { playerId: maiId, count: 1, add: 1 }),
+    ).resolves.toMatchObject({ code: "invalid-message" });
 
     await startGame(host);
     await endGame(host);
     await expect(
-      assignmentRejected(host, { playerId: maiId, count: 1 }),
+      addTicketsRejected(host, { playerId: maiId, count: 1, add: 1 }),
     ).resolves.toMatchObject({ code: "not-allowed" });
   });
 
-  it("allows assignment in lobby, claiming, playing and paused", async () => {
+  it("allows adding in lobby, claiming, playing and paused", async () => {
     const { session, host } = await startSession();
     const { client, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
 
-    await assignTickets(host, maiId, 1);
+    await addTickets(host, maiId, 1);
     await client.next("state");
 
     await runInDurableObject(sessionStub(session), (_instance, state) => {
       state.storage.sql.exec("UPDATE session SET status = 'claiming'");
     });
-    await assignTickets(host, maiId, 2);
+    const claiming = await addTickets(host, maiId, 1, 2);
+    expect(claiming.session.tickets).toHaveLength(2);
     await client.next("state");
 
     await runInDurableObject(sessionStub(session), (_instance, state) => {
@@ -1204,19 +1249,20 @@ describe("ticket assignment", () => {
     await startGame(host);
     await client.next("state");
 
-    await assignTickets(host, maiId, 3);
+    const playing = await addTickets(host, maiId, 1, 3);
+    expect(playing.session.tickets).toHaveLength(3);
     await client.next("state");
 
     const paused = host.next("state");
     host.send({ type: "pause" });
     await paused;
     await client.next("state");
-    await assignTickets(host, maiId, 4);
+    await addTickets(host, maiId, 1, 4);
     const player = playerStateOf((await client.next("state")).state);
     expect(player.tickets).toHaveLength(4);
   });
 
-  it("lets a co-host assign but refuses a player", async () => {
+  it("lets a co-host add but refuses a player", async () => {
     const { session, host } = await startSession();
     const mai = await joinPlayer(session, "Mai");
     await host.next("state");
@@ -1227,14 +1273,14 @@ describe("ticket assignment", () => {
     const tuanId = playerStateOf(tuan.joined.state).me.id;
 
     await expect(
-      assignmentRejected(mai.client, { playerId: tuanId, count: 1 }),
+      addTicketsRejected(mai.client, { playerId: tuanId, count: 1, add: 1 }),
     ).resolves.toMatchObject({ code: "not-allowed" });
 
     host.send({ type: "appoint-cohost", playerId: maiId });
     await host.next("state");
     await mai.client.next("state");
     await tuan.client.next("state");
-    const state = await assignTickets(mai.client, tuanId, 1);
+    const state = await addTickets(mai.client, tuanId, 1);
     expect(state.session.tickets).toHaveLength(1);
     await tuan.client.next("state");
   });
@@ -1350,7 +1396,7 @@ describe("previous tickets", () => {
     await tuan.next("state");
 
     const maiId = playerStateOf(maiJoined.state).me.id;
-    const state = await assignTickets(host, maiId, 2);
+    const state = await addTickets(host, maiId, 2);
     const assigned = state.session.tickets.filter(
       (ticket) => ticket.ownerId === maiId,
     );
@@ -1387,7 +1433,7 @@ describe("previous tickets", () => {
       ...gridKeys([tuanTicket]),
     ]);
     const maiId = playerStateOf(maiJoined.state).me.id;
-    const state = await assignTickets(host, maiId, 5);
+    const state = await addTickets(host, maiId, 5);
     const fresh = state.session.tickets.filter(
       (ticket) => ticket.ownerId === maiId,
     );
@@ -1395,44 +1441,6 @@ describe("previous tickets", () => {
     for (const key of gridKeys(fresh)) {
       expect(reserved.has(key)).toBe(false);
     }
-  });
-
-  it("restores previous tickets on lowering in lobby and reuses them on raising", async () => {
-    const { host, mai, maiJoined, maiTicket, tuan } = await twoPlayerGame();
-    await endGame(host);
-    await mai.next("state");
-    await tuan.next("state");
-    await rematch(host);
-    await mai.next("state");
-    await tuan.next("state");
-
-    const maiId = playerStateOf(maiJoined.state).me.id;
-    await selectPreviousTicket(mai, maiTicket.id, true);
-    await host.next("state");
-    await tuan.next("state");
-    await assignTickets(host, maiId, 2);
-    await mai.next("state");
-    await tuan.next("state");
-
-    await assignTickets(host, maiId, 0);
-    const zero = playerStateOf((await mai.next("state")).state);
-    await tuan.next("state");
-    expect(zero.tickets).toEqual([]);
-    expect(zero.previousTickets).toEqual([
-      {
-        id: maiTicket.id,
-        rows: maiTicket.rows,
-        selected: true,
-        used: false,
-      },
-    ]);
-
-    const raised = await assignTickets(host, maiId, 1);
-    const kept = raised.session.tickets.find(
-      (ticket) => ticket.ownerId === maiId,
-    );
-    expect(kept?.id).toBe(maiTicket.id);
-    expect(kept?.rows).toEqual(maiTicket.rows);
   });
 
   it("does not swap existing tickets when a previous ticket is selected", async () => {
@@ -1445,7 +1453,7 @@ describe("previous tickets", () => {
     await tuan.next("state");
 
     const maiId = playerStateOf(maiJoined.state).me.id;
-    const state = await assignTickets(host, maiId, 1);
+    const state = await addTickets(host, maiId, 1);
     const fresh = state.session.tickets.find(
       (ticket) => ticket.ownerId === maiId,
     );
@@ -1472,7 +1480,7 @@ describe("previous tickets", () => {
     await selectPreviousTicket(mai, maiTicket.id, true);
     await host.next("state");
     await tuan.next("state");
-    await assignTickets(host, maiId, 1);
+    await addTickets(host, maiId, 1);
     await mai.next("state");
     await tuan.next("state");
 
@@ -1739,7 +1747,7 @@ describe("game loop", () => {
     const { session, host } = await startSession();
     const mai = await joinPlayer(session, "Mai");
     await host.next("state");
-    const assigned = await assignTickets(
+    const assigned = await addTickets(
       host,
       playerStateOf(mai.joined.state).me.id,
       1,
@@ -1801,7 +1809,7 @@ describe("game loop", () => {
     const { client, joined } = await joinPlayer(session, "Mai");
     const playerId = playerStateOf(joined.state).me.id;
     await host.next("state");
-    const assigned = await assignTickets(host, playerId, 1);
+    const assigned = await addTickets(host, playerId, 1);
     const ticket = assigned.session.tickets[0];
     await client.next("state");
     await startGame(host);
@@ -3041,7 +3049,7 @@ describe("resilience", () => {
     const { client: mai, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
-    const assigned = await assignTickets(host, maiId, 1);
+    const assigned = await addTickets(host, maiId, 1);
     await mai.next("state");
 
     await startGame(host);
@@ -3244,7 +3252,7 @@ describe("resilience", () => {
     const { client: mai, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
-    const claimed = await assignTickets(host, maiId, 1);
+    const claimed = await addTickets(host, maiId, 1);
     await mai.next("state");
 
     await startGame(host);

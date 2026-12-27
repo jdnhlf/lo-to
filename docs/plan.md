@@ -49,30 +49,30 @@ Done when an e2e run creates a session from a test credential, joins two players
 
 ## M2 Tickets
 
-### 5. Host ticket assignment
+### 5. Host ticket additions
 
 - A ticket is one owned row with a flat 9-row array (45 numbers) rendered as three sections of 3 rows; legacy stored tickets keep their stored rows.
-- Host or co-host assigns an absolute ticket count per player from the Tickets tab by scanning a player QR or picking the player in the list or participants tab. Tickets are generated and deleted immediately with no claim step.
-- Raising adds whole tickets: selected previous tickets first, then fresh unique grids against every active grid and every reserved previous grid in lobby. Lowering deletes the newest whole tickets and their marks and, in lobby, restores matching previous tickets to unused.
+- Host or co-host adds tickets for a player from the Tickets tab by scanning a player QR or picking the player in the list or participants tab. Each submit adds a positive whole number of tickets immediately with no claim step.
+- Adding N tickets adds whole tickets to the player's existing tickets without replacing or removing earlier tickets or marks: selected previous tickets fill slots first, then fresh unique 9-row tickets against every active grid and every reserved previous grid in lobby. There is no lowering or removal path.
 - `maxTicketsPerPlayer` is editable only in the lobby. The server rejects updates outside the lobby and host settings disables the input with a hint; rematch unlocks it. Other settings stay editable.
-- Assignment is allowed in lobby, claiming, playing and paused, capped by `maxTicketsPerPlayer`, and closed when the game is finished.
+- Adding is allowed in lobby, claiming, playing and paused, capped by `min(MAX_TICKETS, maxTicketsPerPlayer ?? MAX_TICKETS)` of the player's ticket count, and closed when the game is finished.
 
-Done when assignment creates and deletes whole tickets immediately, fresh grids stay unique, and ticket settings lock outside the lobby.
+Done when adding creates whole tickets immediately, fresh grids stay unique, earlier tickets and marks remain, and ticket settings lock outside the lobby.
 
 ### 6. Previous tickets and player QR
 
 - Rematch deletes old previous tickets, snapshots every active ticket whole into previous tickets with selected and used false, then clears tickets, marks, claim locks, votes, game and results.
-- In the lobby a player toggles keep on their own unused previous tickets. Selection fills future assignment slots and never swaps existing tickets. Kept previous tickets retain their stored rows.
+- In the lobby a player toggles keep on their own unused previous tickets. Selection fills future add slots and never swaps existing tickets. Kept previous tickets retain their stored rows.
 - Starting the game deletes remaining previous tickets and releases their grids. Removing a player deletes their previous tickets.
 - Each player shows a QR at `/j?pin=<pin>&player=<playerId>` in lobby, playing and paused, hidden when finished. It carries the player id only, never the resume token.
 
-Done when kept previous tickets return whole on assignment, lowering restores them in lobby, and starting or removing a player releases them.
+Done when kept previous tickets return whole on add, and starting or removing a player releases them.
 
 ## M3 Game loop
 
 ### 7. Start, draw and mark
 
-- Start deletes previous tickets and locks `maxTicketsPerPlayer`. Hosts can still assign or lower tickets during play, with fresh tickets always three sections of three rows.
+- Start deletes previous tickets and locks `maxTicketsPerPlayer`. Hosts can still add tickets during play, with fresh tickets always three sections of three rows.
 - Game draw from the server pool, and physical entry validated for range and duplicates.
 - Current number large, drawn board in draw order, pause and resume.
 - Player overview of all tickets, detail view for marking only, warning when marking an uncalled number.
@@ -162,7 +162,7 @@ Done when 200 simulated players finish a game inside the free-tier limits and no
 | PIN                      | 6 digits, unique among live sessions, released on close                                 |
 | Language                 | Host-set session default (Vietnamese unless changed), device choice overrides           |
 | End of game              | Host taps End game; a verified claim before it wins, otherwise a draw                   |
-| Tickets                  | Host assigns whole tickets immediately; no desk, codes, claims or ticket tokens         |
+| Tickets                  | Host adds whole tickets immediately; no desk, codes, claims or ticket tokens            |
 | Ticket settings lock     | Max tickets per player changes only in the lobby                                        |
 | Previous tickets         | Whole snapshots on rematch; keep in lobby; released on start or player removal          |
 | Scoreboard               | Host-local archive only, no UI                                                          |

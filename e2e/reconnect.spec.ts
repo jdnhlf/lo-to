@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createHost, joinAndAssign, openHostTab } from "./host-session";
+import { createHost, joinAndAddTickets, openHostTab } from "./host-session";
 
 test("reconnects the player and host after the network drops", async ({
   page,
@@ -13,7 +13,7 @@ test("reconnects the player and host after the network drops", async ({
   const player = await context.newPage();
 
   try {
-    await joinAndAssign(page, player, pin, "Mai", 1);
+    await joinAndAddTickets(page, player, pin, "Mai", 1);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
