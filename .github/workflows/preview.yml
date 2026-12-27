@@ -37,7 +37,11 @@ jobs:
           : "${PR_NUMBER:?Pass the pull request number in the pr input}"
 
           project="jdnhlf-${GITHUB_REPOSITORY#*/}"
-          preview_url_regex="^https://${project//./\\.}-[a-z0-9]+-[a-z0-9-]+\\.vercel\\.app$"
+          worker_name="jdnhlf-${GITHUB_REPOSITORY#*/}-pr-${PR_NUMBER}"
+          worker_url="https://${worker_name}.jd-2ed.workers.dev"
+          # Vercel shortens generated deployment URLs for project names that resemble domains, so previews for jdnhlf-lo-to use the jdnhlf-lo prefix.
+          short_project="${project%-[a-z][a-z]}"
+          preview_url_regex="^https://(${project//./\\.}|${short_project//./\\.})-[a-z0-9]+-[a-z0-9-]+\\.vercel\\.app$"
 
           pr_info="$(
             gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" \
@@ -54,14 +58,21 @@ jobs:
           if [ -n "$comment_id" ]; then
             comment_body="$(gh api "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" --jq '.body')"
             candidates="$(
-              printf '%s\n' "$comment_body" | grep -oE 'https://[^ )<>"]+' | awk '!seen[$0]++' || true
+              printf '%s\n' "$comment_body" | grep -oE 'https://[^ )<>"]+' || true
             )"
+            seen_origins=" "
             while IFS= read -r candidate; do
               [ -n "$candidate" ] || continue
-              if [[ "$candidate" =~ $preview_url_regex ]]; then
-                urls+=("$candidate")
-              elif [[ "$candidate" == *vercel.app* ]]; then
-                echo "::warning::Ignoring URL in preview comment that is not a ${project} deployment: ${candidate}"
+              rest="${candidate#https://}"
+              origin="https://${rest%%[/?#]*}"
+              case "$seen_origins" in
+                *" ${origin} "*) continue ;;
+              esac
+              seen_origins+="${origin} "
+              if [[ "$origin" =~ $preview_url_regex ]]; then
+                urls+=("$origin")
+              elif [[ "$origin" == *vercel.app* ]]; then
+                echo "::warning::Ignoring URL in preview comment that is not a ${project} deployment: ${origin}"
               fi
             done <<< "$candidates"
           fi
@@ -71,10 +82,13 @@ jobs:
             echo "::warning::Skipping pull request from fork ${head_repo}."
           elif [ "$state" = "open" ] && [ "$has_label" = "true" ]; then
             mode="deploy"
-          elif [ "${#urls[@]}" -gt 0 ]; then
-            mode="cleanup"
           else
-            echo "No preview deployment URL recorded for PR #${PR_NUMBER}; skipping."
+            mode="cleanup"
+          fi
+
+          uses_repo="false"
+          if [ "$mode" = "deploy" ] || [ "$mode" = "cleanup" ]; then
+            uses_repo="true"
           fi
 
           uses_vercel="false"
@@ -86,6 +100,9 @@ jobs:
             echo "mode=${mode}"
             echo "sha=${head_sha}"
             echo "comment_id=${comment_id}"
+            echo "worker_name=${worker_name}"
+            echo "worker_url=${worker_url}"
+            echo "uses_repo=${uses_repo}"
             echo "uses_vercel=${uses_vercel}"
             echo "urls<<PREVIEW_URLS_EOF"
             if [ "${#urls[@]}" -gt 0 ]; then
@@ -95,16 +112,34 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Mode ${mode} for PR #${PR_NUMBER}."
 
+      - name: Check preview configuration
+        if: ${{ steps.resolve.outputs.mode == 'deploy' }}
+        shell: bash
+        env:
+          CLOUDFLARE_PREVIEW_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
+          PREVIEW_TOKEN_SECRET: ${{ secrets.PREVIEW_TOKEN_SECRET }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          : "${CLOUDFLARE_PREVIEW_API_TOKEN:?Add the CLOUDFLARE_PREVIEW_API_TOKEN repository secret}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Add the CLOUDFLARE_ACCOUNT_ID organisation variable}"
+          : "${PREVIEW_ADMIN_TOKEN:?Add the PREVIEW_ADMIN_TOKEN repository secret}"
+          : "${PREVIEW_TOKEN_SECRET:?Add the PREVIEW_TOKEN_SECRET repository secret}"
+          : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+
       - uses: actions/checkout@v7
-        if: ${{ steps.resolve.outputs.uses_vercel == 'true' }}
+        if: ${{ steps.resolve.outputs.uses_repo == 'true' }}
         with:
-          ref: ${{ steps.resolve.outputs.mode == 'deploy' && steps.resolve.outputs.sha || github.event.repository.default_branch }}
+          ref: ${{ steps.resolve.outputs.mode == 'deploy' && steps.resolve.outputs.sha || (github.event_name == 'workflow_dispatch' && github.sha || github.event.repository.default_branch) }}
 
       - uses: pnpm/action-setup@v6
-        if: ${{ steps.resolve.outputs.uses_vercel == 'true' }}
+        if: ${{ steps.resolve.outputs.uses_repo == 'true' }}
 
       - uses: actions/setup-node@v7
-        if: ${{ steps.resolve.outputs.uses_vercel == 'true' }}
+        if: ${{ steps.resolve.outputs.uses_repo == 'true' }}
         with:
           node-version-file: .node-version
           cache: pnpm
@@ -114,8 +149,73 @@ jobs:
         run: pnpm add -g vercel
 
       - name: Install dependencies
-        if: ${{ steps.resolve.outputs.mode == 'deploy' }}
+        if: ${{ steps.resolve.outputs.uses_repo == 'true' }}
         run: pnpm install --frozen-lockfile
+
+      - name: Deploy preview Worker
+        if: ${{ steps.resolve.outputs.mode == 'deploy' }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER_NAME: ${{ steps.resolve.outputs.worker_name }}
+        run: |
+          set -euo pipefail
+
+          : "${CLOUDFLARE_API_TOKEN:?Add the CLOUDFLARE_PREVIEW_API_TOKEN repository secret}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Add the CLOUDFLARE_ACCOUNT_ID organisation variable}"
+          : "${WORKER_NAME:?Preview Worker name was not resolved}"
+
+          pnpm worker:deploy --name "$WORKER_NAME"
+
+      - name: Set preview Worker secrets
+        if: ${{ steps.resolve.outputs.mode == 'deploy' }}
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER_NAME: ${{ steps.resolve.outputs.worker_name }}
+          PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
+          PREVIEW_TOKEN_SECRET: ${{ secrets.PREVIEW_TOKEN_SECRET }}
+        run: |
+          set -euo pipefail
+
+          : "${CLOUDFLARE_API_TOKEN:?Add the CLOUDFLARE_PREVIEW_API_TOKEN repository secret}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Add the CLOUDFLARE_ACCOUNT_ID organisation variable}"
+          : "${WORKER_NAME:?Preview Worker name was not resolved}"
+          : "${PREVIEW_ADMIN_TOKEN:?Add the PREVIEW_ADMIN_TOKEN repository secret}"
+          : "${PREVIEW_TOKEN_SECRET:?Add the PREVIEW_TOKEN_SECRET repository secret}"
+
+          printf '%s' "$PREVIEW_ADMIN_TOKEN" | pnpm worker:secret ADMIN_TOKEN --name "$WORKER_NAME"
+          printf '%s' "$PREVIEW_TOKEN_SECRET" | pnpm worker:secret TOKEN_SECRET --name "$WORKER_NAME"
+
+      - name: Check preview Worker health
+        if: ${{ steps.resolve.outputs.mode == 'deploy' }}
+        shell: bash
+        env:
+          WORKER_URL: ${{ steps.resolve.outputs.worker_url }}
+        run: |
+          set -euo pipefail
+
+          : "${WORKER_URL:?Preview Worker URL was not resolved}"
+
+          healthy="false"
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            response="$(curl -fsS --max-time 10 "${WORKER_URL}/health" 2> /dev/null || true)"
+            if printf '%s' "$response" | grep -Fq '"ok":true'; then
+              healthy="true"
+              break
+            fi
+            if [ "$attempt" -lt 10 ]; then
+              sleep 3
+            fi
+          done
+
+          if [ "$healthy" != "true" ]; then
+            echo "::error::Preview Worker at ${WORKER_URL} did not become healthy."
+            exit 1
+          fi
+          echo "Preview Worker is healthy at ${WORKER_URL}."
 
       - name: Link Vercel project
         if: ${{ steps.resolve.outputs.uses_vercel == 'true' }}
@@ -146,13 +246,15 @@ jobs:
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          WORKER_URL: ${{ steps.resolve.outputs.worker_url }}
         run: |
           set -euo pipefail
 
           : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+          : "${WORKER_URL:?Preview Worker URL was not resolved}"
 
           export NEXT_PUBLIC_APP_NAME="${GITHUB_REPOSITORY#*/}"
-          export NEXT_PUBLIC_GAME_URL="https://jdnhlf-lo-to.jd-2ed.workers.dev"
+          export NEXT_PUBLIC_GAME_URL="$WORKER_URL"
           vercel build --token "$VERCEL_TOKEN"
 
       - name: Deploy
@@ -182,12 +284,43 @@ jobs:
             echo "$url"
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Issue host credential
+        id: credential
+        if: ${{ steps.resolve.outputs.mode == 'deploy' }}
+        shell: bash
+        env:
+          ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
+          WORKER_URL: ${{ steps.resolve.outputs.worker_url }}
+          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+        run: |
+          set -euo pipefail
+
+          : "${ADMIN_TOKEN:?Add the PREVIEW_ADMIN_TOKEN repository secret}"
+          : "${WORKER_URL:?Preview Worker URL was not resolved}"
+          : "${PREVIEW_URL:?Vercel deploy did not print a deployment URL}"
+
+          credential_file="${RUNNER_TEMP}/preview-credential"
+          LO_TO_WORKER_URL="$WORKER_URL" ADMIN_TOKEN="$ADMIN_TOKEN" LO_TO_APP_URL="$PREVIEW_URL" pnpm credentials issue > "$credential_file"
+          host_link="$(tail -n 1 "$credential_file" | tr -d '\r')"
+          rm -f "$credential_file"
+          case "$host_link" in
+            "${PREVIEW_URL}/h/"*) ;;
+            *)
+              echo "::error::Credential issuance did not return a host link for ${PREVIEW_URL}."
+              exit 1
+              ;;
+          esac
+
+          echo "host_link=${host_link}" >> "$GITHUB_OUTPUT"
+
       - name: Prune previous deployments and update comment
         if: ${{ steps.resolve.outputs.mode == 'deploy' }}
         shell: bash
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           PREVIEW_URL: ${{ steps.deploy.outputs.url }}
+          WORKER_URL: ${{ steps.resolve.outputs.worker_url }}
+          HOST_LINK: ${{ steps.credential.outputs.host_link }}
           PREVIOUS_URLS: ${{ steps.resolve.outputs.urls }}
           COMMENT_ID: ${{ steps.resolve.outputs.comment_id }}
           COMMIT_SHA: ${{ steps.resolve.outputs.sha }}
@@ -197,6 +330,8 @@ jobs:
           export LC_ALL=C
 
           : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+          : "${WORKER_URL:?Preview Worker URL was not resolved}"
+          : "${HOST_LINK:?Host credential was not issued}"
 
           remaining=()
           while IFS= read -r url; do
@@ -217,6 +352,10 @@ jobs:
             echo
             echo "Preview deployment: ${PREVIEW_URL}"
             echo
+            echo "Preview Worker: ${WORKER_URL}"
+            echo
+            echo "Host link: ${HOST_LINK}"
+            echo
             printf 'Commit [`%s`](%s/%s/commit/%s) - [Actions run](%s)\n' "${COMMIT_SHA:0:7}" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$COMMIT_SHA" "$RUN_URL"
             if [ "${#remaining[@]}" -gt 0 ]; then
               echo
@@ -234,54 +373,101 @@ jobs:
               -F "body=@${body_file}" --silent
           fi
 
-      - name: Remove preview deployments
+      - name: Remove preview
         if: ${{ steps.resolve.outputs.mode == 'cleanup' }}
         shell: bash
         env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PREVIEW_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          WORKER_NAME: ${{ steps.resolve.outputs.worker_name }}
+          WORKER_URL: ${{ steps.resolve.outputs.worker_url }}
           URLS: ${{ steps.resolve.outputs.urls }}
           COMMENT_ID: ${{ steps.resolve.outputs.comment_id }}
         run: |
           set -euo pipefail
           export LC_ALL=C
 
-          if [ -z "$URLS" ]; then
-            echo "No preview deployment URL found for PR #${PR_NUMBER}; nothing to remove."
-            exit 0
-          fi
+          : "${CLOUDFLARE_API_TOKEN:?Add the CLOUDFLARE_PREVIEW_API_TOKEN repository secret}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Add the CLOUDFLARE_ACCOUNT_ID organisation variable}"
+          : "${WORKER_NAME:?Preview Worker name was not resolved}"
+          : "${WORKER_URL:?Preview Worker URL was not resolved}"
 
-          : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+          worker_script_url="https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/${WORKER_NAME}"
+          worker_status() {
+            curl -sS -o /dev/null -w '%{http_code}' \
+              -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+              "$worker_script_url" || true
+          }
+
+          worker_removed="false"
+          status="$(worker_status)"
+          case "$status" in
+            200)
+              if pnpm worker:delete --name "$WORKER_NAME" --force; then
+                worker_removed="true"
+              elif [ "$(worker_status)" = "404" ]; then
+                worker_removed="true"
+              else
+                echo "::warning::Could not delete preview Worker ${WORKER_NAME}; leaving it for retry."
+              fi
+              ;;
+            404)
+              echo "Preview Worker ${WORKER_NAME} is already absent."
+              worker_removed="true"
+              ;;
+            *)
+              echo "::warning::Could not look up preview Worker ${WORKER_NAME} (HTTP ${status:-unknown}); leaving it for retry."
+              ;;
+          esac
 
           remaining=()
-          while IFS= read -r url; do
-            [ -n "$url" ] || continue
-            if ! vercel remove "$url" --confirm-name "$url" --token "$VERCEL_TOKEN"; then
-              remaining+=("$url")
-            fi
-          done <<< "$URLS"
+          if [ -n "$URLS" ]; then
+            : "${VERCEL_TOKEN:?Add the VERCEL_TOKEN organisation secret}"
+            while IFS= read -r url; do
+              [ -n "$url" ] || continue
+              if ! vercel remove "$url" --confirm-name "$url" --token "$VERCEL_TOKEN"; then
+                remaining+=("$url")
+              fi
+            done <<< "$URLS"
+          fi
 
-          if [ -n "$COMMENT_ID" ]; then
-            body_file="${RUNNER_TEMP}/preview-comment.md"
-            if [ "${#remaining[@]}" -eq 0 ]; then
+          if [ "$worker_removed" = "true" ] && [ "${#remaining[@]}" -eq 0 ]; then
+            if [ -n "$COMMENT_ID" ]; then
+              body_file="${RUNNER_TEMP}/preview-comment.md"
               {
                 echo '<!-- preview -->'
                 echo 'Preview removed.'
               } > "$body_file"
-            else
-              {
-                echo '<!-- preview -->'
-                echo '### Pending removal'
-                echo
-                printf '%s\n' "${remaining[@]}"
-              } > "$body_file"
+              gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}" \
+                -F "body=@${body_file}" --silent
             fi
+            exit 0
+          fi
+
+          if [ -n "$COMMENT_ID" ]; then
+            body_file="${RUNNER_TEMP}/preview-comment.md"
+            {
+              echo '<!-- preview -->'
+              echo '### Pending removal'
+              echo
+              if [ "$worker_removed" != "true" ]; then
+                echo "$WORKER_URL"
+              fi
+              if [ "${#remaining[@]}" -gt 0 ]; then
+                printf '%s\n' "${remaining[@]}"
+              fi
+            } > "$body_file"
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${COMMENT_ID}" \
               -F "body=@${body_file}" --silent
           fi
 
+          if [ "$worker_removed" != "true" ]; then
+            echo "::warning::Could not remove preview Worker ${WORKER_NAME}; left in the sticky comment for retry."
+          fi
           if [ "${#remaining[@]}" -gt 0 ]; then
             for url in "${remaining[@]}"; do
               echo "::warning::Could not remove preview deployment ${url}; left in the sticky comment for retry."
             done
-            exit 1
           fi
+          exit 1
