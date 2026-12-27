@@ -1,5 +1,6 @@
 export const RANGE_MAX = 90;
 export const MAX_TICKETS = 200;
+export const GRIDS_PER_TICKET = 3;
 export const TICKET_ROWS = 3;
 export const TICKET_COLUMNS = 5;
 export const TICKET_GRID_COLUMNS = 9;
