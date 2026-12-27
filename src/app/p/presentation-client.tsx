@@ -254,10 +254,10 @@ function Live({ state }: { state: PublicState }) {
   return (
     <section className="flex flex-1 flex-col gap-6 sm:gap-8">
       <header className="flex flex-col items-center justify-center gap-4 text-center">
-        <div className="grid w-full grid-cols-2 items-stretch gap-3 xl:grid-cols-3 xl:items-center xl:gap-6">
+        <div className="grid w-full grid-cols-2 items-stretch gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-center xl:gap-6">
           <div
             data-testid="current-card"
-            className="festive-card col-span-2 flex w-full max-w-md flex-col items-center gap-1 justify-self-center rounded-[1.5rem] px-4 py-3 text-center sm:rounded-[2rem] sm:px-8 sm:py-4 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:w-auto xl:max-w-sm xl:px-6"
+            className="festive-card col-span-2 flex w-full max-w-md flex-col items-center gap-1 justify-self-center rounded-[1.5rem] px-4 py-3 text-center sm:rounded-[2rem] sm:px-8 sm:py-4 xl:col-span-1 xl:col-start-1 xl:row-start-1 xl:w-auto xl:max-w-sm xl:px-6"
           >
             {state.sessionName ? (
               <p
@@ -267,7 +267,7 @@ function Live({ state }: { state: PublicState }) {
                 {state.sessionName}
               </p>
             ) : null}
-            <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase">
+            <p className="text-accent-red text-base font-semibold tracking-[0.4em] uppercase xl:whitespace-nowrap">
               {t("gameCurrentNumber")}
             </p>
             {drawing && state.currentNumber !== null ? (
@@ -282,7 +282,7 @@ function Live({ state }: { state: PublicState }) {
               </p>
             )}
           </div>
-          <dl className="col-span-2 grid min-w-0 grid-cols-2 gap-3 xl:col-span-1 xl:col-start-3 xl:row-start-1 xl:grid-cols-1">
+          <dl className="col-span-2 grid min-w-0 grid-cols-2 gap-3 xl:col-span-1 xl:col-start-2 xl:row-start-1 xl:grid-cols-1">
             <StatCard
               label={t("hostStatOneAway")}
               value={state.stats.ticketsOneAway}

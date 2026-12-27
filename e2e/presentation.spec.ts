@@ -185,14 +185,21 @@ test(
         hasText: "Tickets with a completed row",
       });
       await expect(completedRowsStat).toHaveCount(1);
+      await expect(header.getByText("Current number")).toHaveCSS(
+        "white-space",
+        "nowrap",
+      );
       const headerBox = await header.boundingBox();
       const currentCardBox = await currentCard.boundingBox();
       const almostWinBox = await almostWinStat.boundingBox();
       const completedRowsBox = await completedRowsStat.boundingBox();
-      const statsColumnBox = await liveStats
-        .first()
+      const statsColumn = liveStats.first().locator("..");
+      const statsColumnBox = await statsColumn.boundingBox();
+      const columnGap = await statsColumn
         .locator("..")
-        .boundingBox();
+        .evaluate((element) =>
+          Number.parseFloat(getComputedStyle(element).columnGap),
+        );
       expect(headerBox).not.toBeNull();
       expect(currentCardBox).not.toBeNull();
       expect(almostWinBox).not.toBeNull();
@@ -205,11 +212,17 @@ test(
         completedRowsBox &&
         statsColumnBox
       ) {
-        const headerCenter = headerBox.x + headerBox.width / 2;
+        const leftSectionStart = headerBox.x;
+        const leftSectionEnd = statsColumnBox.x - columnGap;
+        const leftSectionCenter = (leftSectionStart + leftSectionEnd) / 2;
         const currentCardCenter = currentCardBox.x + currentCardBox.width / 2;
-        expect(Math.abs(currentCardCenter - headerCenter)).toBeLessThanOrEqual(
-          1,
-        );
+        expect(
+          Math.abs(currentCardCenter - leftSectionCenter),
+        ).toBeLessThanOrEqual(1);
+        const leftColumnRatio =
+          (leftSectionEnd - leftSectionStart) / headerBox.width;
+        expect(leftColumnRatio).toBeGreaterThanOrEqual(0.63);
+        expect(leftColumnRatio).toBeLessThanOrEqual(0.68);
         expect(almostWinBox.x).toBeGreaterThanOrEqual(
           currentCardBox.x + currentCardBox.width,
         );
@@ -262,20 +275,28 @@ test(
       const pausedCardBox = await currentCard.boundingBox();
       const pausedAlmostBox = await almostWinStat.boundingBox();
       const pausedCompletedBox = await completedRowsStat.boundingBox();
+      const pausedHeaderBox = await header.boundingBox();
       expect(pausedBox).not.toBeNull();
       expect(pausedCardBox).not.toBeNull();
       expect(pausedAlmostBox).not.toBeNull();
       expect(pausedCompletedBox).not.toBeNull();
-      if (pausedBox && pausedCardBox && pausedAlmostBox && pausedCompletedBox) {
+      expect(pausedHeaderBox).not.toBeNull();
+      if (
+        pausedBox &&
+        pausedCardBox &&
+        pausedAlmostBox &&
+        pausedCompletedBox &&
+        pausedHeaderBox
+      ) {
         const upperRowBottom = Math.max(
           pausedCardBox.y + pausedCardBox.height,
           pausedAlmostBox.y + pausedAlmostBox.height,
           pausedCompletedBox.y + pausedCompletedBox.height,
         );
         expect(pausedBox.y).toBeGreaterThanOrEqual(upperRowBottom);
-        const cardCenter = pausedCardBox.x + pausedCardBox.width / 2;
+        const headerCenter = pausedHeaderBox.x + pausedHeaderBox.width / 2;
         const badgeCenter = pausedBox.x + pausedBox.width / 2;
-        expect(Math.abs(badgeCenter - cardCenter)).toBeLessThanOrEqual(1);
+        expect(Math.abs(badgeCenter - headerCenter)).toBeLessThanOrEqual(1);
       }
       await page.getByRole("button", { name: "Resume", exact: true }).click();
       await expect(pausedBadge).toHaveCount(0);
