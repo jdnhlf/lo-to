@@ -23,8 +23,7 @@ Read `docs/plan.md` before starting a slice.
 ## Acceptance
 
 - Walk PR acceptance on the ephemeral preview deployment, not production: apply the `preview` label to an open same-repo PR (with the label present, `workflow_dispatch` with the `pr` input runs the same deploy), then use the Vercel preview URL and the issued `/h/<token>` host link from the sticky `<!-- preview -->` comment and confirm the comment's commit matches the PR head SHA. Check the preview Worker at `<worker-url>/health` for `{"ok":true}`; its root returns 404. `/a` stays production-only; previews are tested by opening the issued host link.
-- Walk local steps with `pnpm build`, `pnpm start` and `pnpm worker:dev`; Playwright uses `pnpm worker:e2e` instead (see `e2e/README.md`).
-- User-visible flow changes are covered by extending Playwright under `e2e/`; note those steps as covered by the spec and walk only what it cannot cover. Never update visual baselines by hand.
+- Local runs are not part of acceptance; Playwright covers the journeys in CI and locally (`e2e/README.md`). User-visible flow changes are covered by extending Playwright under `e2e/`; note those steps as covered by the spec and walk only what it cannot cover. Never update visual baselines by hand.
 
 ## Commands
 
