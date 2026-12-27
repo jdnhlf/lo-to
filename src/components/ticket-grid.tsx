@@ -2,12 +2,12 @@ import { ticketGridRows, ticketGrids } from "../../shared/game/ticket";
 
 export function TicketGrid({ rows }: { rows: number[][] }) {
   return (
-    <div className="ticket-paper text-ticket-ink flex flex-col gap-3 rounded-lg p-2 font-mono">
+    <div className="flex flex-col gap-3">
       {ticketGrids(rows).map((grid, gridIndex) => (
         <div
           key={gridIndex}
           data-testid="ticket-grid"
-          className="grid grid-cols-9 gap-1 sm:gap-2"
+          className="ticket-paper text-ticket-ink grid grid-cols-9 gap-1 rounded-lg p-2 font-mono sm:gap-2"
         >
           {ticketGridRows(grid).flatMap((row, rowIndex) =>
             row.map((number, columnIndex) =>

@@ -94,7 +94,7 @@ test("host scans a player QR to assign tickets and the QR hides at finish", asyn
 
     const mine = player.getByTestId("my-tickets");
     await expect(mine.locator("li")).toHaveCount(1);
-    await expect(mine.getByTestId("ticket-grid")).toHaveCount(1);
+    await expect(mine.getByTestId("ticket-grid")).toHaveCount(3);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();

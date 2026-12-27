@@ -22,7 +22,6 @@ type Draft = {
   sessionName: string;
   language: Language;
   maxTickets: string;
-  gridsPerTicket: string;
   penalty: FalseClaimPenalty["kind"];
   penaltyDraws: string;
   cohostsCanPlay: boolean;
@@ -30,8 +29,6 @@ type Draft = {
 };
 
 const MIN_TICKETS = 1;
-const MIN_GRIDS_PER_TICKET = 1;
-const MAX_GRIDS_PER_TICKET = 3;
 const MIN_PENALTY_DRAWS = 1;
 const MAX_PENALTY_DRAWS = 20;
 const DEFAULT_PENALTY_DRAWS = 3;
@@ -44,7 +41,6 @@ function draftFrom(settings: Settings): Draft {
       settings.maxTicketsPerPlayer === null
         ? ""
         : String(settings.maxTicketsPerPlayer),
-    gridsPerTicket: String(settings.gridsPerTicket ?? 3),
     penalty: settings.falseClaimPenalty.kind,
     penaltyDraws:
       settings.falseClaimPenalty.kind === "sit-out"
@@ -83,11 +79,10 @@ export function HostSettings({
       inRange(penaltyDraws, MIN_PENALTY_DRAWS, MAX_PENALTY_DRAWS);
     const maxTickets =
       draft.maxTickets.trim() === "" ? null : Number(draft.maxTickets);
-    const gridsPerTicket = Number(draft.gridsPerTicket);
     const ticketSettingsValid =
       locked ||
-      ((maxTickets === null || inRange(maxTickets, MIN_TICKETS, MAX_TICKETS)) &&
-        inRange(gridsPerTicket, MIN_GRIDS_PER_TICKET, MAX_GRIDS_PER_TICKET));
+      maxTickets === null ||
+      inRange(maxTickets, MIN_TICKETS, MAX_TICKETS);
 
     if (!ticketSettingsValid || !penaltyValid) {
       setFormError(t("settingsErrorInvalid"));
@@ -100,12 +95,7 @@ export function HostSettings({
       settings: {
         sessionName: draft.sessionName.trim(),
         language: draft.language,
-        ...(locked
-          ? {}
-          : {
-              maxTicketsPerPlayer: maxTickets,
-              gridsPerTicket,
-            }),
+        ...(locked ? {} : { maxTicketsPerPlayer: maxTickets }),
         falseClaimPenalty:
           draft.penalty === "sit-out"
             ? { kind: "sit-out", draws: penaltyDraws }
@@ -183,38 +173,6 @@ export function HostSettings({
             onChange={(event) => update({ maxTickets: event.target.value })}
             className="rounded-lg border border-zinc-300 px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
           />
-        </label>
-
-        <label
-          htmlFor={`${id}-grids-per-ticket`}
-          className="flex flex-col gap-1 text-sm"
-        >
-          <span className="font-medium">
-            {t("settingsGridsPerTicketLabel")}
-          </span>
-          <select
-            id={`${id}-grids-per-ticket`}
-            data-testid="settings-grids-per-ticket"
-            name="grids-per-ticket"
-            value={draft.gridsPerTicket}
-            disabled={locked}
-            onChange={(event) => update({ gridsPerTicket: event.target.value })}
-            className="rounded-lg border border-zinc-300 px-3 py-2 disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900"
-          >
-            {Array.from(
-              {
-                length: MAX_GRIDS_PER_TICKET - MIN_GRIDS_PER_TICKET + 1,
-              },
-              (_, index) => MIN_GRIDS_PER_TICKET + index,
-            ).map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {t("settingsGridsPerTicketHint")}
-          </span>
         </label>
 
         {locked ? (

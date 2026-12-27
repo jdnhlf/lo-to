@@ -28,7 +28,7 @@ export function PreviousTickets({ tickets, send }: PreviousTicketsProps) {
             data-previous-ticket-id={ticket.id}
             data-selected={ticket.selected ? "true" : "false"}
             data-used={ticket.used ? "true" : "false"}
-            className="flex flex-col gap-3 rounded-lg border border-zinc-200 px-3 py-3 dark:border-zinc-800"
+            className="flex flex-col gap-3"
           >
             <div className="flex items-center justify-end gap-2">
               <label className="flex items-center gap-2 text-sm">

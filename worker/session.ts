@@ -36,6 +36,7 @@ import {
 } from "../shared/game/rules";
 import {
   generateTickets,
+  GRIDS_PER_TICKET,
   MAX_TICKETS,
   RANGE_MAX,
   ticketGrids,
@@ -51,7 +52,6 @@ type SessionRow = {
   status: string;
   language: string;
   max_tickets_per_player: number | null;
-  grids_per_ticket: number;
   false_claim_penalty_kind: string;
   false_claim_penalty_draws: number;
   cohosts_can_play: number;
@@ -851,10 +851,10 @@ export class SessionServer extends Server<Env> {
     }
 
     const raw = input as Record<string, unknown>;
-    const locksTicketSettings =
-      Object.hasOwn(raw, "maxTicketsPerPlayer") ||
-      Object.hasOwn(raw, "gridsPerTicket");
-    if (locksTicketSettings && session.status !== "lobby") {
+    if (
+      Object.hasOwn(raw, "maxTicketsPerPlayer") &&
+      session.status !== "lobby"
+    ) {
       this.sendError(connection, "not-allowed");
       return;
     }
@@ -885,21 +885,6 @@ export class SessionServer extends Server<Env> {
         return;
       }
       next.maxTicketsPerPlayer = value;
-      recognised += 1;
-    }
-
-    if (Object.hasOwn(raw, "gridsPerTicket")) {
-      const value = raw.gridsPerTicket;
-      if (
-        typeof value !== "number" ||
-        !Number.isInteger(value) ||
-        value < 1 ||
-        value > 3
-      ) {
-        this.sendError(connection, "invalid-message");
-        return;
-      }
-      next.gridsPerTicket = value;
       recognised += 1;
     }
 
@@ -971,12 +956,11 @@ export class SessionServer extends Server<Env> {
 
     this.ctx.storage.sql.exec(
       "UPDATE session SET language = ?, max_tickets_per_player = ?, " +
-        "grids_per_ticket = ?, false_claim_penalty_kind = ?, " +
-        "false_claim_penalty_draws = ?, cohosts_can_play = ?, " +
-        "manual_reveal = ?, session_name = ? WHERE id = ?",
+        "false_claim_penalty_kind = ?, false_claim_penalty_draws = ?, " +
+        "cohosts_can_play = ?, manual_reveal = ?, session_name = ? " +
+        "WHERE id = ?",
       next.language,
       next.maxTicketsPerPlayer,
-      next.gridsPerTicket,
       next.falseClaimPenalty.kind,
       next.falseClaimPenalty.kind === "sit-out"
         ? next.falseClaimPenalty.draws
@@ -1250,15 +1234,12 @@ export class SessionServer extends Server<Env> {
 
         const remaining = add - inserted;
         if (remaining > 0) {
-          const grids = generateTickets(remaining * session.grids_per_ticket, {
+          const grids = generateTickets(remaining * GRIDS_PER_TICKET, {
             existing: this.existingGridKeys(status),
           });
           for (let index = 0; index < remaining; index += 1) {
             const rows = grids
-              .slice(
-                index * session.grids_per_ticket,
-                (index + 1) * session.grids_per_ticket,
-              )
+              .slice(index * GRIDS_PER_TICKET, (index + 1) * GRIDS_PER_TICKET)
               .flat();
             this.ctx.storage.sql.exec(
               "INSERT INTO player_tickets (id, rows, owner_id, created_at) " +
@@ -2488,7 +2469,6 @@ function toSettings(row: SessionRow): Settings {
   return {
     language: toLanguage(row.language),
     maxTicketsPerPlayer: row.max_tickets_per_player,
-    gridsPerTicket: row.grids_per_ticket,
     falseClaimPenalty:
       row.false_claim_penalty_kind === "sit-out"
         ? { kind: "sit-out", draws: row.false_claim_penalty_draws }
