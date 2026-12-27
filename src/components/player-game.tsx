@@ -107,7 +107,7 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                 key={ticket.id}
                 data-testid="player-ticket"
                 data-ticket-id={ticket.id}
-                className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800"
+                className="flex flex-col gap-3"
               >
                 {status ? (
                   <div className="flex flex-wrap items-baseline justify-end gap-2">
@@ -124,7 +124,8 @@ export function PlayerGame({ state, send }: PlayerGameProps) {
                   {ticketGrids(ticket.rows).map((grid, gridIndex) => (
                     <div
                       key={gridIndex}
-                      className="grid grid-cols-9 gap-1 sm:gap-2"
+                      data-testid="ticket-grid"
+                      className="ticket-paper text-ticket-ink grid grid-cols-9 gap-1 rounded-lg p-2 font-mono sm:gap-2"
                     >
                       {ticketGridRows(grid).flatMap((row, rowIndex) =>
                         row.map((number, columnIndex) =>

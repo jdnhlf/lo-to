@@ -8,7 +8,7 @@ import type {
   Settings,
 } from "../shared/protocol";
 import { ticketStatus } from "../shared/game/rules";
-import { ticketGrids } from "../shared/game/ticket";
+import { GRIDS_PER_TICKET, ticketGrids } from "../shared/game/ticket";
 import { verifyToken } from "./auth";
 import { REGISTRY_INSTANCE_NAME } from "./registry";
 
@@ -73,18 +73,13 @@ async function connect(
   return new TestClient(socket);
 }
 
-async function startSession(nickname = "Host", preserveDefaults = false) {
+async function startSession(nickname = "Host") {
   const session = await createSession();
   const host = await connect(session.sessionId, {
     token: session.hostToken,
     nickname,
   });
   const resumed = await host.next("resumed");
-  if (!preserveDefaults) {
-    const state = host.next("state");
-    host.send({ type: "update-settings", settings: { gridsPerTicket: 1 } });
-    await state;
-  }
   return { session, host, resumed };
 }
 
@@ -360,7 +355,7 @@ function gridKeys(tickets: { rows: number[][] }[]): string[] {
 
 describe("SessionServer connection", () => {
   it("initialises the session and host player on first host connect", async () => {
-    const { session, resumed } = await startSession("Chu Nha", true);
+    const { session, resumed } = await startSession("Chu Nha");
     const state = hostStateOf(resumed.state);
 
     expect(state.session.pin).toBe(session.pin);
@@ -368,7 +363,6 @@ describe("SessionServer connection", () => {
     expect(state.session.settings).toEqual({
       language: "vi",
       maxTicketsPerPlayer: null,
-      gridsPerTicket: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
       manualReveal: true,
@@ -956,11 +950,8 @@ describe("presentation screen", () => {
   });
 });
 
-async function twoPlayerGame(gridsPerTicket = 1) {
+async function twoPlayerGame() {
   const { session, host } = await startSession();
-  if (gridsPerTicket !== 1) {
-    await updateSettings(host, { gridsPerTicket });
-  }
   const mai = await joinPlayer(session, "Mai");
   await host.next("state");
   const tuan = await joinPlayer(session, "Tuan");
@@ -1073,21 +1064,21 @@ describe("host actions", () => {
 });
 
 describe("adding tickets", () => {
-  it("adds whole tickets with gridsPerTicket grids of three rows", async () => {
-    const { session, host } = await startSession("Host", true);
+  it("adds fixed three-grid tickets regardless of the stored setting", async () => {
+    const { session, host } = await startSession();
     const { client, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
+    await runInDurableObject(sessionStub(session), (_instance, state) => {
+      state.storage.sql.exec("UPDATE session SET grids_per_ticket = 2");
+    });
 
     const state = await addTickets(host, maiId, 1);
     const ticket = state.session.tickets[0];
     expect(ticket.ownerId).toBe(maiId);
     expect(ticket.rows).toHaveLength(9);
-    const grids = ticketGrids(ticket.rows);
-    expect(grids).toHaveLength(3);
-    for (const grid of grids) {
-      expect(grid).toHaveLength(3);
-    }
+    expect(ticket.rows.flat()).toHaveLength(45);
+    expect(ticketGrids(ticket.rows)).toHaveLength(GRIDS_PER_TICKET);
 
     const playerState = playerStateOf((await client.next("state")).state);
     expect(playerState.me.ticketCount).toBe(1);
@@ -1106,7 +1097,6 @@ describe("adding tickets", () => {
 
   it("adds tickets to an existing player, preserving earlier ticket ids and marks", async () => {
     const { session, host } = await startSession();
-    await updateSettings(host, { gridsPerTicket: 2 });
     const { client, joined } = await joinPlayer(session, "Mai");
     const maiId = playerStateOf(joined.state).me.id;
     await host.next("state");
@@ -1115,7 +1105,7 @@ describe("adding tickets", () => {
     const original = assigned.session.tickets.map((ticket) => ticket.id);
     expect(assigned.session.tickets).toHaveLength(3);
     expect(
-      assigned.session.tickets.every((ticket) => ticket.rows.length === 6),
+      assigned.session.tickets.every((ticket) => ticket.rows.length === 9),
     ).toBe(true);
     await client.next("state");
 
@@ -1191,8 +1181,8 @@ describe("adding tickets", () => {
     await addTickets(host, maiId, 10);
     const state = await addTickets(host, tuanId, 10);
     const keys = gridKeys(state.session.tickets);
-    expect(keys).toHaveLength(20);
-    expect(new Set(keys).size).toBe(20);
+    expect(keys).toHaveLength(20 * GRIDS_PER_TICKET);
+    expect(new Set(keys).size).toBe(20 * GRIDS_PER_TICKET);
   });
 
   it("rejects invalid counts, targets and closed games", async () => {
@@ -1299,7 +1289,7 @@ describe("adding tickets", () => {
 describe("previous tickets", () => {
   it("snapshots active tickets whole on rematch and clears game state", async () => {
     const { session, host, mai, tuan, maiJoined, maiTicket, tuanTicket } =
-      await twoPlayerGame(2);
+      await twoPlayerGame();
     await endGame(host);
     await mai.next("state");
     await tuan.next("state");
@@ -1392,15 +1382,12 @@ describe("previous tickets", () => {
     ).resolves.toMatchObject({ code: "invalid-message" });
   });
 
-  it("uses selected previous tickets first and keeps their original row count", async () => {
-    const { host, mai, maiJoined, maiTicket, tuan } = await twoPlayerGame(2);
+  it("uses selected previous tickets first and keeps their stored rows", async () => {
+    const { host, mai, maiJoined, maiTicket, tuan } = await twoPlayerGame();
     await endGame(host);
     await mai.next("state");
     await tuan.next("state");
     await rematch(host);
-    await mai.next("state");
-    await tuan.next("state");
-    await updateSettings(host, { gridsPerTicket: 1 });
     await mai.next("state");
     await tuan.next("state");
 
@@ -1416,9 +1403,10 @@ describe("previous tickets", () => {
     expect(assigned).toHaveLength(2);
     expect(assigned[0].id).toBe(maiTicket.id);
     expect(assigned[0].rows).toEqual(maiTicket.rows);
-    expect(assigned[0].rows).toHaveLength(6);
+    expect(assigned[0].rows).toHaveLength(9);
     expect(assigned[1].id).not.toBe(maiTicket.id);
-    expect(assigned[1].rows).toHaveLength(3);
+    expect(assigned[1].rows).toHaveLength(9);
+    expect(assigned[1].rows.flat()).toHaveLength(45);
     const playerState = playerStateOf((await mai.next("state")).state);
     await tuan.next("state");
     expect(playerState.previousTickets[0].used).toBe(true);
@@ -2040,8 +2028,8 @@ describe("Kinh and results", () => {
   });
 
   it("validates Kinh row indexes against the ticket's actual rows", async () => {
-    const { host, mai, tuan, maiTicket } = await twoPlayerGame(2);
-    expect(maiTicket.rows).toHaveLength(6);
+    const { host, mai, tuan, maiTicket } = await twoPlayerGame();
+    expect(maiTicket.rows).toHaveLength(9);
     for (const number of maiTicket.rows[3]) {
       await physicalDraw(host, number);
       await mai.next("state");
@@ -2096,7 +2084,7 @@ describe("Kinh and results", () => {
       code: "invalid-message",
     });
 
-    for (const rowIndex of [-1, 3]) {
+    for (const rowIndex of [-1, 9]) {
       mai.send({ type: "kinh", ticketId: maiTicket.id, rowIndex });
       await expect(mai.next("error")).resolves.toMatchObject({
         code: "invalid-message",
@@ -2300,7 +2288,6 @@ describe("settings", () => {
     const settings: Settings = {
       language: "en",
       maxTicketsPerPlayer: 4,
-      gridsPerTicket: 2,
       falseClaimPenalty: { kind: "sit-out", draws: 5 },
       cohostsCanPlay: true,
       manualReveal: false,
@@ -2322,7 +2309,7 @@ describe("settings", () => {
   });
 
   it("rejects every invalid value and leaves the row unchanged", async () => {
-    const { session, host } = await startSession("Host", true);
+    const { session, host } = await startSession();
     const invalid: unknown[] = [
       { language: "fr" },
       { language: "EN" },
@@ -2330,10 +2317,6 @@ describe("settings", () => {
       { maxTicketsPerPlayer: 0 },
       { maxTicketsPerPlayer: 201 },
       { maxTicketsPerPlayer: 1.5 },
-      { gridsPerTicket: 0 },
-      { gridsPerTicket: 4 },
-      { gridsPerTicket: 1.5 },
-      { gridsPerTicket: "2" },
       { falseClaimPenalty: { kind: "banana" } },
       { falseClaimPenalty: { kind: "sit-out", draws: 0 } },
       { falseClaimPenalty: { kind: "sit-out", draws: 21 } },
@@ -2357,7 +2340,6 @@ describe("settings", () => {
     expect(resumed.session.settings).toEqual({
       language: "vi",
       maxTicketsPerPlayer: null,
-      gridsPerTicket: 3,
       falseClaimPenalty: { kind: "sit-out", draws: 3 },
       cohostsCanPlay: false,
       manualReveal: true,
@@ -2377,16 +2359,22 @@ describe("settings", () => {
         autoDraw: true,
         pace: "slow",
         ticketsPerSet: 2,
+        gridsPerTicket: 2,
         sessionName: "  Mixed  ",
       },
     });
     const updated = hostStateOf((await state).state);
     expect(updated.session.settings.sessionName).toBe("Mixed");
     expect(updated.session.settings).not.toHaveProperty("rangeTop");
+    expect(updated.session.settings).not.toHaveProperty("gridsPerTicket");
     expect(host.pending()).not.toContain("error");
+
+    await expect(
+      settingsRejected(host, { gridsPerTicket: 2 }),
+    ).resolves.toMatchObject({ code: "invalid-message" });
   });
 
-  it("locks tickets and grids settings outside the lobby and unlocks after rematch", async () => {
+  it("locks max tickets outside the lobby and unlocks after rematch", async () => {
     const { host, mai, tuan } = await twoPlayerGame();
     void mai;
     void tuan;
@@ -2396,10 +2384,10 @@ describe("settings", () => {
     ).resolves.toMatchObject({ code: "not-allowed" });
     await expect(
       settingsRejected(host, { gridsPerTicket: 2 }),
-    ).resolves.toMatchObject({ code: "not-allowed" });
+    ).resolves.toMatchObject({ code: "invalid-message" });
     await expect(
       settingsRejected(host, {
-        gridsPerTicket: 2,
+        maxTicketsPerPlayer: 5,
         sessionName: "Mixed",
       }),
     ).resolves.toMatchObject({ code: "not-allowed" });
@@ -2409,16 +2397,13 @@ describe("settings", () => {
       language: "en",
     });
     expect(updated.session.settings.sessionName).toBe("Editable");
-    expect(updated.session.settings.gridsPerTicket).toBe(1);
     expect(updated.session.settings.maxTicketsPerPlayer).toBeNull();
 
     await endGame(host);
     await rematch(host);
     const unlocked = await updateSettings(host, {
-      gridsPerTicket: 2,
       maxTicketsPerPlayer: 3,
     });
-    expect(unlocked.session.settings.gridsPerTicket).toBe(2);
     expect(unlocked.session.settings.maxTicketsPerPlayer).toBe(3);
   });
 
@@ -2596,7 +2581,7 @@ describe("draw controls", () => {
     expect(tables).not.toContain("marks");
   });
 
-  it("migrates legacy ticket rows, marks and grids per ticket without touching legacy data", async () => {
+  it("migrates legacy ticket rows, marks and grids_per_ticket without touching legacy data", async () => {
     const { session, host } = await startSession();
     const gridA = [
       [1, 12, 23, 34, 45],
@@ -2791,7 +2776,7 @@ describe("draw controls", () => {
     });
 
     const state = await updateSettings(host, { sessionName: "Migrated" });
-    expect(state.session.settings.gridsPerTicket).toBe(2);
+    expect(state.session.settings).not.toHaveProperty("gridsPerTicket");
   });
 
   it("migrates legacy ticket rows when the legacy marks table is absent", async () => {

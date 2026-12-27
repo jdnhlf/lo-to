@@ -36,7 +36,7 @@ async function claimedTicket(
   const claimed = player.getByTestId("my-tickets");
   await expect(claimed).toContainText("My tickets");
   const numbers = await claimed.getByTestId("ticket-number").allTextContents();
-  expect(numbers).toHaveLength(15);
+  expect(numbers).toHaveLength(45);
 
   await openHostTab(host, "general");
   await host.getByRole("button", { name: "Start game" }).click();

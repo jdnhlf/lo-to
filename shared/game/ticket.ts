@@ -1,5 +1,6 @@
 export const RANGE_MAX = 90;
 export const MAX_TICKETS = 200;
+export const GRIDS_PER_TICKET = 3;
 
 export function maxTicketsForPlayer(maxTickets: number | null): number {
   return Math.min(MAX_TICKETS, maxTickets ?? MAX_TICKETS);

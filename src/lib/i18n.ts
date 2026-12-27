@@ -94,8 +94,7 @@ const en = {
   addInvalid: "Enter a whole number from 1 to {max}.",
   addClosedHint: "Tickets cannot be added after the game finishes.",
   addMaxedHint: "This player already has the maximum number of tickets.",
-  hostStartHint:
-    "Ticket limits and grids per ticket lock when the game starts.",
+  hostStartHint: "Max tickets per player locks when the game starts.",
   hostPlayWaiting: "Start the game from General to draw numbers here.",
   hostStartButton: "Start game",
   gameCurrentNumber: "Current number",
@@ -172,10 +171,8 @@ const en = {
   settingsLanguageLabel: "Default language",
   settingsMaxTicketsLabel: "Max tickets per player",
   settingsMaxTicketsPlaceholder: "Unlimited",
-  settingsGridsPerTicketLabel: "Grids per ticket",
-  settingsGridsPerTicketHint: "Each ticket holds 1 to 3 grids of 3 rows.",
   settingsTicketsLockedHint:
-    "Max tickets and grids per ticket can only change in the lobby.",
+    "Max tickets per player can only change in the lobby.",
   settingsPenaltyLabel: "False Kinh penalty",
   settingsPenaltyNone: "None",
   settingsPenaltySitOut: "Sit out",
@@ -185,7 +182,7 @@ const en = {
   settingsRevealHint: "Off reveals each number automatically after 5 seconds.",
   settingsSave: "Save",
   settingsErrorInvalid:
-    "Use whole numbers: tickets 1 to 200, grids per ticket 1 to 3, sit-out draws 1 to 20.",
+    "Use whole numbers: tickets 1 to 200, sit-out draws 1 to 20.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -280,7 +277,7 @@ const vi: Record<TranslationKey, string> = {
   addInvalid: "Nhập số nguyên từ 1 đến {max}.",
   addClosedHint: "Không thể thêm vé sau khi ván chơi kết thúc.",
   addMaxedHint: "Người chơi này đã có số vé tối đa.",
-  hostStartHint: "Số vé tối đa và số bảng mỗi vé sẽ khoá khi ván chơi bắt đầu.",
+  hostStartHint: "Số vé tối đa mỗi người sẽ khoá khi ván chơi bắt đầu.",
   hostPlayWaiting: "Hãy bắt đầu ván chơi ở tab Chung để rút số tại đây.",
   hostStartButton: "Bắt đầu chơi",
   gameCurrentNumber: "Số hiện tại",
@@ -357,10 +354,7 @@ const vi: Record<TranslationKey, string> = {
   settingsLanguageLabel: "Ngôn ngữ mặc định",
   settingsMaxTicketsLabel: "Số vé tối đa mỗi người",
   settingsMaxTicketsPlaceholder: "Không giới hạn",
-  settingsGridsPerTicketLabel: "Số bảng mỗi vé",
-  settingsGridsPerTicketHint: "Mỗi vé gồm 1 đến 3 bảng, mỗi bảng 3 hàng.",
-  settingsTicketsLockedHint:
-    "Số vé tối đa và số bảng mỗi vé chỉ đổi được ở phòng chờ.",
+  settingsTicketsLockedHint: "Số vé tối đa mỗi người chỉ đổi được ở phòng chờ.",
   settingsPenaltyLabel: "Phạt hô Kinh sai",
   settingsPenaltyNone: "Không phạt",
   settingsPenaltySitOut: "Nghỉ lượt",
@@ -369,8 +363,7 @@ const vi: Record<TranslationKey, string> = {
   settingsRevealLabel: "Hiện nút công bố",
   settingsRevealHint: "Tắt sẽ tự công bố mỗi số sau 5 giây.",
   settingsSave: "Lưu",
-  settingsErrorInvalid:
-    "Dùng số nguyên: vé 1 đến 200, bảng mỗi vé 1 đến 3, lượt nghỉ 1 đến 20.",
+  settingsErrorInvalid: "Dùng số nguyên: vé 1 đến 200, lượt nghỉ 1 đến 20.",
 };
 
 export const dictionaries: Record<Language, Record<TranslationKey, string>> = {

@@ -12,23 +12,14 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
   request,
   browser,
 }) => {
-  const pin = await createHost(
-    page,
-    request,
-    "Chu Nha",
-    "Saturday night",
-    null,
-  );
+  const pin = await createHost(page, request, "Chu Nha", "Saturday night");
 
   await openHostTab(page, "settings");
-  await page.getByTestId("settings-grids-per-ticket").selectOption("2");
   await page.getByTestId("settings-max-tickets").fill("4");
   await page.getByTestId("settings-save").click();
   await page.reload();
 
-  await expect(page.getByTestId("settings-grids-per-ticket")).toHaveValue("2");
   await expect(page.getByTestId("settings-max-tickets")).toHaveValue("4");
-  await expect(page.getByTestId("settings-grids-per-ticket")).toBeEnabled();
   await expect(page.getByTestId("settings-max-tickets")).toBeEnabled();
 
   const maiContext = await browser.newContext({
@@ -96,8 +87,8 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
 
     const maiMine = mai.getByTestId("my-tickets");
     await expect(maiMine.locator("li")).toHaveCount(1);
-    await expect(maiMine.getByTestId("ticket-grid")).toHaveCount(2);
-    await expect(maiMine.getByTestId("ticket-number")).toHaveCount(30);
+    await expect(maiMine.getByTestId("ticket-grid")).toHaveCount(3);
+    await expect(maiMine.getByTestId("ticket-number")).toHaveCount(45);
     const initialTicketId = await maiMine
       .locator("li")
       .getAttribute("data-ticket-id");
@@ -105,7 +96,7 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
       .getByTestId("ticket-number")
       .allTextContents();
     expect(initialTicketId).toBeTruthy();
-    expect(initialNumbers).toHaveLength(30);
+    expect(initialNumbers).toHaveLength(45);
 
     await maiAddButton.click();
     await expect(dialog).toBeVisible();
@@ -145,13 +136,12 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
     await expect(tuan.getByTestId("my-tickets").locator("li")).toHaveCount(1);
     await expect(
       tuan.getByTestId("my-tickets").getByTestId("ticket-grid"),
-    ).toHaveCount(2);
+    ).toHaveCount(3);
 
     await openHostTab(page, "general");
     await page.getByRole("button", { name: "Start game" }).click();
     await expect(page.getByTestId("host-panel-play")).toBeVisible();
     await openHostTab(page, "settings");
-    await expect(page.getByTestId("settings-grids-per-ticket")).toBeDisabled();
     await expect(page.getByTestId("settings-max-tickets")).toBeDisabled();
     await expect(page.getByTestId("settings-tickets-locked")).toBeVisible();
     await page.getByTestId("settings-name").fill("Live night");
@@ -179,7 +169,6 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
     ).toBeVisible();
 
     await openHostTab(page, "settings");
-    await expect(page.getByTestId("settings-grids-per-ticket")).toBeEnabled();
     await expect(page.getByTestId("settings-max-tickets")).toBeEnabled();
     await expect(page.getByTestId("settings-tickets-locked")).toHaveCount(0);
 
@@ -208,15 +197,18 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
     await expect(mine.locator("li")).toHaveCount(2);
     const kept = mine.locator("li").first();
     await expect(kept).toHaveAttribute("data-ticket-id", initialTicketId ?? "");
-    await expect(kept.getByTestId("ticket-grid")).toHaveCount(2);
+    await expect(kept.getByTestId("ticket-grid")).toHaveCount(3);
+    const keptSection = kept.getByTestId("ticket-grid").first();
+    await expect(keptSection).toHaveCSS("border-top-width", "2px");
+    await expect(keptSection).toHaveCSS("border-top-style", "dashed");
     await expect(kept.getByTestId("ticket-number")).toHaveText(initialNumbers);
     const fresh = mine.locator("li").nth(1);
     await expect(fresh).toBeVisible();
     const freshId = await fresh.getAttribute("data-ticket-id");
     expect(freshId).toBeTruthy();
     expect(freshId).not.toBe(initialTicketId);
-    await expect(fresh.getByTestId("ticket-grid")).toHaveCount(2);
-    await expect(fresh.getByTestId("ticket-number")).toHaveCount(30);
+    await expect(fresh.getByTestId("ticket-grid")).toHaveCount(3);
+    await expect(fresh.getByTestId("ticket-number")).toHaveCount(45);
     await expect(previousRow).toHaveAttribute("data-used", "true");
     await expect(previousRow).toHaveAttribute("data-selected", "true");
     await expect(toggle).toBeChecked();
@@ -234,7 +226,7 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
     await expect(currentTickets.getByTestId("add-current-ticket")).toHaveCount(
       2,
     );
-    await expect(currentTickets.getByTestId("ticket-grid")).toHaveCount(4);
+    await expect(currentTickets.getByTestId("ticket-grid")).toHaveCount(6);
     await existingDialog.getByTestId("add-cancel").click();
     await expect(existingDialog).toHaveCount(0);
 
@@ -302,9 +294,11 @@ test("host adds tickets, keeps previous tickets and locks ticket settings", asyn
       playingTickets.nth(0).getByTestId("overview-cell").first(),
     ).toHaveAttribute("aria-pressed", "true");
     await expect(
-      game.locator('[data-testid="overview-cell"][aria-pressed="true"]'),
-    ).toHaveCount(1);
-    await expect(addedTicket.getByTestId("overview-cell")).toHaveCount(30);
+      playingTickets
+        .nth(1)
+        .locator('[data-testid="overview-cell"][aria-pressed="true"]'),
+    ).toHaveCount(0);
+    await expect(addedTicket.getByTestId("overview-cell")).toHaveCount(45);
     await expect(
       addedTicket.locator('[data-testid="overview-cell"][aria-pressed="true"]'),
     ).toHaveCount(0);

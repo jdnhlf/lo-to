@@ -24,7 +24,6 @@ export async function createHost(
   request: APIRequestContext,
   name = "Chu Nha",
   sessionName = "Saturday night",
-  gridsPerTicket: string | null = "1",
 ): Promise<string> {
   const credential = await issueCredential(request);
 
@@ -35,23 +34,14 @@ export async function createHost(
   const pin = page.getByTestId("pin-display");
   await expect(pin).toHaveText(/^\d{6}$/);
 
-  if (sessionName || gridsPerTicket !== null) {
+  if (sessionName) {
     await openHostTab(page, "settings");
-    if (sessionName) {
-      await page.getByTestId("settings-name").fill(sessionName);
-    }
-    if (gridsPerTicket !== null) {
-      await page
-        .getByTestId("settings-grids-per-ticket")
-        .selectOption(gridsPerTicket);
-    }
+    await page.getByTestId("settings-name").fill(sessionName);
     await page.getByTestId("settings-save").click();
     await openHostTab(page, "general");
-    if (sessionName) {
-      await expect(page.getByTestId("host-session-title")).toHaveText(
-        sessionName,
-      );
-    }
+    await expect(page.getByTestId("host-session-title")).toHaveText(
+      sessionName,
+    );
   }
 
   return (await pin.textContent()) ?? "";

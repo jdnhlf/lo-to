@@ -175,7 +175,7 @@ body {
 }
 
 .festive-ribbon {
-  position: fixed;
+  position: absolute;
   inset: 0 0 auto;
   z-index: -1;
   height: 8px;

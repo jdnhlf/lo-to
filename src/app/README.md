@@ -18,14 +18,14 @@ The host screen keeps one session connection while five tabs switch beneath the 
 - `/h/<credential>/play` holds the current number, draw controls, the Reveal control and its automatic notice, pause and resume, end game, and the result with rematch. Starting the game from General opens it, and a rematch returns to General.
 - `/h/<credential>/participants` lists players with their roles, ticket additions, co-host promotion and removal.
 - `/h/<credential>/tickets` scans a player QR or lists players to add a number of tickets. Tickets are generated immediately; adding is available while the game is not finished.
-- `/h/<credential>/settings` holds the session settings, including the default language for the session. Max tickets and grids per ticket are disabled with a hint outside the lobby.
+- `/h/<credential>/settings` holds the session settings, including the default language for the session. Max tickets per player is disabled with a hint outside the lobby.
 
 An unknown tab name renders the general tab.
 
 ## Host behaviour
 
 - Each finished game is archived in host `localStorage`.
-- Adding tickets uses a positive count: each submit adds whole tickets to the player's existing tickets without replacing or removing earlier tickets or marks. Selected previous tickets fill slots first, then fresh unique grids; adding never lowers or removes tickets.
+- Adding tickets uses a positive count: each submit adds whole tickets to the player's existing tickets without replacing or removing earlier tickets or marks. Selected previous tickets fill slots first, then fresh unique 9-row tickets; adding never lowers or removes tickets.
 - The host draws manually, either from the server or by entering a number called out loud. The host sees each number at once, and the presentation screen holds a drawing animation until the host taps Reveal; with Reveal turned off in settings, the number announces itself after five seconds. Draw and physical controls wait while a number is pending.
 - Pause stops calling until the host resumes it, and a host disconnect pauses the game automatically.
 - A host can reject a winning claim, even when its row is complete, which clears the result, drops rematch votes and resumes the same game.
@@ -35,7 +35,7 @@ An unknown tab name renders the general tab.
 ## Player behaviour
 
 - Players mark numbers and call Kinh from their ticket list. They see their own progress during play, then see the result and vote to play again.
-- The lobby lists each player's own tickets under My tickets and does not list other players. Tickets give each grid a visual gap every three rows and work with 3, 6 or 9 rows.
+- The lobby lists each player's own tickets under My tickets and does not list other players. New tickets render as three sections of three rows, each section its own ticket with the ticket border and padding and no overall border or padding around the nine rows; previous and legacy stored tickets render their stored rows unchanged.
 - The lobby shows a player QR for the host to scan, visible during play and paused and hidden when finished. It encodes `/j?pin=<pin>&player=<playerId>` with no resume token.
 - After a rematch the lobby lists whole previous tickets with keep toggles; only the owner can toggle an unused ticket, and selection affects future additions only. Starting the game clears previous tickets.
 - Tickets appear immediately when the host adds them; there is no claim button, ticket code form, ticket scanner or ticket link on player screens. Late joiners become players and tickets can be added to them during play.
