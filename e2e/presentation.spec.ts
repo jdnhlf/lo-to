@@ -503,6 +503,16 @@ test("shows the first digit and spins the rest until reveal", async ({
     await page.getByTestId("reveal-button").click();
     await expect(presentation.getByTestId("current-number")).toHaveText("42");
     await expect(drawing).toHaveCount(0);
+
+    await drawPhysical(page, "7", false);
+    await expect(drawing).toHaveText(/^0\d$/);
+    const padded = await drawing.textContent();
+    await expect.poll(() => drawing.textContent()).not.toBe(padded);
+    await expect(drawing).toHaveText(/^0\d$/);
+
+    await page.getByTestId("reveal-button").click();
+    await expect(presentation.getByTestId("current-number")).toHaveText("7");
+    await expect(drawing).toHaveCount(0);
   } finally {
     await presentationContext.close();
   }
